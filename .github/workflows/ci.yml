@@ -8,6 +8,13 @@ on:
     branches:
       - main
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -15,35 +22,64 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: pnpm/action-setup@v6
+
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.21.0
-
-      - run: npm i -g --force corepack@latest && corepack enable
+          node-version: 24
+          cache: pnpm
 
       - name: Install dependencies
-        run: npx nypm@latest i
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare
+        run: pnpm dev:prepare
 
       - name: Lint
-        run: npm run lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm test:types
 
   test:
+    name: test (Nitro v${{ matrix.nitro }})
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Nuxt 4 builds with Nitro v2 by default. Adding the `nitro` package
+        # switches the build to Nitro v3, which Nuxt 5 ships with.
+        nitro: [2, 3]
+
+    env:
+      NITRO_MAJOR: ${{ matrix.nitro }}
 
     steps:
       - uses: actions/checkout@v7
 
+      - uses: pnpm/action-setup@v6
+
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.21.0
-
-      - run: npm i -g --force corepack@latest && corepack enable
+          node-version: 24
+          cache: pnpm
 
       - name: Install dependencies
-        run: npx nypm@latest i
+        run: pnpm install --frozen-lockfile
 
-      - name: Playground prepare
-        run: npm run dev:prepare
+      - name: Opt in to Nitro v3
+        if: matrix.nitro == 3
+        run: pnpm add -D -w nitro@latest
+
+      - name: Prepare
+        run: pnpm dev:prepare
 
       - name: Test
-        run: npm run test
+        run: pnpm test
+
+      - name: Build module
+        run: pnpm prepack
+
+      - name: Build playground
+        run: pnpm dev:build
