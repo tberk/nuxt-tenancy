@@ -79,4 +79,20 @@ describe('app context in the browser', async () => {
     expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
     await page.close()
   })
+
+  it('applies the tenant theme after hydration on a prerendered page', async () => {
+    const { page, messages } = await openPage('/themed-prerendered', 'acme.localhost')
+    await page.waitForFunction(() => document.documentElement.dataset.tenant === 'acme')
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim())).toBe('#e11d48')
+    expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
+    await page.close()
+  })
+
+  it('leaves the document unmarked on a prerendered page without a tenant', async () => {
+    const { page } = await openPage('/themed-prerendered', 'localhost')
+    await page.waitForFunction(() => document.querySelector('#brand')?.textContent?.trim() === 'none')
+    expect(await page.getAttribute('html', 'data-tenant')).toBeNull()
+    expect(await page.getAttribute('html', 'style')).toBeNull()
+    await page.close()
+  })
 })
