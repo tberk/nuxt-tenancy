@@ -20,5 +20,9 @@ export default createConfigForNuxt({
   },
 })
   .append(
-    // your custom flat config here...
+    {
+      // Docus finds social image templates by these single-word names.
+      files: ['docs/app/components/OgImage/**'],
+      rules: { 'vue/multi-word-component-names': 'off' },
+    },
   )

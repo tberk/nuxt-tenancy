@@ -1,0 +1,40 @@
+<!-- The nuxt-tenancy mark: one app (green) and its tenants. Same shapes as public/favicon.svg. -->
+<template>
+  <svg
+    viewBox="0 0 32 32"
+    aria-hidden="true"
+  >
+    <rect
+      x="3"
+      y="3"
+      width="12"
+      height="12"
+      rx="3.5"
+      fill="#00dc82"
+    />
+    <rect
+      x="17"
+      y="3"
+      width="12"
+      height="12"
+      rx="3.5"
+      fill="#f43f5e"
+    />
+    <rect
+      x="3"
+      y="17"
+      width="12"
+      height="12"
+      rx="3.5"
+      fill="#3b82f6"
+    />
+    <rect
+      x="17"
+      y="17"
+      width="12"
+      height="12"
+      rx="3.5"
+      fill="#f59e0b"
+    />
+  </svg>
+</template>
