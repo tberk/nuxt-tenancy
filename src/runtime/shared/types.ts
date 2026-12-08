@@ -41,6 +41,28 @@ export interface ModuleOptions {
    * @example ['/healthz']
    */
   ignorePaths?: string[]
+
+  /**
+   * What happens to a request whose host is neither a tenant nor the apex.
+   *
+   * - `'404'`: respond with a 404 before any route or page runs.
+   * - `'continue'`: let the request through with no tenant. The app reads the
+   *   `unknown` state from `getTenancy(event)` and decides what to show.
+   *
+   * @default '404'
+   */
+  unknownTenant?: UnknownTenantMode
+}
+
+/** How requests from an unknown host are handled. */
+export type UnknownTenantMode = '404' | 'continue'
+
+/**
+ * The tenant a request belongs to. Only the id is known for now; later
+ * resolvers add tenant data.
+ */
+export interface Tenant {
+  id: string
 }
 
 /** Options after validation: hosts normalised and lists deduplicated. */
@@ -50,6 +72,7 @@ export interface ResolvedTenancyOptions {
   customDomains: Record<string, string>
   tenants: string[] | null
   ignorePaths: string[]
+  unknownTenant: UnknownTenantMode
 }
 
 /** The outcome of resolving a host. */
