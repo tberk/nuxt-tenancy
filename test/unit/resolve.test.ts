@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getRequestHost, getResolutionHeaders, getTenantById, resolveOptions, resolveTenant, runResolver, toPublicTenant } from '../../src/runtime/shared'
+import { getRequestHost, getResolutionHeaders, getTenantById, getUnvariedHeaders, resolveOptions, resolveTenant, runResolver, toPublicTenant } from '../../src/runtime/shared'
 
 const options = resolveOptions({
   rootDomains: ['example.com', 'localhost'],
@@ -205,6 +205,18 @@ describe('getResolutionHeaders', () => {
   it('adds the tenant header when the header resolver is on', () => {
     expect(getResolutionHeaders(resolveOptions({ resolvers: ['header'], tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host', 'x-acme-tenant'])
     expect(getResolutionHeaders(resolveOptions({ tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host'])
+  })
+})
+
+describe('getUnvariedHeaders', () => {
+  it('is empty when the cache varies by every header the tenant is resolved from', () => {
+    expect(getUnvariedHeaders(resolveOptions(), ['host'])).toEqual([])
+    expect(getUnvariedHeaders(resolveOptions(), ['host', 'x-forwarded-host'])).toEqual([])
+  })
+
+  it('lists the headers the cache does not vary by', () => {
+    const options = resolveOptions({ trustForwardedHost: true, resolvers: ['header'] })
+    expect(getUnvariedHeaders(options, ['host'])).toEqual(['x-forwarded-host', 'x-tenant-id'])
   })
 })
 

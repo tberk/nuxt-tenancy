@@ -111,6 +111,15 @@ export function getResolutionHeaders(options: Pick<ResolvedTenancyOptions, 'reso
 }
 
 /**
+ * The headers a tenant can be resolved from with these options that cached
+ * route rules do not vary by, given the headers the rules were built with.
+ * Each such header lets one tenant's cached response reach another tenant.
+ */
+export function getUnvariedHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost'>, variedHeaders: readonly string[]): string[] {
+  return getResolutionHeaders(options).filter(header => !variedHeaders.includes(header))
+}
+
+/**
  * Resolve a raw `Host` value to one of three outcomes:
  *
  * - `tenant`: a resolver matched, in the order of `options.resolvers`.
