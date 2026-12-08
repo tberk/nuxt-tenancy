@@ -1,4 +1,5 @@
 import { relative, resolve } from 'node:path'
+import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, useLogger } from '@nuxt/kit'
 import { resolveCacheOptions, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
@@ -56,6 +57,12 @@ export default defineNuxtModule<ModuleOptions>({
         ? `export { default } from ${JSON.stringify(resolverFile)}`
         : 'export default null',
     })
+
+    // The Vite dev server answers hosts it does not know with a 403. Allow the
+    // root domains, their subdomains and the custom domains. Custom domains
+    // that only the lookup resolver knows are up to the app.
+    if (nuxt.options.dev)
+      allowDevHosts(nuxt, [...resolved.rootDomains.map(domain => `.${domain}`), ...Object.keys(resolved.customDomains)])
 
     // Creating or removing the resolver file changes the build, so restart.
     if (nuxt.options.dev) {
@@ -167,6 +174,14 @@ declare module '${CACHE_TEMPLATE}' {
     }, { nitro: true, nuxt: true })
   },
 })
+
+/** Add hosts to the Vite dev server's `allowedHosts`, unless it allows every host. */
+function allowDevHosts(nuxt: Nuxt, hosts: string[]): void {
+  const server = (nuxt.options.vite.server ??= {})
+  if (server.allowedHosts === true || !hosts.length)
+    return
+  server.allowedHosts = [...new Set([...(server.allowedHosts ?? []), ...hosts])]
+}
 
 /** The resolver file in the first server directory that has one, or `null`. */
 async function findResolverFile(serverDirs: string[]): Promise<string | null> {
