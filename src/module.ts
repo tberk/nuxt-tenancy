@@ -2,7 +2,7 @@ import { relative, resolve } from 'node:path'
 import { addImports, addPlugin, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, useLogger } from '@nuxt/kit'
 import { resolveCacheOptions, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
-import { getOptionWarnings, getResolutionHeaders, resolveOptions, TenancyConfigError } from './runtime/shared'
+import { getOptionWarnings, getResolutionHeaders, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, Tenancy, UnknownHostMode } from './runtime/shared'
@@ -101,7 +101,7 @@ export default defineNuxtModule<ModuleOptions>({
     // The app asks this endpoint for the tenant when the page carries none,
     // with `ssr: false` and on prerendered pages.
     addServerHandler({
-      route: '/_tenancy',
+      route: TENANCY_ENDPOINT,
       method: 'get',
       handler: resolver.resolve('./runtime/server/routes/tenancy'),
     })
