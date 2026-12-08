@@ -5,7 +5,7 @@ import type { CacheableRouteRule } from './cache'
 import { getOptionWarnings, getResolutionHeaders, resolveOptions, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
-export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, TenantResolution, UnknownTenantMode } from './runtime/shared'
+export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, Tenancy, UnknownTenantMode } from './runtime/shared'
 export type { TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './runtime/server/lookup'
 
 /** The file, in the server directory of the app or a layer, that holds the lookup resolver. */
@@ -124,14 +124,14 @@ export default defineNuxtModule<ModuleOptions>({
 
     addTypeTemplate({
       filename: 'types/nuxt-tenancy.d.ts',
-      getContents: () => `import type { Tenant, TenantResolution } from '#tenancy'
+      getContents: () => `import type { Tenancy, Tenant } from '#tenancy'
 
 declare module 'nuxt/schema' {
   interface RequestEventContext {
     /** The request's tenant, set by nuxt-tenancy. \`null\` when there is none. */
     tenant?: Tenant | null
     /** How the request's host resolved, set by nuxt-tenancy. */
-    tenancy?: TenantResolution
+    tenancy?: Tenancy
   }
 }
 

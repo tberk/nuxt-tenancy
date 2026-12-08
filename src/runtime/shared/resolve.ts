@@ -1,5 +1,5 @@
 import { normalizeHost } from './host'
-import type { PublicTenant, ResolvedTenancyOptions, Tenant, TenancyResolver, TenantResolution } from './types'
+import type { PublicTenant, ResolvedTenancyOptions, Tenancy, Tenant, TenancyResolver } from './types'
 
 // One lookup table per tenant list, so resolution stays O(1) however many
 // tenants are configured. Tenants are frozen because every request shares them.
@@ -69,10 +69,10 @@ export function runResolver(name: SyncTenancyResolver, host: string, options: Re
 }
 
 /** The resolution for a host that no resolver matched: the apex, or unknown. */
-export function resolveUnmatched(host: string, options: ResolvedTenancyOptions): TenantResolution {
+export function resolveUnmatched(host: string, options: ResolvedTenancyOptions): Tenancy {
   if (options.rootDomains.includes(host))
-    return { state: 'apex', tenant: null, host, rootDomain: host }
-  return { state: 'unknown', tenant: null, host, reason: 'no-match' }
+    return { state: 'apex', tenantId: null, host, rootDomain: host }
+  return { state: 'unknown', tenantId: null, host, reason: 'no-match' }
 }
 
 /** Minimal headers interface: the web `Headers` class, or a plain lookup. */
@@ -120,17 +120,17 @@ export function getResolutionHeaders(options: Pick<ResolvedTenancyOptions, 'reso
  * Expects options from `resolveOptions()`. Pure and synchronous, so the
  * `lookup` resolver is skipped: the server middleware runs it.
  */
-export function resolveTenant(rawHost: string | null | undefined, options: ResolvedTenancyOptions, input: ResolveInput = {}): TenantResolution {
+export function resolveTenant(rawHost: string | null | undefined, options: ResolvedTenancyOptions, input: ResolveInput = {}): Tenancy {
   const host = normalizeHost(rawHost)
   if (!host)
-    return { state: 'unknown', tenant: null, host: null, reason: 'malformed-host' }
+    return { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }
 
   for (const name of options.resolvers) {
     if (name === 'lookup')
       continue
-    const tenant = resolvers[name](host, options, input)
-    if (tenant !== null)
-      return { state: 'tenant', tenant, host, resolver: name }
+    const tenantId = resolvers[name](host, options, input)
+    if (tenantId !== null)
+      return { state: 'tenant', tenantId, host, resolver: name }
   }
 
   return resolveUnmatched(host, options)

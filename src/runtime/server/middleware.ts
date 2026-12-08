@@ -6,7 +6,7 @@ import { normalizeHost } from '../shared/host'
 import { isIgnoredPath } from '../shared/paths'
 import { TenancyConfigError } from '../shared/options'
 import { getRequestHost, getTenantById, resolveUnmatched, runResolver } from '../shared/resolve'
-import type { ResolvedTenancyOptions, Tenant, TenantResolution } from '../shared/types'
+import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { createTenantLookup } from './lookup'
 import type { TenantLookup } from './lookup'
 import { getOptions } from './options'
@@ -35,14 +35,14 @@ function getPathname(event: { url?: URL, req: Request }): string {
 }
 
 interface Resolved {
-  resolution: TenantResolution
+  tenancy: Tenancy
   tenant: Readonly<Tenant> | null
 }
 
 async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions): Promise<Resolved> {
   const host = normalizeHost(getRequestHost(event.req.headers, options))
   if (!host)
-    return { resolution: { state: 'unknown', tenant: null, host: null, reason: 'malformed-host' }, tenant: null }
+    return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null }
 
   const input = { header: options.resolvers.includes('header') ? event.req.headers.get(options.tenantHeader) : null }
 
@@ -52,14 +52,14 @@ async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptio
       if (found === null)
         continue
       const tenant = typeof found === 'string' ? getTenantById(found, options) : found
-      return { resolution: { state: 'tenant', tenant: tenant.id, host, resolver: name }, tenant }
+      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name }, tenant }
     }
     const id = runResolver(name, host, options, input)
     if (id !== null)
-      return { resolution: { state: 'tenant', tenant: id, host, resolver: name }, tenant: getTenantById(id, options) }
+      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name }, tenant: getTenantById(id, options) }
   }
 
-  return { resolution: resolveUnmatched(host, options), tenant: null }
+  return { tenancy: resolveUnmatched(host, options), tenant: null }
 }
 
 // Nuxt renders its error page through an internal request to this path, with
@@ -94,9 +94,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 500, statusText: 'Tenant Resolution Failed' })
   }
 
-  event.context.tenancy = result.resolution
+  event.context.tenancy = result.tenancy
   event.context.tenant = result.tenant
 
-  if (result.resolution.state === 'unknown' && options.unknownTenant === '404' && !isErrorPage)
+  if (result.tenancy.state === 'unknown' && options.unknownTenant === '404' && !isErrorPage)
     throw createError({ status: 404, statusText: 'Unknown Host' })
 })

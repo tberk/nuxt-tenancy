@@ -16,7 +16,7 @@ describe('unknownTenant: continue', async () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({
       tenant: null,
-      tenancy: { state: 'unknown', tenant: null, host: 'evil.com', reason: 'no-match' },
+      tenancy: { state: 'unknown', tenantId: null, host: 'evil.com', reason: 'no-match' },
     })
   })
 
