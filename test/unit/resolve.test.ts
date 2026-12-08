@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getTenantById, resolveOptions, resolveTenant, toPublicTenant } from '../../src/runtime/shared'
+import { getRequestHost, getTenantById, resolveOptions, resolveTenant, runResolver, toPublicTenant } from '../../src/runtime/shared'
 
 const options = resolveOptions({
   rootDomains: ['example.com', 'localhost'],
@@ -68,6 +68,54 @@ describe('resolveTenant', () => {
     })
   })
 
+  describe('header resolver', () => {
+    const withHeader = resolveOptions({ rootDomains: ['example.com'], resolvers: ['header', 'subdomain'] })
+
+    it('resolves the tenant id from the header', () => {
+      expect(resolveTenant('app.internal', withHeader, { header: 'acme' })).toEqual({
+        state: 'tenant',
+        tenant: 'acme',
+        host: 'app.internal',
+        resolver: 'header',
+      })
+    })
+
+    it('runs in the configured order', () => {
+      expect(resolveTenant('globex.example.com', withHeader, { header: 'acme' })).toMatchObject({ tenant: 'acme', resolver: 'header' })
+      expect(resolveTenant('globex.example.com', withHeader)).toMatchObject({ tenant: 'globex', resolver: 'subdomain' })
+    })
+
+    it('trims the header and keeps the case of the id', () => {
+      expect(resolveTenant('example.com', withHeader, { header: ' Acme_EU.1 ' })).toMatchObject({ tenant: 'Acme_EU.1' })
+    })
+
+    it.each(['', ' ', '-acme', 'acme corp', 'acme/evil', 'é', 'a'.repeat(129)])('ignores the header value %j', (header) => {
+      expect(resolveTenant('example.com', withHeader, { header })).toMatchObject({ state: 'apex' })
+    })
+
+    it('is ignored unless listed in resolvers', () => {
+      expect(resolveTenant('example.com', options, { header: 'acme' })).toMatchObject({ state: 'apex' })
+    })
+
+    it('only accepts known tenants when a tenant list is given', () => {
+      const known = resolveOptions({ resolvers: ['header'], tenants: ['acme'] })
+      expect(runResolver('header', 'example.com', known, { header: 'acme' })).toBe('acme')
+      expect(runResolver('header', 'example.com', known, { header: 'initech' })).toBeNull()
+      expect(runResolver('header', 'example.com', known, { header: 'constructor' })).toBeNull()
+    })
+
+    it('still needs a well-formed host', () => {
+      expect(resolveTenant('bad host', withHeader, { header: 'acme' })).toMatchObject({ state: 'unknown', reason: 'malformed-host' })
+    })
+  })
+
+  describe('async resolver', () => {
+    it('is skipped by the synchronous resolution', () => {
+      const withAsync = resolveOptions({ rootDomains: ['example.com'], resolvers: ['async', 'subdomain'] })
+      expect(resolveTenant('acme.example.com', withAsync)).toMatchObject({ tenant: 'acme', resolver: 'subdomain' })
+    })
+  })
+
   describe('resolver order', () => {
     const overlap = { rootDomains: ['example.com'], customDomains: { 'acme.example.com': 'acme-custom' } }
 
@@ -112,6 +160,36 @@ describe('resolveTenant', () => {
     it('treats every host as unknown without configuration', () => {
       expect(resolveTenant('example.com', resolveOptions())).toMatchObject({ state: 'unknown' })
     })
+  })
+})
+
+describe('getRequestHost', () => {
+  const headers = (values: Record<string, string>) => new Headers(values)
+
+  it('reads the Host header by default', () => {
+    expect(getRequestHost(headers({ 'host': 'acme.example.com', 'x-forwarded-host': 'evil.com' }), { trustForwardedHost: false }))
+      .toBe('acme.example.com')
+  })
+
+  it('reads X-Forwarded-Host when trusted', () => {
+    expect(getRequestHost(headers({ 'host': 'app.internal:3000', 'x-forwarded-host': 'acme.example.com' }), { trustForwardedHost: true }))
+      .toBe('acme.example.com')
+  })
+
+  it('takes the last entry of a list, which the nearest proxy added', () => {
+    expect(getRequestHost(headers({ 'host': 'app.internal', 'x-forwarded-host': 'evil.com, acme.example.com' }), { trustForwardedHost: true }))
+      .toBe('acme.example.com')
+    expect(getRequestHost(headers({ 'host': 'app.internal', 'x-forwarded-host': 'acme.example.com, ' }), { trustForwardedHost: true }))
+      .toBe('acme.example.com')
+  })
+
+  it('falls back to Host without X-Forwarded-Host', () => {
+    expect(getRequestHost(headers({ host: 'acme.example.com' }), { trustForwardedHost: true })).toBe('acme.example.com')
+    expect(getRequestHost(headers({ 'host': 'acme.example.com', 'x-forwarded-host': ' , ' }), { trustForwardedHost: true })).toBe('acme.example.com')
+  })
+
+  it('returns null without a host', () => {
+    expect(getRequestHost(headers({}), { trustForwardedHost: true })).toBeNull()
   })
 })
 

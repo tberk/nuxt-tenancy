@@ -10,6 +10,8 @@ describe('resolveOptions', () => {
       tenants: null,
       ignorePaths: [],
       unknownTenant: '404',
+      tenantHeader: 'x-tenant-id',
+      trustForwardedHost: false,
     })
   })
 
@@ -28,7 +30,21 @@ describe('resolveOptions', () => {
       tenants: [{ id: 'acme', public: {} }],
       ignorePaths: ['/healthz'],
       unknownTenant: '404',
+      tenantHeader: 'x-tenant-id',
+      trustForwardedHost: false,
     })
+  })
+
+  it('accepts the header and async resolvers', () => {
+    expect(resolveOptions({ resolvers: ['header', 'async', 'subdomain'] }).resolvers).toEqual(['header', 'async', 'subdomain'])
+  })
+
+  it('lowercases the tenant header', () => {
+    expect(resolveOptions({ tenantHeader: ' X-Acme-Tenant ' }).tenantHeader).toBe('x-acme-tenant')
+  })
+
+  it('keeps trustForwardedHost', () => {
+    expect(resolveOptions({ trustForwardedHost: true }).trustForwardedHost).toBe(true)
   })
 
   it('sorts root domains longest first', () => {
@@ -56,7 +72,12 @@ describe('resolveOptions', () => {
     ['a custom domain with a port', { customDomains: { 'acme.io:443': 'acme' } }, /must not include a port/],
     ['an empty tenant id', { customDomains: { 'acme.io': ' ' } }, /empty tenant id/],
     ['conflicting custom domains', { customDomains: { 'acme.io': 'acme', 'ACME.io': 'other' } }, /both "acme" and "other"/],
-    ['an unknown resolver', { resolvers: ['header'] }, /Unknown resolver "header"/],
+    ['an unknown resolver', { resolvers: ['path'] }, /Unknown resolver "path"/],
+    ['a tenant header that is not a header name', { tenantHeader: 'x tenant' }, /"tenantHeader" must be a header name/],
+    ['an empty tenant header', { tenantHeader: '' }, /"tenantHeader" must be a header name/],
+    ['the host as tenant header', { tenantHeader: 'Host' }, /"tenantHeader" cannot be "host"/],
+    ['x-forwarded-host as tenant header', { tenantHeader: 'x-forwarded-host' }, /cannot be "x-forwarded-host"/],
+    ['a trustForwardedHost that is not a boolean', { trustForwardedHost: 'yes' }, /"trustForwardedHost" must be true or false/],
     ['an empty tenant in the tenant list', { tenants: [''] }, /"tenants" contains an empty tenant id/],
     ['a tenant object without an id', { tenants: [{ public: {} }] }, /"tenants" contains an empty tenant id/],
     ['a tenant whose public data is not an object', { tenants: [{ id: 'acme', public: 'Acme' }] }, /"acme" has a "public" field that is not an object/],

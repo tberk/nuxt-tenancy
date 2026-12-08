@@ -1,5 +1,15 @@
-/** A built-in synchronous resolver, tried in the order given. */
-export type TenancyResolver = 'customDomain' | 'subdomain'
+/**
+ * A resolver, tried in the order given:
+ *
+ * - `customDomain`: looks the host up in `customDomains`.
+ * - `subdomain`: takes a single label directly under a root domain.
+ * - `header`: reads the tenant id from the `tenantHeader` request header.
+ *   Clients can set any header, so enable it only behind a proxy that
+ *   overwrites it.
+ * - `async`: calls the resolver in `server/tenancy.ts`, such as a database
+ *   or API lookup.
+ */
+export type TenancyResolver = 'customDomain' | 'subdomain' | 'header' | 'async'
 
 /** Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`. */
 export interface ModuleOptions {
@@ -15,7 +25,8 @@ export interface ModuleOptions {
   /**
    * Resolvers to try, in order. The first one that finds a tenant wins.
    *
-   * @default ['customDomain', 'subdomain']
+   * @default ['customDomain', 'subdomain'], followed by 'async' when the app
+   * has a `server/tenancy.ts` file
    */
   resolvers?: TenancyResolver[]
 
@@ -39,6 +50,24 @@ export interface ModuleOptions {
    * @example ['acme', { id: 'globex', public: { name: 'Globex' }, plan: 'pro' }]
    */
   tenants?: TenantDefinition[]
+
+  /**
+   * The request header the `header` resolver reads the tenant id from. Only
+   * used when `resolvers` lists `header`.
+   *
+   * @default 'x-tenant-id'
+   */
+  tenantHeader?: string
+
+  /**
+   * Take the host from the `X-Forwarded-Host` header when it is present, as a
+   * reverse proxy or CDN sends it. Clients can set this header too, so enable
+   * it only behind a proxy that sets or overwrites it. When the header lists
+   * several hosts, the last one, added by the nearest proxy, is used.
+   *
+   * @default false
+   */
+  trustForwardedHost?: boolean
 
   /**
    * Paths that skip tenant resolution and host validation, such as health
@@ -149,6 +178,8 @@ export interface ResolvedTenancyOptions {
   tenants: Tenant[] | null
   ignorePaths: string[]
   unknownTenant: UnknownTenantMode
+  tenantHeader: string
+  trustForwardedHost: boolean
 }
 
 /** The outcome of resolving a host. */

@@ -9,7 +9,7 @@
  */
 
 import { TenancyConfigError } from './runtime/shared'
-import type { TenancyCacheOptions } from './runtime/shared'
+import type { ResolvedTenancyOptions, TenancyCacheOptions } from './runtime/shared'
 
 /** Validate the `cache` option and fill in its defaults. */
 export function resolveCacheOptions(options: TenancyCacheOptions | undefined): Required<TenancyCacheOptions> {
@@ -32,8 +32,15 @@ export interface CacheableRouteRule {
 
 export interface VaryCacheRulesOptions {
   /**
-   * Also add `host` to the `Vary` response header. Nitro v3 does this itself
-   * for every header in `varies`; Nitro v2 does not.
+   * Request headers the tenant is resolved from, lowercase, as
+   * `getVaryHeaders()` returns them.
+   *
+   * @default ['host']
+   */
+  headers?: string[]
+  /**
+   * Also add the headers to the `Vary` response header. Nitro v3 does this
+   * itself for every header in `varies`; Nitro v2 does not.
    */
   varyHeader: boolean
 }
@@ -48,13 +55,29 @@ export interface VaryCacheRulesResult {
 const HOST = 'host'
 
 /**
- * Add `host` to `cache.varies` of every route rule that caches, in place, so
- * each host gets its own cache entry. Rules with `cache: false` and rules that
- * do not cache are left alone.
+ * The request headers a tenant can be resolved from with these options: always
+ * `host`, plus `x-forwarded-host` when it is trusted and the tenant header when
+ * the `header` resolver is on.
+ */
+export function getVaryHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost'>): string[] {
+  const headers = [HOST]
+  if (options.trustForwardedHost)
+    headers.push('x-forwarded-host')
+  if (options.resolvers.includes('header'))
+    headers.push(options.tenantHeader)
+  return headers
+}
+
+/**
+ * Add the headers the tenant is resolved from, `host` by default, to
+ * `cache.varies` of every route rule that caches, in place, so each tenant
+ * gets its own cache entry. Rules with `cache: false` and rules that do not
+ * cache are left alone.
  */
 export function varyCacheRulesByHost(routeRules: Record<string, CacheableRouteRule | undefined>, options: VaryCacheRulesOptions): VaryCacheRulesResult {
   const varied: string[] = []
   const isr: string[] = []
+  const headers = options.headers ?? [HOST]
 
   for (const [route, rule] of Object.entries(routeRules)) {
     if (!rule)
@@ -67,9 +90,14 @@ export function varyCacheRulesByHost(routeRules: Record<string, CacheableRouteRu
     const cache = typeof rule.cache === 'object' ? rule.cache : {}
     // Both Nitro versions turn `swr` into a `cache` object and keep one that
     // is already there, so `swr: 60` with this `cache` caches as before.
-    rule.cache = { ...cache, varies: addName(cache.varies, HOST) }
-    if (options.varyHeader)
-      rule.headers = withVary(rule.headers, HOST)
+    let varies = addName(cache.varies, HOST)
+    for (const header of headers)
+      varies = addName(varies, header)
+    rule.cache = { ...cache, varies }
+    if (options.varyHeader) {
+      for (const header of headers)
+        rule.headers = withVary(rule.headers, header)
+    }
     varied.push(route)
   }
 

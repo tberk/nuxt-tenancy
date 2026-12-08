@@ -1,7 +1,14 @@
 import { isValidLabel, normalizeHost } from './host'
 import type { ModuleOptions, ResolvedTenancyOptions, Tenant, TenantDefinition, TenancyResolver, UnknownTenantMode } from './types'
 
-const RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain']
+const RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain', 'header', 'async']
+const DEFAULT_RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain']
+const DEFAULT_TENANT_HEADER = 'x-tenant-id'
+// An HTTP header name (RFC 9110 token).
+const HEADER_NAME_RE = /^[!#$%&'*+\-.^\w`|~]+$/
+// Headers the `header` resolver must not read: the host is resolved from them
+// already, and a cookie is never a tenant id.
+const RESERVED_HEADERS = new Set(['host', 'x-forwarded-host', 'forwarded', 'cookie', 'authorization'])
 const UNKNOWN_TENANT_MODES: readonly UnknownTenantMode[] = ['404', 'continue']
 
 /** Thrown for invalid `tenancy` options, so the build stops with a clear message. */
@@ -22,7 +29,7 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
   // before `example.com`.
   rootDomains.sort((a, b) => b.length - a.length)
 
-  const resolvers = unique(options.resolvers ?? [...RESOLVERS])
+  const resolvers = unique(options.resolvers ?? [...DEFAULT_RESOLVERS])
   for (const resolver of resolvers) {
     if (!RESOLVERS.includes(resolver))
       throw new TenancyConfigError(`Unknown resolver "${String(resolver)}" in "resolvers". Use one of: ${RESOLVERS.join(', ')}.`)
@@ -52,7 +59,24 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
   if (!UNKNOWN_TENANT_MODES.includes(unknownTenant))
     throw new TenancyConfigError(`"unknownTenant" must be one of: ${UNKNOWN_TENANT_MODES.join(', ')}. Got "${String(unknownTenant)}".`)
 
-  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownTenant }
+  const tenantHeader = resolveTenantHeader(options.tenantHeader)
+
+  const trustForwardedHost = options.trustForwardedHost ?? false
+  if (typeof trustForwardedHost !== 'boolean')
+    throw new TenancyConfigError(`"trustForwardedHost" must be true or false. Got "${String(trustForwardedHost)}".`)
+
+  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownTenant, tenantHeader, trustForwardedHost }
+}
+
+function resolveTenantHeader(value: unknown): string {
+  if (value === undefined)
+    return DEFAULT_TENANT_HEADER
+  if (typeof value !== 'string' || !HEADER_NAME_RE.test(value.trim()))
+    throw new TenancyConfigError(`"tenantHeader" must be a header name. Got "${String(value)}".`)
+  const name = value.trim().toLowerCase()
+  if (RESERVED_HEADERS.has(name))
+    throw new TenancyConfigError(`"tenantHeader" cannot be "${name}".`)
+  return name
 }
 
 /** Non-fatal problems with resolved options, worth a build-time warning. */

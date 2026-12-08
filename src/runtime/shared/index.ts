@@ -1,5 +1,6 @@
 export { normalizeHost, isValidLabel } from './host'
 export { isIgnoredPath } from './paths'
 export { resolveOptions, getOptionWarnings, TenancyConfigError } from './options'
-export { getTenantById, resolveTenant, toPublicTenant } from './resolve'
+export { deepFreeze, getRequestHost, getTenantById, resolveTenant, resolveUnmatched, runResolver, toPublicTenant } from './resolve'
+export type { HeaderReader, ResolveInput, SyncTenancyResolver } from './resolve'
 export type { ModuleOptions, PublicTenant, TenancyState, ResolvedTenancyOptions, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, TenantResolution, UnknownTenantMode } from './types'

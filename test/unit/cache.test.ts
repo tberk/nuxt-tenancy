@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { resolveCacheOptions, varyCacheRulesByHost } from '../../src/cache'
+import { getVaryHeaders, resolveCacheOptions, varyCacheRulesByHost } from '../../src/cache'
+import { resolveOptions } from '../../src/runtime/shared'
 import type { CacheableRouteRule } from '../../src/cache'
 
 function vary(rules: Record<string, CacheableRouteRule>, varyHeader = false) {
@@ -65,6 +66,22 @@ describe('varyCacheRulesByHost', () => {
     })
   })
 
+  describe('with headers the tenant is resolved from', () => {
+    const headers = ['host', 'x-forwarded-host', 'x-tenant-id']
+
+    it('adds every header to varies', () => {
+      const rules: Record<string, CacheableRouteRule> = { '/': { swr: 60, cache: { varies: ['X-Tenant-Id'] } } }
+      varyCacheRulesByHost(rules, { headers, varyHeader: false })
+      expect(rules['/']!.cache).toEqual({ varies: ['X-Tenant-Id', 'host', 'x-forwarded-host'] })
+    })
+
+    it('adds every header to Vary', () => {
+      const rules: Record<string, CacheableRouteRule> = { '/': { swr: 60, headers: { vary: 'Host' } } }
+      varyCacheRulesByHost(rules, { headers, varyHeader: true })
+      expect(rules['/']!.headers).toEqual({ vary: 'Host, x-forwarded-host, x-tenant-id' })
+    })
+  })
+
   it('reports isr rules', () => {
     const { isr, varied } = vary({ '/a': { isr: 60 }, '/b': { isr: true }, '/c': { isr: false }, '/d': { swr: 1 } })
     expect(isr).toEqual(['/a', '/b'])
@@ -73,6 +90,21 @@ describe('varyCacheRulesByHost', () => {
 
   it('skips empty rules', () => {
     expect(vary({ '/': undefined as unknown as CacheableRouteRule }).varied).toEqual([])
+  })
+})
+
+describe('getVaryHeaders', () => {
+  it('is the host alone by default', () => {
+    expect(getVaryHeaders(resolveOptions())).toEqual(['host'])
+  })
+
+  it('adds X-Forwarded-Host when it is trusted', () => {
+    expect(getVaryHeaders(resolveOptions({ trustForwardedHost: true }))).toEqual(['host', 'x-forwarded-host'])
+  })
+
+  it('adds the tenant header when the header resolver is on', () => {
+    expect(getVaryHeaders(resolveOptions({ resolvers: ['header'], tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host', 'x-acme-tenant'])
+    expect(getVaryHeaders(resolveOptions({ tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host'])
   })
 })
 
