@@ -8,7 +8,7 @@ import type { ModuleOptions } from './runtime/shared'
 export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, TenantResolution, UnknownTenantMode } from './runtime/shared'
 export type { TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './runtime/server/lookup'
 
-/** The file, in the server directory of the app or a layer, that holds the async resolver. */
+/** The file, in the server directory of the app or a layer, that holds the lookup resolver. */
 const RESOLVER_FILE = 'tenancy'
 const RESOLVER_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs']
 const RESOLVER_TEMPLATE = '#nuxt-tenancy/resolver'
@@ -38,16 +38,16 @@ export default defineNuxtModule<ModuleOptions>({
     const cacheOptions = resolveCacheOptions(cache)
     const resolved = resolveOptions({
       ...requestOptions,
-      // With a resolver file, the async resolver runs after the built-in ones.
-      resolvers: requestOptions.resolvers ?? (resolverFile ? ['customDomain', 'subdomain', 'async'] : undefined),
+      // With a resolver file, the lookup resolver runs after the built-in ones.
+      resolvers: requestOptions.resolvers ?? (resolverFile ? ['customDomain', 'subdomain', 'lookup'] : undefined),
     })
     for (const warning of getOptionWarnings(resolved))
       logger.warn(warning)
 
-    if (resolved.resolvers.includes('async') && !resolverFile)
-      throw new TenancyConfigError(`"resolvers" lists "async", but there is no "${RESOLVER_FILE}" file with a resolver in the server directory, such as "server/${RESOLVER_FILE}.ts".`)
-    if (resolverFile && !resolved.resolvers.includes('async'))
-      logger.warn(`"${relative(nuxt.options.rootDir, resolverFile)}" is not used, because "resolvers" does not list "async".`)
+    if (resolved.resolvers.includes('lookup') && !resolverFile)
+      throw new TenancyConfigError(`"resolvers" lists "lookup", but there is no "${RESOLVER_FILE}" file with a resolver in the server directory, such as "server/${RESOLVER_FILE}.ts".`)
+    if (resolverFile && !resolved.resolvers.includes('lookup'))
+      logger.warn(`"${relative(nuxt.options.rootDir, resolverFile)}" is not used, because "resolvers" does not list "lookup".`)
 
     addServerTemplate({
       filename: RESOLVER_TEMPLATE,

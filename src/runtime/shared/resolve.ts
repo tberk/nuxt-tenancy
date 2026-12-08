@@ -20,8 +20,8 @@ export interface ResolveInput {
   header?: string | null
 }
 
-/** A resolver that answers without waiting: every one but `async`. */
-export type SyncTenancyResolver = Exclude<TenancyResolver, 'async'>
+/** A resolver that answers without waiting: every one but `lookup`. */
+export type SyncTenancyResolver = Exclude<TenancyResolver, 'lookup'>
 
 type Resolver = (host: string, options: ResolvedTenancyOptions, input: ResolveInput) => string | null
 
@@ -118,7 +118,7 @@ export function getResolutionHeaders(options: Pick<ResolvedTenancyOptions, 'reso
  * - `unknown`: the host is malformed, or neither of the above.
  *
  * Expects options from `resolveOptions()`. Pure and synchronous, so the
- * `async` resolver is skipped: the server middleware runs it.
+ * `lookup` resolver is skipped: the server middleware runs it.
  */
 export function resolveTenant(rawHost: string | null | undefined, options: ResolvedTenancyOptions, input: ResolveInput = {}): TenantResolution {
   const host = normalizeHost(rawHost)
@@ -126,7 +126,7 @@ export function resolveTenant(rawHost: string | null | undefined, options: Resol
     return { state: 'unknown', tenant: null, host: null, reason: 'malformed-host' }
 
   for (const name of options.resolvers) {
-    if (name === 'async')
+    if (name === 'lookup')
       continue
     const tenant = resolvers[name](host, options, input)
     if (tenant !== null)

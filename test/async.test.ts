@@ -7,7 +7,7 @@ async function calls(): Promise<Record<string, number>> {
   return JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body)
 }
 
-describe('async resolver', async () => {
+describe('lookup resolver', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/async', import.meta.url)),
   })
@@ -17,13 +17,13 @@ describe('async resolver', async () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({
       tenant: { id: 'initech', public: { name: 'Initech' }, secret: 'initech-server-only-secret' },
-      tenancy: { state: 'tenant', tenant: 'initech', host: 'initech.localhost', resolver: 'async' },
+      tenancy: { state: 'tenant', tenant: 'initech', host: 'initech.localhost', resolver: 'lookup' },
     })
   })
 
   it('resolves a tenant id', async () => {
     const res = await fetchWithHost('/api/tenant', 'hooli.test')
-    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'hooli', public: {} }, tenancy: { resolver: 'async' } })
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'hooli', public: {} }, tenancy: { resolver: 'lookup' } })
   })
 
   it('runs after the built-in resolvers', async () => {
@@ -59,7 +59,7 @@ describe('async resolver', async () => {
 
   it('gives tenantFetch the same tenant from the cache', async () => {
     const res = await fetchWithHost('/api/tenant-fetch', 'globex.test')
-    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'globex' }, tenancy: { resolver: 'async' } })
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'globex' }, tenancy: { resolver: 'lookup' } })
     expect((await calls())['globex.test']).toBe(1)
   })
 

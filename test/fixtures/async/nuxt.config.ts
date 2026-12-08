@@ -10,7 +10,7 @@ export default defineNuxtConfig({
   compatibilityDate: 'latest',
   tenancy: {
     rootDomains: ['localhost'],
-    // `async` is added after these, because the app has a server/tenancy.ts.
+    // `lookup` is added after these, because the app has a server/tenancy.ts.
     tenants: ['acme'],
   },
 })

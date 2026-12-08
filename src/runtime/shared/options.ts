@@ -1,7 +1,7 @@
 import { isValidLabel, normalizeHost } from './host'
 import type { ModuleOptions, ResolvedTenancyOptions, Tenant, TenantDefinition, TenancyResolver, UnknownTenantMode } from './types'
 
-const RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain', 'header', 'async']
+const RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain', 'header', 'lookup']
 const DEFAULT_RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain']
 const DEFAULT_TENANT_HEADER = 'x-tenant-id'
 // An HTTP header name (RFC 9110 token).

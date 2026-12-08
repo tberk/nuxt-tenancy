@@ -109,10 +109,10 @@ describe('resolveTenant', () => {
     })
   })
 
-  describe('async resolver', () => {
+  describe('lookup resolver', () => {
     it('is skipped by the synchronous resolution', () => {
-      const withAsync = resolveOptions({ rootDomains: ['example.com'], resolvers: ['async', 'subdomain'] })
-      expect(resolveTenant('acme.example.com', withAsync)).toMatchObject({ tenant: 'acme', resolver: 'subdomain' })
+      const withLookup = resolveOptions({ rootDomains: ['example.com'], resolvers: ['lookup', 'subdomain'] })
+      expect(resolveTenant('acme.example.com', withLookup)).toMatchObject({ tenant: 'acme', resolver: 'subdomain' })
     })
   })
 

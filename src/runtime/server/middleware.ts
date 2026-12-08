@@ -17,7 +17,7 @@ let lookup: TenantLookup | undefined
 
 function getLookup(): TenantLookup {
   if (!tenantResolver)
-    throw new TenancyConfigError('"resolvers" lists "async", but the app has no "server/tenancy" file with a resolver.')
+    throw new TenancyConfigError('"resolvers" lists "lookup", but the app has no "server/tenancy" file with a resolver.')
   lookup ??= createTenantLookup(tenantResolver)
   return lookup
 }
@@ -47,7 +47,7 @@ async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptio
   const input = { header: options.resolvers.includes('header') ? event.req.headers.get(options.tenantHeader) : null }
 
   for (const name of options.resolvers) {
-    if (name === 'async') {
+    if (name === 'lookup') {
       const found = await getLookup().lookup(host, event)
       if (found === null)
         continue
