@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getRequestHost, getTenantById, resolveOptions, resolveTenant, runResolver, toPublicTenant } from '../../src/runtime/shared'
+import { getRequestHost, getResolutionHeaders, getTenantById, resolveOptions, resolveTenant, runResolver, toPublicTenant } from '../../src/runtime/shared'
 
 const options = resolveOptions({
   rootDomains: ['example.com', 'localhost'],
@@ -190,6 +190,21 @@ describe('getRequestHost', () => {
 
   it('returns null without a host', () => {
     expect(getRequestHost(headers({}), { trustForwardedHost: true })).toBeNull()
+  })
+})
+
+describe('getResolutionHeaders', () => {
+  it('is the host alone by default', () => {
+    expect(getResolutionHeaders(resolveOptions())).toEqual(['host'])
+  })
+
+  it('adds X-Forwarded-Host when it is trusted', () => {
+    expect(getResolutionHeaders(resolveOptions({ trustForwardedHost: true }))).toEqual(['host', 'x-forwarded-host'])
+  })
+
+  it('adds the tenant header when the header resolver is on', () => {
+    expect(getResolutionHeaders(resolveOptions({ resolvers: ['header'], tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host', 'x-acme-tenant'])
+    expect(getResolutionHeaders(resolveOptions({ tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host'])
   })
 })
 

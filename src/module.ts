@@ -1,8 +1,8 @@
 import { relative, resolve } from 'node:path'
 import { addImports, addPlugin, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, useLogger } from '@nuxt/kit'
-import { getVaryHeaders, resolveCacheOptions, varyCacheRulesByHost } from './cache'
+import { resolveCacheOptions, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
-import { getOptionWarnings, resolveOptions, TenancyConfigError } from './runtime/shared'
+import { getOptionWarnings, getResolutionHeaders, resolveOptions, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, TenantResolution, UnknownTenantMode } from './runtime/shared'
@@ -84,7 +84,7 @@ export default defineNuxtModule<ModuleOptions>({
           if (!nitroConfig.routeRules)
             return
           const { isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
-            headers: getVaryHeaders(resolved),
+            headers: getResolutionHeaders(resolved),
             varyHeader: getNitroVersion(nuxt) === 2,
           })
           if (isr.length)

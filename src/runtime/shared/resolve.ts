@@ -97,6 +97,20 @@ export function getRequestHost(headers: HeaderReader, options: Pick<ResolvedTena
 }
 
 /**
+ * The request headers a tenant can be resolved from with these options, in
+ * lowercase: always `host`, plus `x-forwarded-host` when it is trusted and the
+ * tenant header when the `header` resolver is on.
+ */
+export function getResolutionHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost'>): string[] {
+  const headers = ['host']
+  if (options.trustForwardedHost)
+    headers.push('x-forwarded-host')
+  if (options.resolvers.includes('header'))
+    headers.push(options.tenantHeader)
+  return headers
+}
+
+/**
  * Resolve a raw `Host` value to one of three outcomes:
  *
  * - `tenant`: a resolver matched, in the order of `options.resolvers`.
