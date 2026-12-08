@@ -1,5 +1,5 @@
 import { isValidLabel, normalizeHost } from './host'
-import type { ModuleOptions, ResolvedTenancyOptions, TenancyResolver, UnknownTenantMode } from './types'
+import type { ModuleOptions, ResolvedTenancyOptions, Tenant, TenantDefinition, TenancyResolver, UnknownTenantMode } from './types'
 
 const RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain']
 const UNKNOWN_TENANT_MODES: readonly UnknownTenantMode[] = ['404', 'continue']
@@ -38,14 +38,7 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
     customDomains[host] = tenant
   }
 
-  let tenants: string[] | null = null
-  if (options.tenants) {
-    tenants = unique(options.tenants.map((tenant) => {
-      if (typeof tenant !== 'string' || !tenant.trim())
-        throw new TenancyConfigError('"tenants" contains an empty tenant id.')
-      return tenant
-    }))
-  }
+  const tenants = options.tenants ? resolveTenants(options.tenants) : null
 
   const ignorePaths = unique((options.ignorePaths ?? []).map((path) => {
     if (typeof path !== 'string' || !path.startsWith('/'))
@@ -70,15 +63,54 @@ export function getOptionWarnings(options: ResolvedTenancyOptions): string[] {
     warnings.push('The "subdomain" resolver is enabled but "rootDomains" is empty, so it never matches.')
 
   if (options.tenants && options.resolvers.includes('subdomain')) {
-    const invalid = options.tenants.filter(tenant => !isValidLabel(tenant))
+    const invalid = options.tenants.map(tenant => tenant.id).filter(id => !isValidLabel(id))
     if (invalid.length)
       warnings.push(`These tenant ids are not valid subdomains, so the "subdomain" resolver never matches them: ${invalid.join(', ')}.`)
+  }
+
+  if (options.tenants && options.resolvers.includes('customDomain')) {
+    const known = new Set(options.tenants.map(tenant => tenant.id))
+    const missing = unique(Object.values(options.customDomains).filter(id => !known.has(id)))
+    if (missing.length)
+      warnings.push(`"customDomains" maps to tenant ids that are not in "tenants", so they have no tenant data: ${missing.join(', ')}.`)
   }
 
   if (!options.resolvers.length && !options.rootDomains.length)
     warnings.push('No resolvers and no "rootDomains" are configured, so every request is an unknown host.')
 
   return warnings
+}
+
+function resolveTenants(definitions: TenantDefinition[]): Tenant[] {
+  if (!Array.isArray(definitions))
+    throw new TenancyConfigError('"tenants" must be a list of tenant ids or tenant objects.')
+
+  const tenants = new Map<string, Tenant>()
+  // Ids listed as plain strings may repeat; a tenant with data may not.
+  const withData = new Set<string>()
+  for (const definition of definitions as unknown[]) {
+    const isObject = isPlainObject(definition)
+    const id = isObject ? definition.id : definition
+    if (typeof id !== 'string' || !id.trim())
+      throw new TenancyConfigError('"tenants" contains an empty tenant id.')
+    if (isObject && definition.public !== undefined && !isPlainObject(definition.public))
+      throw new TenancyConfigError(`"tenants" entry "${id}" has a "public" field that is not an object.`)
+    if (tenants.has(id) && (isObject || withData.has(id)))
+      throw new TenancyConfigError(`"tenants" lists "${id}" more than once.`)
+
+    if (isObject) {
+      withData.add(id)
+      tenants.set(id, { ...definition, id, public: { ...(definition.public as object) } } as Tenant)
+    }
+    else {
+      tenants.set(id, { id, public: {} } as Tenant)
+    }
+  }
+  return [...tenants.values()]
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function requireHost(value: unknown, option: string): string {
