@@ -8,7 +8,7 @@
     "url": "git+https://github.com/tberk/nuxt-tenancy.git"
   },
   "bugs": "https://github.com/tberk/nuxt-tenancy/issues",
-  "homepage": "https://github.com/tberk/nuxt-tenancy#readme",
+  "homepage": "https://nuxt-tenancy.tberk.com",
   "license": "MIT",
   "type": "module",
   "keywords": [
