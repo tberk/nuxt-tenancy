@@ -5,4 +5,9 @@ export default defineNuxtConfig({
     NuxtTenancy,
   ],
   compatibilityDate: 'latest',
+  tenancy: {
+    rootDomains: ['localhost'],
+    tenants: ['acme', 'globex'],
+    ignorePaths: ['/healthz'],
+  },
 })
