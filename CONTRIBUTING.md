@@ -1,0 +1,67 @@
+# Contributing
+
+Requires Node.js 20.19+ and pnpm (the version is pinned in `package.json`).
+
+```bash
+# Install dependencies
+pnpm install
+
+# Generate type stubs
+pnpm dev:prepare
+
+# Develop with the playground
+pnpm dev
+
+# Build the playground
+pnpm dev:build
+
+# Lint and typecheck
+pnpm lint
+pnpm test:types
+
+# Run Vitest
+pnpm test
+pnpm test:watch
+```
+
+The browser tests need Chromium, installed once with `pnpm exec playwright-core install chromium`.
+
+The playground has two tenants from `nuxt.config.ts`, served at `http://acme.localhost:3000` and `http://globex.localhost:3000`, a third from its `server/tenancy.ts` at `http://hooli.localhost:3000`, and `http://localhost:3000` as the apex. Browsers resolve `*.localhost` to the loopback address, so no hosts-file edits are needed.
+
+## Testing on Nitro v3
+
+Nuxt 4 builds with Nitro v2 by default. To build and test with Nitro v3, the way the second CI leg does, add the `nitro` package without committing the change:
+
+```bash
+pnpm add -D -w nitro@latest
+NITRO_MAJOR=3 pnpm test
+```
+
+## Documentation
+
+The documentation site lives in `docs/`, built with [Docus](https://docus.dev) and deployed to [nuxt-tenancy.tberk.com](https://nuxt-tenancy.tberk.com) from `main`, with a preview for each pull request. It has its own dependencies, so install them separately:
+
+```bash
+cd docs
+pnpm install
+
+# Develop with hot reload
+pnpm dev
+
+# Build the static site into docs/.output/public
+pnpm generate
+```
+
+Pages are Markdown files in `docs/content/`. A change to the module's behaviour or API belongs in the same pull request as its docs.
+
+## Releasing
+
+Releases are cut from an up-to-date `main` with:
+
+```bash
+pnpm release
+```
+
+It lints, tests and builds, then [changelogen](https://github.com/unjs/changelogen) picks the version from the conventional commits since the last tag, adds them to `CHANGELOG.md`, commits `chore(release): vX.Y.Z`, tags it and pushes. Before 1.0, a breaking change bumps the minor version and a feature or fix the patch version.
+
+The tag starts the release workflow, which tests and builds again, stages the package on npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored and the package carries provenance, and creates the GitHub release from the changelog. A staged version goes live only when a maintainer approves it on npmjs.com, under the package's Staged Packages tab, with two-factor authentication.
