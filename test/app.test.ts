@@ -129,6 +129,7 @@ describe('app context', async () => {
       const res = await fetchWithHost('/themed', 'localhost')
       expect(res.body).not.toMatch(/<html[^>]* data-tenant=/)
       expect(res.body).not.toContain('--brand')
+      expect(res.body).not.toMatch(/<html[^>]* style=/)
     })
   })
 })

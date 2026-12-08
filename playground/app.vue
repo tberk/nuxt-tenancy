@@ -11,12 +11,9 @@ const port = url.port ? `:${url.port}` : ''
 
 // Theming: the tenant's color as a CSS variable, and its id as an attribute
 // for tenant-specific CSS. Both are on <html>, so the whole page can use them.
-useHead({
-  htmlAttrs: {
-    'data-tenant': () => tenant.value?.id,
-    'style': () => tenant.value ? { '--brand': tenant.value.public.color } : undefined,
-  },
-})
+useHead(() => tenant.value
+  ? { htmlAttrs: { 'data-tenant': tenant.value.id, 'style': { '--brand': tenant.value.public.color } } }
+  : {})
 </script>
 
 <template>

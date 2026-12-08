@@ -1,13 +1,10 @@
 <script setup lang="ts">
-// The theming recipe from the README.
+// The theming recipe from the docs.
 const tenant = useTenant()
 
-useHead({
-  htmlAttrs: {
-    'data-tenant': () => tenant.value?.id,
-    'style': () => tenant.value?.public.color ? { '--brand': tenant.value.public.color } : undefined,
-  },
-})
+useHead(() => tenant.value?.public.color
+  ? { htmlAttrs: { 'data-tenant': tenant.value.id, 'style': { '--brand': tenant.value.public.color } } }
+  : {})
 </script>
 
 <template>
