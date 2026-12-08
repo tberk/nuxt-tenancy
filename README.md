@@ -19,7 +19,7 @@ Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per 
 - **Internal calls and theming**: `tenantFetch(event, path)` keeps the tenant on in-process API calls, and a `useHead` recipe applies per-tenant CSS variables
 - **Nuxt 5 ready**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and Nitro v3
 
-Data isolation, authentication, custom-domain provisioning and billing are out of scope and will be covered by recipes.
+Data isolation, authentication and hosting stay in your app, and the [recipes](#recipes) show how to build them on the tenant. Billing and tenant onboarding are out of scope.
 
 ## Setup
 
@@ -139,6 +139,8 @@ export default defineNuxtConfig({
 ```
 
 The same warning applies: any client can send the header, so turn the resolver on only behind a proxy that overwrites it. With a `tenants` list, only listed ids are accepted. An id may contain letters, digits, `_`, `-` and `.`, and the host must still be well formed.
+
+For nginx and Caddy configurations, see [Running behind a proxy](#running-behind-a-proxy).
 
 ## Server usage
 
@@ -301,6 +303,218 @@ Some caches are outside what the module can change:
 - **Options changed by environment variables.** The headers added to `varies` come from the options at build time. When route rules cache, setting `NUXT_TENANCY_TRUST_FORWARDED_HOST` or adding the `header` resolver only at runtime would let one tenant's cached page reach the others, so the server fails every request with a 500 instead. Set them in `nuxt.config` when you cache routes.
 
 Set `cache: { varyByHost: false }` to leave route rules unchanged, for example when every cached route is the same for all tenants.
+
+## Recipes
+
+The module tells you who the tenant is. Keeping each tenant's data, users and domains apart is up to your app, and these recipes show how to build that on the tenant.
+
+### Data isolation
+
+Take the tenant id from `requireTenant(event)` in every route that reads or writes tenant data, never from the request body, a query parameter or a route parameter, which the client controls. Then keep the database scoped to it in one of three ways.
+
+**A `tenant_id` column on shared tables.** The simplest setup: every query filters by the tenant id. Put the filter in one helper so that no route can forget it:
+
+```ts
+// server/utils/projects.ts
+import type { RequestEvent } from 'nuxt/server'
+
+export function listProjects(event: RequestEvent) {
+  const tenant = requireTenant(event)
+  return db.select().from(projects).where(eq(projects.tenantId, tenant.id))
+}
+```
+
+**Row-level security in PostgreSQL.** The database enforces the filter, so a query that forgets it returns nothing instead of another tenant's rows. Each table gets a policy that compares its column with a setting:
+
+```sql
+alter table projects enable row level security;
+
+create policy tenant_isolation on projects
+  using (tenant_id = current_setting('app.tenant_id'));
+```
+
+The app sets the setting at the start of each transaction. `set_config(..., true)` scopes it to the transaction, so a pooled connection does not carry it over to the next request:
+
+```ts
+// server/utils/db.ts
+import type { RequestEvent } from 'nuxt/server'
+
+export function withTenant<T>(event: RequestEvent, run: (tx: Transaction) => Promise<T>) {
+  const tenant = requireTenant(event)
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.tenant_id', ${tenant.id}, true)`)
+    return run(tx)
+  })
+}
+```
+
+Policies do not apply to the owner of a table or to superusers, so connect as a role that owns no tables, or add `alter table projects force row level security`.
+
+**A database per tenant.** Keep each tenant's connection details in its server-only data, from the `tenants` option or your [lookup resolver](#lookup-resolver), and open one pool per tenant:
+
+```ts
+// server/utils/db.ts
+import type { RequestEvent } from 'nuxt/server'
+
+const pools = new Map<string, Pool>()
+
+export function tenantDb(event: RequestEvent) {
+  const tenant = requireTenant(event)
+  let pool = pools.get(tenant.id)
+  if (!pool) {
+    pool = new Pool({ connectionString: tenant.databaseUrl })
+    pools.set(tenant.id, pool)
+  }
+  return pool
+}
+```
+
+Declare `databaseUrl` in `TenantData`, not `TenantPublicData`: fields under `public` reach the browser.
+
+Whichever you choose, the tenant id also belongs in every other key that holds tenant data:
+
+- **Caches and storage**: put it in the key, as in `defineCachedFunction` with the id as an argument or `` useStorage('cache').getItem(`${tenant.id}:settings`) ``. See [Caching](#caching) for cached routes.
+- **Files**: prefix object storage paths with it, such as `tenants/acme/uploads/…`.
+- **Background jobs and tasks**: they run outside a request, so there is no tenant to resolve. Pass the tenant id with the job and scope the work to it as the route would.
+
+### Authentication
+
+Sessions need two things to stay with one tenant: a cookie that only the tenant's host receives, and a check that the session belongs to the tenant of the request.
+
+**Keep the session cookie host-only.** A cookie set without a `Domain` attribute is sent back only to the host that set it, so a session on `acme.example.com` never reaches `globex.example.com`. Session libraries set host-only cookies by default. Do not set the cookie domain to a root domain such as `.example.com`: that shares one session cookie with every tenant.
+
+**Record the tenant in the session and check it.** A host-only cookie is not enough when tenants share a host, as with the [`header` resolver](#behind-a-proxy), and the check also covers a session copied to another host. With [nuxt-auth-utils](https://github.com/atinux/nuxt-auth-utils), store the tenant id when the user signs in:
+
+```ts
+// server/api/login.post.ts
+export default defineEventHandler(async (event) => {
+  const tenant = requireTenant(event)
+  const { email, password } = await readBody(event)
+  // Users belong to a tenant, so look them up within it.
+  const user = await findUser(tenant.id, email)
+  if (!user || !(await verifyPassword(user.passwordHash, password)))
+    throw createError({ status: 401, statusText: 'Invalid credentials' })
+  await setUserSession(event, { user: { id: user.id, name: user.name }, tenantId: tenant.id })
+  return { ok: true }
+})
+```
+
+and check it wherever a route needs the user:
+
+```ts
+// server/utils/auth.ts
+import type { RequestEvent } from 'nuxt/server'
+
+export async function requireTenantUser(event: RequestEvent) {
+  const tenant = requireTenant(event)
+  const session = await requireUserSession(event)
+  if (session.tenantId !== tenant.id)
+    throw createError({ status: 403, statusText: 'Wrong tenant' })
+  return session.user
+}
+```
+
+```ts
+// shared/types/auth.d.ts
+declare module '#auth-utils' {
+  interface UserSession {
+    tenantId: string
+  }
+}
+
+export {}
+```
+
+A few more points:
+
+- **Cached routes**: route caches vary by host, not by cookie, so never cache a page or API response that depends on the signed-in user.
+- **OAuth and other redirects**: a provider only redirects to callback URLs registered with it. With subdomains, a few callbacks may be enough. With many custom domains, sign in on one host you own, such as `auth.example.com`, and send the user back to the tenant's host with a short-lived, single-use code that the tenant's host exchanges for its own session.
+- **Users in several tenants**: keep the user once and a membership per tenant, and check the membership for `tenant.id` instead of a `tenantId` on the session.
+
+### Running behind a proxy
+
+When a reverse proxy passes the original `Host` header on, the app needs no proxy setting at all. When it sends its own `Host`, it must set `X-Forwarded-Host` and the app must turn on `trustForwardedHost`. To see which host the app gets, open `/__tenancy` on a tenant's domain: it shows the normalised `host` and how it resolved.
+
+**nginx** sends the upstream address as `Host` unless told otherwise. Pass the original host on:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name example.com *.example.com;
+
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+  }
+}
+```
+
+If the upstream needs its own `Host`, overwrite `X-Forwarded-Host` instead, so a client cannot send its own, and turn on `trustForwardedHost`:
+
+```nginx
+    proxy_set_header X-Forwarded-Host $host;
+```
+
+**Caddy** passes `Host` on by default, so `reverse_proxy` works as it is. Caddy can also get certificates for tenants' custom domains as they first arrive, with on-demand TLS. Let it ask the app whether a domain belongs to a tenant before it requests a certificate, so that anyone pointing a domain at your server cannot make it request certificates:
+
+```caddy
+{
+  on_demand_tls {
+    ask http://127.0.0.1:3000/internal/domain-check
+  }
+}
+
+https:// {
+  tls {
+    on_demand
+  }
+  respond /internal/* 404
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+```ts
+// server/routes/internal/domain-check.get.ts
+export default defineEventHandler(async (event) => {
+  const { domain } = getQuery(event)
+  if (typeof domain !== 'string' || !(await db.tenants.findByDomain(domain)))
+    throw createError({ status: 404 })
+  return 'ok'
+})
+```
+
+Caddy calls the app directly, with `127.0.0.1` as the host, which is not a tenant, so add `/internal` to `ignorePaths`. The `respond` line keeps the path out of reach of the public, who could otherwise ask which domains are tenants.
+
+**Hosting platforms and CDNs** each forward the host in their own way. Check `/__tenancy` on a deployed tenant domain before turning on `trustForwardedHost`, and turn it on only when the platform overwrites `X-Forwarded-Host` on every request.
+
+### With @nuxtjs/i18n
+
+nuxt-tenancy and [@nuxtjs/i18n](https://i18n.nuxtjs.org) each read the request themselves and do not depend on each other. The tenant is resolved in server middleware before the page renders, and i18n picks the locale while it renders.
+
+**Locales in the path**, with the `prefix`, `prefix_except_default` or `prefix_and_default` strategy, need nothing extra: `acme.example.com/de` is the tenant `acme` in German, and cached routes such as `/de` get one entry per host like any other route.
+
+**Locales by domain**, with `differentDomains` or `multiDomainLocales`, use the host for both the tenant and the locale. Every domain that i18n serves must then also resolve to a tenant, or be a root domain for the apex, or the module answers it as an unknown host:
+
+```ts
+export default defineNuxtConfig({
+  modules: ['nuxt-tenancy', '@nuxtjs/i18n'],
+  tenancy: {
+    customDomains: { 'acme.com': 'acme', 'acme.de': 'acme' },
+  },
+  i18n: {
+    differentDomains: true,
+    defaultLocale: 'en',
+    locales: [
+      { code: 'en', domain: 'acme.com' },
+      { code: 'de', domain: 'acme.de' },
+    ],
+  },
+})
+```
+
+Here `acme.com` and `acme.de` are both the tenant `acme`, in English and in German, and each keeps its own entry in route caches. A tenant domain that i18n does not list, such as `globex.com` mapped in `customDomains`, gets the `defaultLocale`.
+
+The i18n domains are set per locale, for the whole app, so this suits an app with one or a few tenants on their own domains. For many tenants, keep the locale in the path. Behind a proxy, check that both modules see the tenant's host: `trustForwardedHost` applies only to nuxt-tenancy, so pass the original `Host` on as shown in [Running behind a proxy](#running-behind-a-proxy).
 
 ## Types
 
