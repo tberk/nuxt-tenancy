@@ -29,25 +29,46 @@ type Resolver = (host: string, options: ResolvedTenancyOptions, input: ResolveIn
 // starting with a letter or digit.
 const HEADER_TENANT_RE = /^[a-z0-9][\w.-]{0,127}$/i
 
+/** Where a host sits under the root domains. */
+export interface HostMatch {
+  /** The root domain the host is, or is under. `null` for any other host. */
+  rootDomain: string | null
+  /**
+   * The single label directly under the root domain, such as `acme` for
+   * `acme.example.com`. `null` for the root domain itself, for deeper hosts
+   * such as `eu.acme.example.com` and for hosts outside the root domains.
+   */
+  subdomain: string | null
+}
+
+/**
+ * Match a normalised host against the root domains. A root domain is matched
+ * before the domains it sits under: with `example.com` and `app.example.com`,
+ * `app.example.com` is a root domain, not the subdomain `app`.
+ */
+export function matchHost(host: string, rootDomains: readonly string[]): HostMatch {
+  if (rootDomains.includes(host))
+    return { rootDomain: host, subdomain: null }
+  // Root domains are sorted longest first by resolveOptions().
+  const rootDomain = rootDomains.find(root => host.endsWith(`.${root}`)) ?? null
+  if (!rootDomain)
+    return { rootDomain: null, subdomain: null }
+  const label = host.slice(0, -(rootDomain.length + 1))
+  return { rootDomain, subdomain: label.includes('.') ? null : label }
+}
+
 const resolvers: Record<SyncTenantResolverName, Resolver> = {
   customDomain: (host, options) => Object.hasOwn(options.customDomains, host) ? options.customDomains[host]! : null,
 
   subdomain: (host, options) => {
-    // A root domain is the apex even when it sits below another root domain:
-    // with `example.com` and `app.example.com`, `app.example.com` is no tenant.
-    if (options.rootDomains.includes(host))
-      return null
-    const rootDomain = options.rootDomains.find(root => host.endsWith(`.${root}`))
-    if (!rootDomain)
-      return null
-    const label = host.slice(0, -(rootDomain.length + 1))
     // Only a single label directly under a root domain is a tenant:
     // `acme.example.com` is, `eu.acme.example.com` is not.
-    if (label.includes('.'))
+    const { subdomain } = matchHost(host, options.rootDomains)
+    if (!subdomain)
       return null
-    if (options.tenants && !getTenantMap(options.tenants).has(label))
+    if (options.tenants && !getTenantMap(options.tenants).has(subdomain))
       return null
-    return label
+    return subdomain
   },
 
   header: (_host, options, input) => {

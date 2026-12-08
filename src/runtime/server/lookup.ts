@@ -1,6 +1,7 @@
 import type { RequestEvent } from 'nuxt/schema'
 import { TenancyConfigError } from '../shared/options'
 import { deepFreeze } from '../shared/resolve'
+import type { HostMatch } from '../shared/resolve'
 import type { Tenant, TenantDefinition } from '../shared/types'
 
 /**
@@ -41,8 +42,12 @@ export interface TenantResolverDefinition {
    * lookup. The answer is cached per host and shared by all requests to that
    * host, so it must depend on the host alone. Concurrent requests for a host
    * share one call, made with the first request's event.
+   *
+   * `match` says where the host sits under `rootDomains`: its `subdomain`,
+   * such as `acme` for `acme.example.com`, is the slug to look up for tenants
+   * served on subdomains.
    */
-  resolve: (host: string, event: RequestEvent) => TenantLookupResult | Promise<TenantLookupResult>
+  resolve: (host: string, event: RequestEvent, match: HostMatch) => TenantLookupResult | Promise<TenantLookupResult>
   /**
    * How answers are cached. `false` turns the cache off, so every request
    * calls `resolve`, while concurrent requests for a host still share a call.
@@ -57,8 +62,10 @@ export interface TenantResolverDefinition {
  * @example
  * ```ts
  * // server/tenancy.ts
- * export default defineTenantResolver(async (host) => {
- *   const row = await db.tenants.findByDomain(host)
+ * export default defineTenantResolver(async (host, event, { subdomain }) => {
+ *   const row = subdomain
+ *     ? await db.tenants.findBySlug(subdomain)
+ *     : await db.tenants.findByDomain(host)
  *   return row && { id: row.slug, public: { name: row.name }, plan: row.plan }
  * })
  * ```
@@ -72,7 +79,7 @@ export type LookedUpTenant = string | Readonly<Tenant>
 
 export interface TenantLookup {
   /** The resolver's answer for a normalised host, from the cache when there. */
-  lookup: (host: string, event: RequestEvent) => Promise<LookedUpTenant | null>
+  lookup: (host: string, event: RequestEvent, match?: HostMatch) => Promise<LookedUpTenant | null>
   /** The number of hosts in the cache. */
   readonly size: number
 }
@@ -87,6 +94,8 @@ const DEFAULT_CACHE: Required<TenantResolverCacheOptions> = {
   maxAge: 60,
   unknownMaxAge: 10,
 }
+
+const NO_MATCH: HostMatch = Object.freeze({ rootDomain: null, subdomain: null })
 
 interface Entry {
   value: LookedUpTenant | null
@@ -129,7 +138,7 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     entries.set(host, { value, expires: now() + maxAge * 1000 })
   }
 
-  function lookup(host: string, event: RequestEvent): Promise<LookedUpTenant | null> {
+  function lookup(host: string, event: RequestEvent, match: HostMatch = NO_MATCH): Promise<LookedUpTenant | null> {
     const entry = read(host)
     if (entry)
       return Promise.resolve(entry.value)
@@ -137,7 +146,7 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     let promise = pending.get(host)
     if (!promise) {
       promise = Promise.resolve()
-        .then(() => definition.resolve(host, event))
+        .then(() => definition.resolve(host, event, match))
         .then(toTenant)
         .then(
           (value) => {

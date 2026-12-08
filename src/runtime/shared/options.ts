@@ -11,6 +11,18 @@ const HEADER_NAME_RE = /^[!#$%&'*+\-.^\w`|~]+$/
 const RESERVED_HEADERS = new Set(['host', 'x-forwarded-host', 'forwarded', 'cookie', 'authorization'])
 const UNKNOWN_HOST_MODES: readonly UnknownHostMode[] = ['404', 'continue']
 
+/**
+ * The resolvers to use when the `resolvers` option is not set. With a lookup
+ * resolver, it runs after the built-in ones, and `subdomain` is left out
+ * unless there is a `tenants` list: without one, `subdomain` takes every
+ * subdomain as a tenant before the lookup resolver could check it.
+ */
+export function getDefaultResolvers({ lookup, tenants }: { lookup: boolean, tenants?: unknown }): TenantResolverName[] {
+  if (!lookup)
+    return [...DEFAULT_RESOLVERS]
+  return tenants ? [...DEFAULT_RESOLVERS, 'lookup'] : ['customDomain', 'lookup']
+}
+
 /** Thrown for invalid `tenancy` options, so the build stops with a clear message. */
 export class TenancyConfigError extends Error {
   constructor(message: string) {

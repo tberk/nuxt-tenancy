@@ -32,6 +32,11 @@ describe('lookup resolver', async () => {
     expect((await calls())['acme.localhost']).toBeUndefined()
   })
 
+  it('gives the resolver the subdomain to look up', async () => {
+    const res = await fetchWithHost('/api/tenant', 'umbrella.localhost')
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'umbrella', public: { name: 'Umbrella' } }, tenancy: { resolver: 'lookup' } })
+  })
+
   it('keeps server-only data out of the page', async () => {
     const res = await fetchWithHost('/', 'initech.localhost')
     expect(res.body).toMatch(/<p id="tenant">\s*initech:Initech\s*<\/p>/)

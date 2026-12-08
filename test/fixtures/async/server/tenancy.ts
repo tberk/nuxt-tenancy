@@ -9,11 +9,14 @@ const rows: Record<string, { id: string, public: { name: string }, secret: strin
 export const calls: Record<string, number> = {}
 
 export default defineTenantResolver({
-  async resolve(host) {
+  async resolve(host, _event, { subdomain }) {
     calls[host] = (calls[host] ?? 0) + 1
     await new Promise(resolve => setTimeout(resolve, 100))
     if (host === 'broken.test')
       throw new Error('database down')
+    // Tenants served on subdomains, looked up by their slug.
+    if (subdomain === 'umbrella')
+      return { id: 'umbrella', public: { name: 'Umbrella' }, secret: 'umbrella-server-only-secret' }
     return rows[host] ?? null
   },
   cache: {

@@ -39,11 +39,18 @@ describe('createTenantLookup', () => {
     expect(await lookup('evil.com', event)).toBeNull()
   })
 
-  it('passes the host and the event', async () => {
+  it('passes the host, the event and where the host sits under the root domains', async () => {
     const resolve = vi.fn(() => null)
     const own = { context: {} } as never
-    await createTenantLookup({ resolve }).lookup('acme.io', own)
-    expect(resolve).toHaveBeenCalledWith('acme.io', own)
+    const match = { rootDomain: 'example.com', subdomain: 'acme' }
+    await createTenantLookup({ resolve }).lookup('acme.example.com', own, match)
+    expect(resolve).toHaveBeenCalledWith('acme.example.com', own, match)
+  })
+
+  it('passes no match when none is given', async () => {
+    const resolve = vi.fn(() => null)
+    await createTenantLookup({ resolve }).lookup('acme.io', event)
+    expect(resolve).toHaveBeenCalledWith('acme.io', event, { rootDomain: null, subdomain: null })
   })
 
   it('returns a frozen copy of a tenant with data', async () => {
