@@ -8,7 +8,7 @@
 Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 > [!WARNING]
-> Early development. The module is scaffolded but does not resolve tenants yet. Nothing is published to npm.
+> Early development. The module is scaffolded but does not resolve tenants yet. The `0.0.0` release on npm only reserves the package name.
 
 ## Planned features
 
