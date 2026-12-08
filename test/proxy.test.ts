@@ -99,4 +99,16 @@ describe('behind a proxy', async () => {
       expect(varies(res.headers)).toEqual(expect.arrayContaining(['host', 'x-forwarded-host', 'x-tenant-id']))
     })
   })
+
+  describe('tenantFetch', () => {
+    it('passes on X-Forwarded-Host', async () => {
+      const res = await fetchWithHost('/api/internal/tenant-fetch', UPSTREAM, { 'x-forwarded-host': 'globex.localhost' })
+      expect(JSON.parse(res.body)).toMatchObject({ status: 200, body: { tenant: 'globex', host: UPSTREAM } })
+    })
+
+    it('passes on the tenant header', async () => {
+      const res = await fetchWithHost('/api/internal/tenant-fetch', UPSTREAM, { 'x-tenant-id': 'acme' })
+      expect(JSON.parse(res.body)).toMatchObject({ status: 200, body: { tenant: 'acme' } })
+    })
+  })
 })

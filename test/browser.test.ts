@@ -56,4 +56,12 @@ describe('app context in the browser', async () => {
     expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
     await page.close()
   })
+
+  it('applies the tenant theme without a mismatch', async () => {
+    const { page, messages } = await openPage('/themed', 'acme.localhost')
+    expect(await page.getAttribute('html', 'data-tenant')).toBe('acme')
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim())).toBe('#e11d48')
+    expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
+    await page.close()
+  })
 })

@@ -15,7 +15,7 @@ export default defineNuxtConfig({
   tenancy: {
     rootDomains: ['localhost'],
     tenants: [
-      { id: 'acme', public: { name: 'Acme Corp' }, secret: 'acme-server-only-secret' },
+      { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' }, secret: 'acme-server-only-secret' },
       'globex',
     ],
     ignorePaths: ['/healthz'],
