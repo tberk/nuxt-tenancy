@@ -63,7 +63,7 @@ describe('async resolver', async () => {
     expect((await calls())['globex.test']).toBe(1)
   })
 
-  it('looks an unknown host up again after unknownTtl', async () => {
+  it('looks an unknown host up again after unknownMaxAge', async () => {
     await fetchWithHost('/api/tenant', 'later.test')
     await fetchWithHost('/api/tenant', 'later.test')
     expect((await calls())['later.test']).toBe(1)
@@ -76,7 +76,7 @@ describe('async resolver', async () => {
     await fetchWithHost('/api/tenant', 'first.test')
     await Promise.all(Array.from({ length: 50 }, (_, i) => fetchWithHost('/api/tenant', `flood-${i}.test`)))
     // The cache holds 5 hosts, so the first host was dropped and is looked up
-    // again, well within its unknownTtl.
+    // again, well within its unknownMaxAge.
     await fetchWithHost('/api/tenant', 'first.test')
     expect((await calls())['first.test']).toBe(2)
   })

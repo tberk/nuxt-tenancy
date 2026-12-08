@@ -18,6 +18,6 @@ export default defineTenantResolver({
   },
   cache: {
     maxEntries: 5,
-    unknownTtl: 500,
+    unknownMaxAge: 0.5,
   },
 })
