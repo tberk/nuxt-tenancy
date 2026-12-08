@@ -9,6 +9,7 @@ describe('resolveOptions', () => {
       customDomains: {},
       tenants: null,
       ignorePaths: [],
+      unknownTenant: '404',
     })
   })
 
@@ -26,6 +27,7 @@ describe('resolveOptions', () => {
       customDomains: { 'acme.io': 'acme' },
       tenants: ['acme'],
       ignorePaths: ['/healthz'],
+      unknownTenant: '404',
     })
   })
 
@@ -48,6 +50,7 @@ describe('resolveOptions', () => {
     ['an unknown resolver', { resolvers: ['header'] }, /Unknown resolver "header"/],
     ['an empty tenant in the tenant list', { tenants: [''] }, /"tenants" contains an empty tenant id/],
     ['a relative ignore path', { ignorePaths: ['healthz'] }, /must start with "\/"/],
+    ['an unknown unknownTenant mode', { unknownTenant: 'redirect' }, /"unknownTenant" must be one of: 404, continue/],
     ['an ignore path with a query', { ignorePaths: ['/healthz?x=1'] }, /must not contain a query/],
   ])('rejects %s', (_, input, message) => {
     expect(() => resolveOptions(input as never)).toThrow(TenancyConfigError)

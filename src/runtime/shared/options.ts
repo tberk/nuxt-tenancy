@@ -1,7 +1,8 @@
 import { isValidLabel, normalizeHost } from './host'
-import type { ModuleOptions, ResolvedTenancyOptions, TenancyResolver } from './types'
+import type { ModuleOptions, ResolvedTenancyOptions, TenancyResolver, UnknownTenantMode } from './types'
 
 const RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain']
+const UNKNOWN_TENANT_MODES: readonly UnknownTenantMode[] = ['404', 'continue']
 
 /** Thrown for invalid `tenancy` options, so the build stops with a clear message. */
 export class TenancyConfigError extends Error {
@@ -54,7 +55,11 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
     return path
   }))
 
-  return { rootDomains, resolvers, customDomains, tenants, ignorePaths }
+  const unknownTenant = options.unknownTenant ?? '404'
+  if (!UNKNOWN_TENANT_MODES.includes(unknownTenant))
+    throw new TenancyConfigError(`"unknownTenant" must be one of: ${UNKNOWN_TENANT_MODES.join(', ')}. Got "${String(unknownTenant)}".`)
+
+  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownTenant }
 }
 
 /** Non-fatal problems with resolved options, worth a build-time warning. */
