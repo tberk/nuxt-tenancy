@@ -1,5 +1,5 @@
 import { normalizeHost } from './host'
-import type { PublicTenant, ResolvedTenancyOptions, Tenancy, Tenant, TenancyResolver } from './types'
+import type { PublicTenant, ResolvedTenancyOptions, Tenancy, Tenant, TenantResolverName } from './types'
 
 // One lookup table per tenant list, so resolution stays O(1) however many
 // tenants are configured. Tenants are frozen because every request shares them.
@@ -21,7 +21,7 @@ export interface ResolveInput {
 }
 
 /** A resolver that answers without waiting: every one but `lookup`. */
-export type SyncTenancyResolver = Exclude<TenancyResolver, 'lookup'>
+export type SyncTenantResolverName = Exclude<TenantResolverName, 'lookup'>
 
 type Resolver = (host: string, options: ResolvedTenancyOptions, input: ResolveInput) => string | null
 
@@ -29,7 +29,7 @@ type Resolver = (host: string, options: ResolvedTenancyOptions, input: ResolveIn
 // starting with a letter or digit.
 const HEADER_TENANT_RE = /^[a-z0-9][\w.-]{0,127}$/i
 
-const resolvers: Record<SyncTenancyResolver, Resolver> = {
+const resolvers: Record<SyncTenantResolverName, Resolver> = {
   customDomain: (host, options) => Object.hasOwn(options.customDomains, host) ? options.customDomains[host]! : null,
 
   subdomain: (host, options) => {
@@ -64,7 +64,7 @@ const resolvers: Record<SyncTenancyResolver, Resolver> = {
  * Run one of the synchronous resolvers on a normalised host. Returns the
  * tenant id, or `null` when it does not match.
  */
-export function runResolver(name: SyncTenancyResolver, host: string, options: ResolvedTenancyOptions, input: ResolveInput = {}): string | null {
+export function runResolver(name: SyncTenantResolverName, host: string, options: ResolvedTenancyOptions, input: ResolveInput = {}): string | null {
   return resolvers[name](host, options, input)
 }
 

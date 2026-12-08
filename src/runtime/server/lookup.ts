@@ -1,14 +1,14 @@
 import type { RequestEvent } from 'nuxt/schema'
 import { TenancyConfigError } from '../shared/options'
 import { deepFreeze } from '../shared/resolve'
-import type { Tenant, TenantData, TenantPublicData } from '../shared/types'
+import type { Tenant, TenantDefinition } from '../shared/types'
 
 /**
- * What the resolver in `server/tenancy.ts` returns for a host: a tenant id, a
- * tenant with its data, or `null` (or `undefined`) when the host has no
- * tenant.
+ * What the resolver in `server/tenancy.ts` returns for a host: a tenant id or
+ * a tenant with its data, as in the `tenants` option, or `null` (or
+ * `undefined`) when the host has no tenant.
  */
-export type TenantLookupResult = string | (TenantData & { id: string, public?: TenantPublicData }) | null | undefined
+export type TenantLookupResult = TenantDefinition | null | undefined
 
 /** How the resolver's answers are cached in memory, per server instance. */
 export interface TenantResolverCacheOptions {

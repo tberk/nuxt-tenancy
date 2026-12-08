@@ -5,8 +5,7 @@ import type { CacheableRouteRule } from './cache'
 import { getOptionWarnings, getResolutionHeaders, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
-export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, Tenancy, UnknownHostMode } from './runtime/shared'
-export type { TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './runtime/server/lookup'
+export type * from './runtime/types'
 
 /** The file, in the server directory of the app or a layer, that holds the lookup resolver. */
 const RESOLVER_FILE = 'tenancy'
@@ -73,8 +72,9 @@ export default defineNuxtModule<ModuleOptions>({
     // app's own nuxt.config, where `tenants` may be missing rather than null.
     nuxt.options.runtimeConfig.tenancy = { ...resolved } as typeof nuxt.options.runtimeConfig.tenancy
 
-    // Types for augmenting tenant data: `declare module '#tenancy' { ... }`.
-    nuxt.options.alias['#tenancy'] = resolver.resolve('./runtime/shared/types')
+    // The public types, also for augmenting tenant data:
+    // `declare module '#tenancy' { ... }`.
+    nuxt.options.alias['#tenancy'] = resolver.resolve('./runtime/types')
 
     if (cacheOptions.varyByHost) {
       // Registered once all modules are set up, so route rules that other
