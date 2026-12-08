@@ -1,10 +1,10 @@
 export default defineAppConfig({
   seo: {
-    title: 'nuxt-tenancy',
+    title: 'Nuxt Tenancy',
     description: 'Request-level multi-tenancy for Nuxt: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.',
   },
   header: {
-    title: 'nuxt-tenancy',
+    title: 'Nuxt Tenancy',
     logo: {
       favicon: '/favicon.svg',
     },

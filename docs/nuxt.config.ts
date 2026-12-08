@@ -6,7 +6,7 @@ const { version } = JSON.parse(readFileSync(new URL('../package.json', import.me
 export default defineNuxtConfig({
   extends: ['docus'],
   site: {
-    name: 'nuxt-tenancy',
+    name: 'Nuxt Tenancy',
     url: 'https://nuxt-tenancy.tberk.com',
   },
   appConfig: {
