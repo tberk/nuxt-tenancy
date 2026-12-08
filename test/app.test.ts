@@ -69,7 +69,7 @@ describe('app context', async () => {
 
   describe('tenant endpoint', () => {
     it('returns the public tenant and the resolution', async () => {
-      const res = await fetchWithHost('/_tenancy', 'acme.localhost:3000')
+      const res = await fetchWithHost('/__tenancy', 'acme.localhost:3000')
       expect(res.status).toBe(200)
       expect(res.headers['cache-control']).toBe('no-store')
       expect(JSON.parse(res.body)).toEqual({
@@ -80,12 +80,12 @@ describe('app context', async () => {
     })
 
     it('returns no tenant on the apex', async () => {
-      const res = await fetchWithHost('/_tenancy', 'localhost')
+      const res = await fetchWithHost('/__tenancy', 'localhost')
       expect(JSON.parse(res.body)).toMatchObject({ tenant: null, tenancy: { state: 'apex' } })
     })
 
     it('responds 404 to an unknown host', async () => {
-      const res = await fetchWithHost('/_tenancy', 'evil.com')
+      const res = await fetchWithHost('/__tenancy', 'evil.com')
       expect(res.status).toBe(404)
     })
   })

@@ -257,13 +257,13 @@ Theme values belong in tenant data or `useState`, not in app config: `updateAppC
 
 ### Pages without server rendering
 
-Some pages carry no tenant from the server, and the app resolves it in the browser with a request to `/_tenancy`, an endpoint the module adds:
+Some pages carry no tenant from the server, and the app resolves it in the browser with a request to `/__tenancy`, an endpoint the module adds:
 
 - **`ssr: false`**, for the whole app or as a route rule: the app waits for the tenant before it renders, so `useTenant()` has it from the start.
 - **Prerendered pages**: one HTML file is served to every host, so the server renders them with no tenant. `useTenant()` is `null` while the page hydrates, which keeps the first render identical to the server's, and then updates. Render tenant data on these pages only where a late update is fine, and do not call `requireTenant()` in them: it fails the prerender with a 404.
 - **Ignored paths**: rendered without a tenant and resolved in the browser, like prerendered pages.
 
-Static hosting without a server, such as `nuxt generate`, has no `/_tenancy` endpoint, so the tenant stays `null` there.
+Static hosting without a server, such as `nuxt generate`, has no `/__tenancy` endpoint, so the tenant stays `null` there.
 
 ## Caching
 

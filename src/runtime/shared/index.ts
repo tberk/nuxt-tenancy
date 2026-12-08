@@ -1,5 +1,5 @@
 export { normalizeHost, isValidLabel } from './host'
-export { isIgnoredPath } from './paths'
+export { isIgnoredPath, TENANCY_ENDPOINT } from './paths'
 export { resolveOptions, getOptionWarnings, TenancyConfigError } from './options'
 export { deepFreeze, getRequestHost, getResolutionHeaders, getTenantById, resolveTenant, resolveUnmatched, runResolver, toPublicTenant } from './resolve'
 export type { HeaderReader, ResolveInput, SyncTenancyResolver } from './resolve'

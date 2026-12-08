@@ -1,10 +1,8 @@
 import { defineNuxtPlugin, useRequestEvent, useRuntimeConfig } from '#app'
+import { TENANCY_ENDPOINT } from '../shared/paths'
 import { toPublicTenant } from '../shared/resolve'
 import type { TenancyState } from '../shared/types'
 import { useTenancyState } from './state'
-
-/** Path of the endpoint that returns the public tenant, below `app.baseURL`. */
-const TENANT_ENDPOINT = '/_tenancy'
 
 export default defineNuxtPlugin({
   name: 'nuxt-tenancy',
@@ -26,7 +24,7 @@ export default defineNuxtPlugin({
 
     const load = async () => {
       try {
-        state.value = await $fetch<TenancyState>(TENANT_ENDPOINT, { baseURL: useRuntimeConfig().app.baseURL })
+        state.value = await $fetch<TenancyState>(TENANCY_ENDPOINT, { baseURL: useRuntimeConfig().app.baseURL })
       }
       catch (error) {
         console.warn('[nuxt-tenancy] Could not resolve the tenant:', error)

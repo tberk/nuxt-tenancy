@@ -1,4 +1,11 @@
 /**
+ * The endpoint that returns the request's public tenant, below `app.baseURL`.
+ * The app asks it when the page carries no tenant. Double underscores mark it
+ * as internal, like Nuxt's own `/__nuxt_error`.
+ */
+export const TENANCY_ENDPOINT = '/__tenancy'
+
+/**
  * Whether a request path is excluded from tenant resolution.
  *
  * An entry matches the path itself and anything below it on a segment
