@@ -20,18 +20,18 @@ export interface TenantResolverCacheOptions {
    */
   maxEntries?: number
   /**
-   * How long a tenant is kept, in milliseconds.
+   * How long a tenant is kept, in seconds, like `maxAge` in Nitro's caches.
    *
-   * @default 60_000
+   * @default 60
    */
-  ttl?: number
+  maxAge?: number
   /**
-   * How long a host without a tenant is kept, in milliseconds. Shorter than
-   * `ttl`, so a newly added tenant is found soon.
+   * How long a host without a tenant is kept, in seconds. Shorter than
+   * `maxAge`, so a newly added tenant is found soon.
    *
-   * @default 10_000
+   * @default 10
    */
-  unknownTtl?: number
+  unknownMaxAge?: number
 }
 
 /** The resolver in `server/tenancy.ts`, as `defineTenantResolver()` takes it. */
@@ -84,8 +84,8 @@ export interface TenantLookupOptions {
 
 const DEFAULT_CACHE: Required<TenantResolverCacheOptions> = {
   maxEntries: 1000,
-  ttl: 60_000,
-  unknownTtl: 10_000,
+  maxAge: 60,
+  unknownMaxAge: 10,
 }
 
 interface Entry {
@@ -120,13 +120,13 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   }
 
   function write(host: string, value: LookedUpTenant | null): void {
-    const ttl = value === null ? cache.unknownTtl : cache.ttl
-    if (ttl <= 0 || cache.maxEntries <= 0)
+    const maxAge = value === null ? cache.unknownMaxAge : cache.maxAge
+    if (maxAge <= 0 || cache.maxEntries <= 0)
       return
     entries.delete(host)
     while (entries.size >= cache.maxEntries)
       entries.delete(entries.keys().next().value!)
-    entries.set(host, { value, expires: now() + ttl })
+    entries.set(host, { value, expires: now() + maxAge * 1000 })
   }
 
   function lookup(host: string, event: RequestEvent): Promise<LookedUpTenant | null> {

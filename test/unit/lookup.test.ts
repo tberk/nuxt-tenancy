@@ -82,9 +82,9 @@ describe('createTenantLookup', () => {
   })
 
   it.each([
-    [{ ttl: -1 }],
+    [{ maxAge: -1 }],
     [{ maxEntries: Number.NaN }],
-    [{ unknownTtl: '10' }],
+    [{ unknownMaxAge: '10' }],
   ])('rejects the cache options %j', (cache) => {
     expect(() => createTenantLookup({ resolve: () => null, cache } as TenantResolverDefinition)).toThrow(/must be a number of 0 or more/)
   })
@@ -129,10 +129,10 @@ describe('createTenantLookup', () => {
   })
 
   describe('cache', () => {
-    it('keeps a tenant for ttl', async () => {
+    it('keeps a tenant for maxAge', async () => {
       const time = clock()
       const resolve = vi.fn(() => 'acme')
-      const { lookup } = createTenantLookup({ resolve, cache: { ttl: 1000 } }, time)
+      const { lookup } = createTenantLookup({ resolve, cache: { maxAge: 1 } }, time)
       await lookup('acme.io', event)
       time.advance(999)
       await lookup('acme.io', event)
@@ -142,10 +142,10 @@ describe('createTenantLookup', () => {
       expect(resolve).toHaveBeenCalledTimes(2)
     })
 
-    it('keeps a host without a tenant for the shorter unknownTtl', async () => {
+    it('keeps a host without a tenant for the shorter unknownMaxAge', async () => {
       const time = clock()
       const resolve = vi.fn(() => null)
-      const { lookup } = createTenantLookup({ resolve, cache: { ttl: 60_000, unknownTtl: 100 } }, time)
+      const { lookup } = createTenantLookup({ resolve, cache: { maxAge: 60, unknownMaxAge: 0.1 } }, time)
       await lookup('evil.com', event)
       time.advance(99)
       await lookup('evil.com', event)
@@ -199,7 +199,7 @@ describe('createTenantLookup', () => {
 
     it('drops expired hosts when they are read', async () => {
       const time = clock()
-      const lookup = createTenantLookup({ resolve: () => 'acme', cache: { ttl: 10 } }, time)
+      const lookup = createTenantLookup({ resolve: () => 'acme', cache: { maxAge: 0.01 } }, time)
       await lookup.lookup('acme.io', event)
       time.advance(10)
       const pending = lookup.lookup('acme.io', event)
@@ -217,9 +217,9 @@ describe('createTenantLookup', () => {
       expect(lookup.size).toBe(0)
     })
 
-    it('does not keep hosts without a tenant when unknownTtl is 0', async () => {
+    it('does not keep hosts without a tenant when unknownMaxAge is 0', async () => {
       const resolve = vi.fn(() => null)
-      const { lookup } = createTenantLookup({ resolve, cache: { unknownTtl: 0 } })
+      const { lookup } = createTenantLookup({ resolve, cache: { unknownMaxAge: 0 } })
       await lookup('evil.com', event)
       await lookup('evil.com', event)
       expect(resolve).toHaveBeenCalledTimes(2)

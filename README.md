@@ -82,7 +82,7 @@ The resolver gets the normalised host and the request event. It returns a tenant
 Global middleware runs on every request, cache hits included, so answers are kept in memory per server instance:
 
 - **Bounded**: at most `maxEntries` hosts, the one used longest ago dropped first, so a flood of random hosts cannot grow the cache.
-- **Shorter for unknown hosts**: a host without a tenant is kept for `unknownTtl`, so a tenant you add is found soon.
+- **Shorter for unknown hosts**: a host without a tenant is kept for `unknownMaxAge`, so a tenant you add is found soon.
 - **One call per host**: concurrent requests for a host share one call to the resolver, made with the first request's event.
 - **No errors kept**: when the resolver throws, the request fails with a 500 and the next request calls it again.
 
@@ -91,8 +91,8 @@ export default defineTenantResolver({
   resolve: host => lookUpTenant(host),
   cache: {
     maxEntries: 1000, // default
-    ttl: 60_000, // ms, default
-    unknownTtl: 10_000, // ms, default
+    maxAge: 60, // seconds, default
+    unknownMaxAge: 10, // seconds, default
   },
 })
 ```
