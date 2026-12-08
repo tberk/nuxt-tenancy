@@ -8,7 +8,7 @@
 Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 > [!WARNING]
-> Early development. The module is scaffolded but does not resolve tenants yet. The `0.0.0` release on npm only reserves the package name.
+> Early development. The module validates its options and resolves hosts, but does not wire tenants into requests yet. The `0.0.0` release on npm only reserves the package name.
 
 ## Planned features
 
@@ -21,7 +21,7 @@ Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per 
 
 Data isolation, authentication, custom-domain provisioning and billing are out of scope and will be covered by recipes.
 
-## Planned setup
+## Setup
 
 ```bash
 npx nuxt module add nuxt-tenancy
@@ -31,10 +31,32 @@ npx nuxt module add nuxt-tenancy
 export default defineNuxtConfig({
   modules: ['nuxt-tenancy'],
   tenancy: {
-    // Options arrive with host handling and resolvers.
+    rootDomains: ['example.com', 'localhost'],
+    customDomains: { 'acme.io': 'acme' },
+    ignorePaths: ['/healthz'],
   },
 })
 ```
+
+Options are validated at build time: a malformed host, a host with a port or an unknown resolver stops the build with a message that names the option.
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `rootDomains` | `[]` | Domains the app is served from. A request to one of them is the apex, which has no tenant. |
+| `resolvers` | `['customDomain', 'subdomain']` | Resolvers to try, in order. The first match wins. |
+| `customDomains` | `{}` | Hosts mapped to tenant ids. Map a root domain here to make its apex a tenant. |
+| `tenants` | not set | Known tenant ids. When set, the `subdomain` resolver accepts only these. |
+| `ignorePaths` | `[]` | Paths that skip tenant resolution, such as health checks. Each entry also covers the paths below it. |
+
+### How a host resolves
+
+Hosts are normalised first: lowercased, with the port and a trailing dot removed. A malformed host, such as one with a path, userinfo, an empty label or non-ASCII characters, is unknown. Then each request ends in one of three states:
+
+- **tenant**: a resolver matched. `customDomain` looks the host up in `customDomains`. `subdomain` takes a single label directly under a root domain, so `acme.example.com` is the tenant `acme`, while `eu.acme.example.com` matches nothing.
+- **apex**: the host is a root domain and no resolver matched it.
+- **unknown**: anything else.
+
+Without a `tenants` list, every single-label subdomain is a tenant, `www` included. Set `tenants`, or map `www.example.com` in `customDomains`, if that matters for your app.
 
 ## Development
 
