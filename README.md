@@ -7,13 +7,13 @@
 
 Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
-> [!WARNING]
-> Early development. The module resolves a tenant per request, from the host, a proxy header or your own async lookup, exposes it on the server and in the app, keeps cached routes apart per tenant and keeps the tenant on internal API calls. The `0.0.0` release on npm only reserves the package name.
+> [!NOTE]
+> Before 1.0, a minor release may change the API. Breaking changes are listed in the [release notes](https://github.com/tberk/nuxt-tenancy/releases).
 
-## Planned features
+## Features
 
 - **Pluggable tenant resolution**: custom-domain map, subdomain, opt-in header and your own lookup (a database or API), after host normalisation
-- **Unified tenant context**: `getTenant(event)` on the server, `useTenant()` in the app, `requireTenant()` for tenant-only pages and routes, with server-only tenant data kept out of the page
+- **Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with server-only tenant data kept out of the page
 - **Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
 - **Cache safety**: route caches varied by host so one tenant's page is never served to another
 - **Internal calls and theming**: `tenantFetch(event, path)` keeps the tenant on in-process API calls, and a `useHead` recipe applies per-tenant CSS variables
@@ -43,7 +43,7 @@ Options are validated at build time: a malformed host, a host with a port or an 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `rootDomains` | `[]` | Domains the app is served from. A request to one of them is the apex, which has no tenant. |
-| `resolvers` | `['customDomain', 'subdomain']`, then `'lookup'` with a [`server/tenancy.ts`](#lookup-resolver) | Resolvers to try, in order. The first match wins. |
+| `resolvers` | `['customDomain', 'subdomain']`, or with a [`server/tenancy.ts`](#lookup-resolver) see there | Resolvers to try, in order. The first match wins. |
 | `customDomains` | `{}` | Hosts mapped to tenant ids. Map a root domain here to make its apex a tenant. |
 | `tenants` | not set | Known tenants, as ids or as objects with [tenant data](#tenant-data). When set, the `subdomain` resolver accepts only these. |
 | `tenantHeader` | `'x-tenant-id'` | The request header the [`header` resolver](#behind-a-proxy) reads the tenant id from. |
@@ -52,7 +52,9 @@ Options are validated at build time: a malformed host, a host with a port or an 
 | `unknownHost` | `'404'` | `'404'` answers an unknown host with a 404 before any route runs. `'continue'` lets it through with no tenant. |
 | `cache.varyByHost` | `true` | Gives each host its own entry in route caches. See [Caching](#caching). |
 
-The options other than `cache` are also exposed as private runtime config, so one build can serve different domains per deployment, for example `NUXT_TENANCY_ROOT_DOMAINS='["staging.example.com"]'`. Overrides are validated when the server handles its first request, and an invalid one fails every request with a 500 rather than resolving the wrong tenant.
+The options other than `cache` are also exposed as private runtime config, so one build can serve different domains per deployment, for example `NUXT_TENANCY_ROOT_DOMAINS='["staging.example.com"]'`. Overrides are validated when the server handles its first request, and an invalid one fails every request with a 500 rather than resolving the wrong tenant. That includes an override that makes the tenant depend on a header that [cached routes](#caching) were not built to vary by, such as `NUXT_TENANCY_TRUST_FORWARDED_HOST=true` on a build without `trustForwardedHost`.
+
+In development, the root domains, their subdomains and the custom domains are added to Vite's `server.allowedHosts`, so the dev server answers them. Hosts that only your [lookup resolver](#lookup-resolver) knows need adding yourself, for example `vite: { server: { allowedHosts: ['.example.net'] } }`.
 
 ### How a host resolves
 
@@ -70,14 +72,24 @@ Tenants that live in a database or behind an API are looked up by a resolver in 
 
 ```ts
 // server/tenancy.ts
-export default defineTenantResolver(async (host) => {
-  const row = await db.tenants.findByDomain(host)
+export default defineTenantResolver(async (host, event, { subdomain }) => {
+  // `acme.example.com` is looked up by its slug, any other host as a custom domain.
+  const row = subdomain
+    ? await db.tenants.findBySlug(subdomain)
+    : await db.tenants.findByDomain(host)
   // A tenant id, a tenant with data, or null when the host has no tenant.
   return row && { id: row.slug, public: { name: row.name }, plan: row.plan }
 })
 ```
 
-The resolver gets the normalised host and the request event. It returns a tenant id, which takes its data from `tenants` when listed there, a tenant object with `public` and server-only fields like those in `tenants`, or `null`. `defineTenantResolver` is auto-imported in server code. To run the resolver at another point in the chain, list `'lookup'` in `resolvers`, for example `['lookup', 'subdomain']`.
+The resolver gets the normalised host, the request event and where the host sits under `rootDomains`: `rootDomain`, and `subdomain`, the single label directly under it, such as `acme` for `acme.example.com`. `subdomain` is `null` on a root domain, for deeper hosts such as `eu.acme.example.com` and for hosts outside the root domains. The resolver returns a tenant id, which takes its data from `tenants` when listed there, a tenant object with `public` and server-only fields like those in `tenants`, or `null`. `defineTenantResolver` is auto-imported in server code.
+
+With a resolver file, the default `resolvers` depend on the `tenants` option:
+
+- **With a `tenants` list**: `['customDomain', 'subdomain', 'lookup']`. The `subdomain` resolver answers for listed tenants, and the lookup resolver for the rest.
+- **Without one**: `['customDomain', 'lookup']`. The `subdomain` resolver would take every subdomain as a tenant, so subdomains go to the lookup resolver, which can check them against the database. Listing `subdomain` before `lookup` without a `tenants` list warns at build time.
+
+To run the resolver at another point in the chain, list `'lookup'` in `resolvers`, for example `['lookup', 'customDomain']`. The resolver is also called for a root domain, so it can make the apex a tenant; return `null` there for the apex.
 
 Global middleware runs on every request, cache hits included, so answers are kept in memory per server instance:
 
@@ -184,7 +196,7 @@ const tenant = useTenant()
 | Composable | Returns |
 | --- | --- |
 | `useTenant()` | A computed ref to the public tenant, `{ id, public }`, or `null` when there is no tenant. |
-| `requireTenant()` | The public tenant, for tenant-only pages. Throws a fatal 404, which shows the error page, when there is none. Call it where composables work: in `<script setup>`, a plugin or route middleware. |
+| `useRequiredTenant()` | The public tenant, not a ref, for tenant-only pages. Throws a fatal 404, which shows the error page, when there is none. Call it where composables work: in `<script setup>`, a plugin or route middleware. |
 | `useTenancy()` | A computed ref to how the host resolved, as `getTenancy(event)` returns it. Use it to tell the apex from an unknown host in `continue` mode. |
 
 ## Tenant data
@@ -205,10 +217,10 @@ export default defineNuxtConfig({
 
 `getTenant(event)` returns the whole tenant. `useTenant()` returns only `id` and `public`, and the page payload carries nothing else, so the browser never sees `plan`. A tenant without data has an empty `public` object.
 
-Declare the fields to type them everywhere:
+Declare the fields to type them everywhere. Put the declaration in `shared/types/`, which the app, the server and shared code all type-check; a `.d.ts` file at the root of the project is not seen by server code:
 
 ```ts
-// tenancy.d.ts
+// shared/types/tenancy.d.ts
 declare module '#tenancy' {
   interface TenantPublicData {
     name: string
@@ -259,8 +271,8 @@ Theme values belong in tenant data or `useState`, not in app config: `updateAppC
 
 Some pages carry no tenant from the server, and the app resolves it in the browser with a request to `/__tenancy`, an endpoint the module adds:
 
-- **`ssr: false`**, for the whole app or as a route rule: the app waits for the tenant before it renders, so `useTenant()` has it from the start.
-- **Prerendered pages**: one HTML file is served to every host, so the server renders them with no tenant. `useTenant()` is `null` while the page hydrates, which keeps the first render identical to the server's, and then updates. Render tenant data on these pages only where a late update is fine, and do not call `requireTenant()` in them: it fails the prerender with a 404.
+- **`ssr: false`**, for the whole app or as a route rule: the app waits for the tenant before it renders, so `useTenant()` and `useRequiredTenant()` have it from the start.
+- **Prerendered pages**: one HTML file is served to every host, so the server renders them with no tenant. `useTenant()` is `null` while the page hydrates, which keeps the first render identical to the server's, and then updates. Render tenant data on these pages only where a late update is fine, and do not call `useRequiredTenant()` in them: it fails the prerender with a 404.
 - **Ignored paths**: rendered without a tenant and resolved in the browser, like prerendered pages.
 
 Static hosting without a server, such as `nuxt generate`, has no `/__tenancy` endpoint, so the tenant stays `null` there.
@@ -277,7 +289,7 @@ export default defineNuxtConfig({
 })
 ```
 
-Cached responses carry `Vary` with the same headers, so caches in front of the app, such as a CDN, also know that the response depends on them. Error responses, such as the 404 for an unknown host or from `requireTenant()`, are never cached.
+Cached responses carry `Vary` with the same headers, so caches in front of the app, such as a CDN, also know that the response depends on them. Error responses, such as the 404 for an unknown host or from `requireTenant(event)`, are never cached.
 
 This matters most on Nitro v2, the default on Nuxt 4, which keys route caches by path alone and renders a cached route without the request's `Host` header. Nitro v3 already keys by host, so there the rule only adds the `Vary` header. Nitro keys each spelling of a host, such as one with a port, as a separate entry.
 
@@ -286,7 +298,7 @@ Some caches are outside what the module can change:
 - **Your own cached handlers and functions.** `defineCachedEventHandler` needs `varies: ['host']` on Nitro v2. `defineCachedFunction` keys by its arguments only, so pass the tenant id as an argument or use it in `getKey`.
 - **`isr` route rules.** The hosting platform keeps that cache outside Nitro, so the build warns about each `isr` rule. Check that your platform keeps one cache per host, or use `swr` instead.
 - **Unknown hosts in `continue` mode.** They render with no tenant and are cached like any other host.
-- **Options changed by environment variables.** The headers added to `varies` come from the options at build time. Setting `NUXT_TENANCY_TRUST_FORWARDED_HOST` or adding the `header` resolver only at runtime leaves cached routes varied by `host` alone, so set them in `nuxt.config` when you cache routes.
+- **Options changed by environment variables.** The headers added to `varies` come from the options at build time. When route rules cache, setting `NUXT_TENANCY_TRUST_FORWARDED_HOST` or adding the `header` resolver only at runtime would let one tenant's cached page reach the others, so the server fails every request with a 500 instead. Set them in `nuxt.config` when you cache routes.
 
 Set `cache: { varyByHost: false }` to leave route rules unchanged, for example when every cached route is the same for all tenants.
 
@@ -309,6 +321,7 @@ import type { Tenancy, Tenant } from '#tenancy'
 | `TenantResolverName` | A name in the `resolvers` option: `'customDomain'`, `'subdomain'`, `'header'` or `'lookup'`. |
 | `UnknownHostMode` | A value of the `unknownHost` option: `'404'` or `'continue'`. |
 | `TenantResolverDefinition` | What `defineTenantResolver()` takes and returns: `{ resolve, cache? }`. |
+| `HostMatch` | Where a host sits under `rootDomains`, the third argument of the lookup resolver: `rootDomain` and `subdomain`, each `null` when there is none. |
 | `TenantLookupResult` | What the lookup resolver returns: a `TenantDefinition`, `null` or `undefined`. |
 | `TenantResolverCacheOptions` | The `cache` option of the lookup resolver: `maxEntries`, `maxAge` and `unknownMaxAge`. |
 | `ModuleOptions`, `TenancyCacheOptions` | The module options and their `cache` part. |
