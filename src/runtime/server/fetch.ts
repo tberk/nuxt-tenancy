@@ -1,0 +1,45 @@
+import { getRequestHeader, serverFetch } from 'nuxt/server'
+import { getResolutionHeaders } from '../shared/resolve'
+import { getOptions } from './options'
+
+// A scheme such as `https:`, or a protocol-relative `//host`.
+const ABSOLUTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i
+
+/**
+ * Fetch a route of this app in-process, as the same tenant as the request.
+ *
+ * Works like `serverFetch(event, path, init)` from `nuxt/server`, and also
+ * passes on the request headers the tenant was resolved from: `Host`, and
+ * `X-Forwarded-Host` and the tenant header when the options read them. The
+ * called route resolves the same tenant as the caller. `serverFetch` alone
+ * forwards only `cookie` and `authorization`, so the route sees no tenant.
+ *
+ * Only paths of this app are accepted: an absolute URL throws, so tenant
+ * headers never reach another server.
+ *
+ * @example
+ * ```ts
+ * // server/api/dashboard.ts
+ * export default defineEventHandler(async (event) => {
+ *   const res = await tenantFetch(event, '/api/projects')
+ *   return { projects: await res.json() }
+ * })
+ * ```
+ */
+export const tenantFetch = ((event: Parameters<typeof serverFetch>[0], path: string, init: Parameters<typeof serverFetch>[2] = {}) => {
+  if (typeof path !== 'string' || ABSOLUTE_URL_RE.test(path))
+    throw new TypeError(`[nuxt-tenancy] tenantFetch() only calls routes of this app. Got "${String(path)}", use $fetch for other servers.`)
+
+  // Set rather than forwarded, so headers given in `init` cannot change the
+  // tenant, and a header missing from the request stays missing.
+  const headers = new Headers(init.headers)
+  for (const name of getResolutionHeaders(getOptions())) {
+    const value = getRequestHeader(event as Parameters<typeof getRequestHeader>[0], name)
+    if (value)
+      headers.set(name, value)
+    else
+      headers.delete(name)
+  }
+
+  return serverFetch(event, path as Parameters<typeof serverFetch>[1], { ...init, headers })
+}) as typeof serverFetch

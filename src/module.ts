@@ -119,6 +119,7 @@ export default defineNuxtModule<ModuleOptions>({
         from: resolver.resolve('./runtime/server/context'),
       })),
       { name: 'defineTenantResolver', from: resolver.resolve('./runtime/server/lookup') },
+      { name: 'tenantFetch', from: resolver.resolve('./runtime/server/fetch') },
     ])
 
     addTypeTemplate({
