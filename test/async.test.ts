@@ -1,0 +1,98 @@
+import { fileURLToPath } from 'node:url'
+import { describe, it, expect } from 'vitest'
+import { setup } from '@nuxt/test-utils/e2e'
+import { fetchWithHost } from './utils'
+
+async function calls(): Promise<Record<string, number>> {
+  return JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body)
+}
+
+describe('async resolver', async () => {
+  await setup({
+    rootDir: fileURLToPath(new URL('./fixtures/async', import.meta.url)),
+  })
+
+  it('resolves a tenant with data from server/tenancy.ts', async () => {
+    const res = await fetchWithHost('/api/tenant', 'initech.localhost')
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.body)).toEqual({
+      tenant: { id: 'initech', public: { name: 'Initech' }, secret: 'initech-server-only-secret' },
+      tenancy: { state: 'tenant', tenant: 'initech', host: 'initech.localhost', resolver: 'async' },
+    })
+  })
+
+  it('resolves a tenant id', async () => {
+    const res = await fetchWithHost('/api/tenant', 'hooli.test')
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'hooli', public: {} }, tenancy: { resolver: 'async' } })
+  })
+
+  it('runs after the built-in resolvers', async () => {
+    const res = await fetchWithHost('/api/tenant', 'acme.localhost')
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'acme' }, tenancy: { resolver: 'subdomain' } })
+    expect((await calls())['acme.localhost']).toBeUndefined()
+  })
+
+  it('keeps server-only data out of the page', async () => {
+    const res = await fetchWithHost('/', 'initech.localhost')
+    expect(res.body).toMatch(/<p id="tenant">\s*initech:Initech\s*<\/p>/)
+    expect(res.body).not.toContain('initech-server-only-secret')
+  })
+
+  it('responds 404 to a host it does not know', async () => {
+    const res = await fetchWithHost('/api/tenant', 'evil.com')
+    expect(res.status).toBe(404)
+  })
+
+  it('calls the resolver once for concurrent requests to a host', async () => {
+    // The resolver takes 100 ms, so these requests overlap. No other test asks
+    // for this host.
+    const responses = await Promise.all(Array.from({ length: 20 }, () => fetchWithHost('/api/tenant', 'globex.test:3000')))
+    expect(responses.every(res => JSON.parse(res.body).tenant?.id === 'globex')).toBe(true)
+    expect((await calls())['globex.test']).toBe(1)
+  })
+
+  it('caches the tenant for later requests', async () => {
+    await fetchWithHost('/api/tenant', 'globex.test')
+    await fetchWithHost('/api/tenant', 'GLOBEX.test.')
+    expect((await calls())['globex.test']).toBe(1)
+  })
+
+  it('looks an unknown host up again after unknownTtl', async () => {
+    await fetchWithHost('/api/tenant', 'later.test')
+    await fetchWithHost('/api/tenant', 'later.test')
+    expect((await calls())['later.test']).toBe(1)
+    await new Promise(resolve => setTimeout(resolve, 600))
+    await fetchWithHost('/api/tenant', 'later.test')
+    expect((await calls())['later.test']).toBe(2)
+  })
+
+  it('keeps the cache within maxEntries under a flood of unknown hosts', async () => {
+    await fetchWithHost('/api/tenant', 'first.test')
+    await Promise.all(Array.from({ length: 50 }, (_, i) => fetchWithHost('/api/tenant', `flood-${i}.test`)))
+    // The cache holds 5 hosts, so the first host was dropped and is looked up
+    // again, well within its unknownTtl.
+    await fetchWithHost('/api/tenant', 'first.test')
+    expect((await calls())['first.test']).toBe(2)
+  })
+
+  it('responds 500 when the resolver fails, and does not cache the failure', async () => {
+    const first = await fetchWithHost('/api/tenant', 'broken.test')
+    expect(first.status).toBe(500)
+    const second = await fetchWithHost('/api/tenant', 'broken.test')
+    expect(second.status).toBe(500)
+    expect((await calls())['broken.test']).toBe(2)
+  })
+
+  it('renders the error page when the resolver fails', async () => {
+    const res = await fetchWithHost('/', 'broken.test', { accept: 'text/html' })
+    expect(res.status).toBe(500)
+    expect(res.headers['content-type']).toContain('text/html')
+  })
+
+  it('keeps cached routes apart per tenant', async () => {
+    const initech = JSON.parse((await fetchWithHost('/api/cached', 'initech.localhost')).body)
+    const hooli = JSON.parse((await fetchWithHost('/api/cached', 'hooli.test')).body)
+    expect(initech.tenant).toBe('initech')
+    expect(hooli.tenant).toBe('hooli')
+  })
+})

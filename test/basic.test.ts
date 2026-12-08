@@ -75,6 +75,21 @@ describe('server context', async () => {
     }
   })
 
+  describe('spoofed headers', () => {
+    it('ignores X-Forwarded-Host unless trustForwardedHost is on', async () => {
+      const res = await fetchWithHost('/api/tenant', 'acme.localhost', { 'x-forwarded-host': 'globex.localhost' })
+      expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'acme' } })
+
+      const unknown = await fetchWithHost('/api/tenant', 'evil.com', { 'x-forwarded-host': 'globex.localhost' })
+      expect(unknown.status).toBe(404)
+    })
+
+    it('ignores the tenant header unless the header resolver is on', async () => {
+      const res = await fetchWithHost('/api/tenant', 'localhost', { 'x-tenant-id': 'acme' })
+      expect(JSON.parse(res.body)).toMatchObject({ tenant: null, tenancy: { state: 'apex' } })
+    })
+  })
+
   describe('requireTenant', () => {
     it('returns the tenant', async () => {
       const res = await fetchWithHost('/api/tenant-only', 'globex.localhost')
