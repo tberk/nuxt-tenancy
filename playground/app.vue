@@ -4,9 +4,19 @@ import { tenants } from './tenants'
 const url = useRequestURL()
 const tenant = useTenant()
 const tenancy = useTenancy()
-// The plan is server-only, so the page asks an API route for it.
-const { data } = await useFetch('/api/tenant', { headers: useRequestHeaders(['host']) })
+// The plan is server-only, so the page asks an API route for it. During server
+// rendering, useFetch calls the route with the page's host, so the same tenant.
+const { data } = await useFetch('/api/tenant')
 const port = url.port ? `:${url.port}` : ''
+
+// Theming: the tenant's color as a CSS variable, and its id as an attribute
+// for tenant-specific CSS. Both are on <html>, so the whole page can use them.
+useHead({
+  htmlAttrs: {
+    'data-tenant': () => tenant.value?.id,
+    'style': () => tenant.value ? { '--brand': tenant.value.public.color } : undefined,
+  },
+})
 </script>
 
 <template>
@@ -38,3 +48,9 @@ const port = url.port ? `:${url.port}` : ''
     </ul>
   </main>
 </template>
+
+<style>
+h1 {
+  color: var(--brand, #00dc82);
+}
+</style>
