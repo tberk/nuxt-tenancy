@@ -184,7 +184,7 @@ const tenant = useTenant()
 | Composable | Returns |
 | --- | --- |
 | `useTenant()` | A computed ref to the public tenant, `{ id, public }`, or `null` when there is no tenant. |
-| `requireTenant()` | The public tenant, for tenant-only pages. Throws a fatal 404, which shows the error page, when there is none. |
+| `requireTenant()` | The public tenant, for tenant-only pages. Throws a fatal 404, which shows the error page, when there is none. Call it where composables work: in `<script setup>`, a plugin or route middleware. |
 | `useTenancy()` | A computed ref to how the host resolved, as `getTenancy(event)` returns it. Use it to tell the apex from an unknown host in `continue` mode. |
 
 ## Tenant data
@@ -289,6 +289,29 @@ Some caches are outside what the module can change:
 - **Options changed by environment variables.** The headers added to `varies` come from the options at build time. Setting `NUXT_TENANCY_TRUST_FORWARDED_HOST` or adding the `header` resolver only at runtime leaves cached routes varied by `host` alone, so set them in `nuxt.config` when you cache routes.
 
 Set `cache: { varyByHost: false }` to leave route rules unchanged, for example when every cached route is the same for all tenants.
+
+## Types
+
+Types are not auto-imported. Import them from `#tenancy` in the app and in server code, or from `nuxt-tenancy` in other files such as `nuxt.config.ts`:
+
+```ts
+import type { Tenancy, Tenant } from '#tenancy'
+```
+
+| Type | What it describes |
+| --- | --- |
+| `Tenant` | A tenant as server code sees it, from `getTenant(event)`: `id`, `public` and the server-only fields of `TenantData`. |
+| `PublicTenant` | The part of a tenant that reaches the browser, from `useTenant()`: `id` and `public`. |
+| `TenantPublicData` | The fields under `public`. Empty until you [augment it](#tenant-data). |
+| `TenantData` | The server-only fields of a tenant. Empty until you augment it. |
+| `TenantDefinition` | A tenant in the `tenants` option: an id, or `{ id, public?, ...TenantData }`. |
+| `Tenancy` | How the host resolved, from `getTenancy(event)` and `useTenancy()`. Its `state` is `'tenant'`, with `tenantId` and `resolver`, `'apex'`, with `rootDomain`, or `'unknown'`, with a `reason`: `'malformed-host'` or `'no-match'`. Each carries the normalised `host`, which is `null` for a malformed host. |
+| `TenantResolverName` | A name in the `resolvers` option: `'customDomain'`, `'subdomain'`, `'header'` or `'lookup'`. |
+| `UnknownHostMode` | A value of the `unknownHost` option: `'404'` or `'continue'`. |
+| `TenantResolverDefinition` | What `defineTenantResolver()` takes and returns: `{ resolve, cache? }`. |
+| `TenantLookupResult` | What the lookup resolver returns: a `TenantDefinition`, `null` or `undefined`. |
+| `TenantResolverCacheOptions` | The `cache` option of the lookup resolver: `maxEntries`, `maxAge` and `unknownMaxAge`. |
+| `ModuleOptions`, `TenancyCacheOptions` | The module options and their `cache` part. |
 
 ## Development
 
