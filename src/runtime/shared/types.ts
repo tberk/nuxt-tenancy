@@ -9,7 +9,7 @@
  * - `lookup`: calls the resolver in `server/tenancy.ts`, such as a database
  *   or API lookup.
  */
-export type TenancyResolver = 'customDomain' | 'subdomain' | 'header' | 'lookup'
+export type TenantResolverName = 'customDomain' | 'subdomain' | 'header' | 'lookup'
 
 /** Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`. */
 export interface ModuleOptions {
@@ -28,7 +28,7 @@ export interface ModuleOptions {
    * @default ['customDomain', 'subdomain'], followed by 'lookup' when the app
    * has a `server/tenancy.ts` file
    */
-  resolvers?: TenancyResolver[]
+  resolvers?: TenantResolverName[]
 
   /**
    * Hosts mapped to tenant ids, tried by the `customDomain` resolver. Map a
@@ -172,7 +172,7 @@ export type TenantDefinition = string | (TenantData & {
 /** Options after validation: hosts normalised and lists deduplicated. */
 export interface ResolvedTenancyOptions {
   rootDomains: string[]
-  resolvers: TenancyResolver[]
+  resolvers: TenantResolverName[]
   customDomains: Record<string, string>
   /** Known tenants with their data, or `null` when any subdomain is a tenant. */
   tenants: Tenant[] | null
@@ -194,7 +194,7 @@ export type Tenancy
     /** The normalised host. */
     host: string
     /** The resolver that found the tenant. */
-    resolver: TenancyResolver
+    resolver: TenantResolverName
   }
   | {
     state: 'apex'

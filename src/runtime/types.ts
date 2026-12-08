@@ -1,0 +1,26 @@
+/**
+ * The public types of nuxt-tenancy. Import them from `#tenancy` in the app and
+ * in server code, or from `nuxt-tenancy` elsewhere. Augment `TenantPublicData`
+ * and `TenantData` on `#tenancy` to type tenant data:
+ *
+ * ```ts
+ * declare module '#tenancy' {
+ *   interface TenantPublicData { name: string }
+ *   interface TenantData { plan: 'free' | 'pro' }
+ * }
+ * ```
+ */
+
+export type {
+  ModuleOptions,
+  PublicTenant,
+  Tenancy,
+  TenancyCacheOptions,
+  Tenant,
+  TenantData,
+  TenantDefinition,
+  TenantPublicData,
+  TenantResolverName,
+  UnknownHostMode,
+} from './shared/types'
+export type { TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './server/lookup'
