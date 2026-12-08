@@ -8,7 +8,7 @@
 Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 > [!WARNING]
-> Early development. The module resolves a tenant per request and exposes it on the server and in the app. Cache safety, async resolvers and proxy support are not there yet. The `0.0.0` release on npm only reserves the package name.
+> Early development. The module resolves a tenant per request, exposes it on the server and in the app, and keeps cached routes apart per tenant. Async resolvers and proxy support are not there yet. The `0.0.0` release on npm only reserves the package name.
 
 ## Planned features
 
@@ -48,8 +48,9 @@ Options are validated at build time: a malformed host, a host with a port or an 
 | `tenants` | not set | Known tenants, as ids or as objects with [tenant data](#tenant-data). When set, the `subdomain` resolver accepts only these. |
 | `ignorePaths` | `[]` | Paths that skip tenant resolution, such as health checks. Each entry also covers the paths below it. |
 | `unknownTenant` | `'404'` | `'404'` answers an unknown host with a 404 before any route runs. `'continue'` lets it through with no tenant. |
+| `cache.varyByHost` | `true` | Gives each host its own entry in route caches. See [Caching](#caching). |
 
-The options are also exposed as private runtime config, so one build can serve different domains per deployment, for example `NUXT_TENANCY_ROOT_DOMAINS='["staging.example.com"]'`. Overrides are validated when the server handles its first request, and an invalid one fails every request with a 500 rather than resolving the wrong tenant.
+The options other than `cache` are also exposed as private runtime config, so one build can serve different domains per deployment, for example `NUXT_TENANCY_ROOT_DOMAINS='["staging.example.com"]'`. Overrides are validated when the server handles its first request, and an invalid one fails every request with a 500 rather than resolving the wrong tenant.
 
 ### How a host resolves
 
@@ -144,6 +145,30 @@ Some pages carry no tenant from the server, and the app resolves it in the brows
 - **Ignored paths**: rendered without a tenant and resolved in the browser, like prerendered pages.
 
 Static hosting without a server, such as `nuxt generate`, has no `/_tenancy` endpoint, so the tenant stays `null` there.
+
+## Caching
+
+Routes cached with the `swr` or `cache` route rules keep one cache entry per host, so one tenant's page, `_payload.json` or API response is never served to another. The module adds `host` to `cache.varies` of every such rule at build time:
+
+```ts
+export default defineNuxtConfig({
+  routeRules: {
+    '/blog/**': { swr: 600 }, // built as { swr: 600, cache: { varies: ['host'] } }
+  },
+})
+```
+
+Cached responses carry `Vary: host`, so caches in front of the app, such as a CDN, also know that the response depends on the host. Error responses, such as the 404 for an unknown host or from `requireTenant()`, are never cached.
+
+This matters most on Nitro v2, the default on Nuxt 4, which keys route caches by path alone and renders a cached route without the request's `Host` header. Nitro v3 already keys by host, so there the rule only adds the `Vary` header. Nitro keys each spelling of a host, such as one with a port, as a separate entry.
+
+Some caches are outside what the module can change:
+
+- **Your own cached handlers and functions.** `defineCachedEventHandler` needs `varies: ['host']` on Nitro v2. `defineCachedFunction` keys by its arguments only, so pass the tenant id as an argument or use it in `getKey`.
+- **`isr` route rules.** The hosting platform keeps that cache outside Nitro, so the build warns about each `isr` rule. Check that your platform keeps one cache per host, or use `swr` instead.
+- **Unknown hosts in `continue` mode.** They render with no tenant and are cached like any other host.
+
+Set `cache: { varyByHost: false }` to leave route rules unchanged, for example when every cached route is the same for all tenants.
 
 ## Development
 
