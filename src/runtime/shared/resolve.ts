@@ -17,7 +17,7 @@ function getTenantMap(tenants: Tenant[]): Map<string, Readonly<Tenant>> {
 type Resolver = (host: string, options: ResolvedTenancyOptions) => string | null
 
 const resolvers: Record<TenancyResolver, Resolver> = {
-  customDomain: (host, options) => options.customDomains[host] ?? null,
+  customDomain: (host, options) => Object.hasOwn(options.customDomains, host) ? options.customDomains[host]! : null,
 
   subdomain: (host, options) => {
     // A root domain is the apex even when it sits below another root domain:
