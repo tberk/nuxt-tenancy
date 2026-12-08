@@ -7,6 +7,9 @@ export default defineNuxtConfig({
   routeRules: {
     '/spa': { ssr: false },
     '/prerendered': { prerender: true },
+    '/cached': { swr: 60 },
+    '/cached-tenant-only': { swr: 60 },
+    '/api/cached': { cache: { maxAge: 60 } },
   },
   compatibilityDate: 'latest',
   tenancy: {
