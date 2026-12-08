@@ -1,0 +1,70 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    permissions:
+      # Create the GitHub release.
+      contents: write
+      # Publish to npm with trusted publishing, which also attaches provenance.
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      # No dependency cache in release builds, so a poisoned cache cannot
+      # reach the published package.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Check that the tag matches package.json
+        run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare
+        run: pnpm dev:prepare
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Install Chromium for browser tests
+        run: pnpm exec playwright-core install --with-deps chromium
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build module
+        run: pnpm prepack
+
+      # Staged, not published: the version goes live only once a maintainer
+      # approves it on npmjs.com with two-factor authentication.
+      - name: Stage on npm
+        run: npm stage publish
+
+      - name: Create GitHub release
+        run: pnpm exec changelogen gh release "$GITHUB_REF_NAME"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
