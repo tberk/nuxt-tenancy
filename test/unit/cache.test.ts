@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getVaryHeaders, resolveCacheOptions, varyCacheRulesByHost } from '../../src/cache'
-import { resolveOptions } from '../../src/runtime/shared'
+import { resolveCacheOptions, varyCacheRulesByHost } from '../../src/cache'
 import type { CacheableRouteRule } from '../../src/cache'
 
 function vary(rules: Record<string, CacheableRouteRule>, varyHeader = false) {
@@ -90,21 +89,6 @@ describe('varyCacheRulesByHost', () => {
 
   it('skips empty rules', () => {
     expect(vary({ '/': undefined as unknown as CacheableRouteRule }).varied).toEqual([])
-  })
-})
-
-describe('getVaryHeaders', () => {
-  it('is the host alone by default', () => {
-    expect(getVaryHeaders(resolveOptions())).toEqual(['host'])
-  })
-
-  it('adds X-Forwarded-Host when it is trusted', () => {
-    expect(getVaryHeaders(resolveOptions({ trustForwardedHost: true }))).toEqual(['host', 'x-forwarded-host'])
-  })
-
-  it('adds the tenant header when the header resolver is on', () => {
-    expect(getVaryHeaders(resolveOptions({ resolvers: ['header'], tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host', 'x-acme-tenant'])
-    expect(getVaryHeaders(resolveOptions({ tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host'])
   })
 })
 

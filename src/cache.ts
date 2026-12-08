@@ -9,7 +9,7 @@
  */
 
 import { TenancyConfigError } from './runtime/shared'
-import type { ResolvedTenancyOptions, TenancyCacheOptions } from './runtime/shared'
+import type { TenancyCacheOptions } from './runtime/shared'
 
 /** Validate the `cache` option and fill in its defaults. */
 export function resolveCacheOptions(options: TenancyCacheOptions | undefined): Required<TenancyCacheOptions> {
@@ -33,7 +33,7 @@ export interface CacheableRouteRule {
 export interface VaryCacheRulesOptions {
   /**
    * Request headers the tenant is resolved from, lowercase, as
-   * `getVaryHeaders()` returns them.
+   * `getResolutionHeaders()` returns them.
    *
    * @default ['host']
    */
@@ -53,20 +53,6 @@ export interface VaryCacheRulesResult {
 }
 
 const HOST = 'host'
-
-/**
- * The request headers a tenant can be resolved from with these options: always
- * `host`, plus `x-forwarded-host` when it is trusted and the tenant header when
- * the `header` resolver is on.
- */
-export function getVaryHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost'>): string[] {
-  const headers = [HOST]
-  if (options.trustForwardedHost)
-    headers.push('x-forwarded-host')
-  if (options.resolvers.includes('header'))
-    headers.push(options.tenantHeader)
-  return headers
-}
 
 /**
  * Add the headers the tenant is resolved from, `host` by default, to
