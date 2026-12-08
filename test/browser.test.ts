@@ -1,0 +1,59 @@
+import { fileURLToPath } from 'node:url'
+import { describe, it, expect } from 'vitest'
+import { createPage, setup, url } from '@nuxt/test-utils/e2e'
+
+/**
+ * Browser tests: hydration and the tenant on pages without server rendering.
+ * They need Chromium: `pnpm exec playwright-core install chromium`.
+ */
+describe('app context in the browser', async () => {
+  await setup({
+    rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
+    browser: true,
+  })
+
+  /** Open a page on a host. Chromium resolves `*.localhost` to the loopback address. */
+  async function openPage(path: string, host: string) {
+    const page = await createPage()
+    const messages: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'error' || message.type() === 'warning')
+        messages.push(message.text())
+    })
+    page.on('pageerror', error => messages.push(error.message))
+    const target = new URL(url(path))
+    target.hostname = host
+    await page.goto(target.href, { waitUntil: 'hydration' })
+    return { page, messages }
+  }
+
+  it('hydrates a tenant page without a mismatch', async () => {
+    const { page, messages } = await openPage('/', 'acme.localhost')
+    expect(await page.textContent('#tenant')).toContain('acme:Acme Corp')
+    expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
+    await page.close()
+  })
+
+  it('hydrates the apex without a mismatch', async () => {
+    const { page, messages } = await openPage('/', 'localhost')
+    expect(await page.textContent('#tenant')).toContain('none')
+    expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
+    await page.close()
+  })
+
+  it('resolves the tenant in the browser without server rendering', async () => {
+    const { page, messages } = await openPage('/spa', 'acme.localhost')
+    await page.waitForFunction(() => document.querySelector('#state')?.textContent?.trim() === 'tenant')
+    expect(await page.textContent('#tenant')).toContain('acme:Acme Corp')
+    expect(messages).toEqual([])
+    await page.close()
+  })
+
+  it('resolves the tenant after hydration on a prerendered page', async () => {
+    const { page, messages } = await openPage('/prerendered', 'globex.localhost')
+    await page.waitForFunction(() => document.querySelector('#state')?.textContent?.trim() === 'tenant')
+    expect(await page.textContent('#tenant')).toContain('globex:')
+    expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
+    await page.close()
+  })
+})
