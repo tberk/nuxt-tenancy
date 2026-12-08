@@ -73,7 +73,7 @@ describe('app context', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['cache-control']).toBe('no-store')
       expect(JSON.parse(res.body)).toEqual({
-        tenant: { id: 'acme', public: { name: 'Acme Corp' } },
+        tenant: { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' } },
         tenancy: { state: 'tenant', tenant: 'acme', host: 'acme.localhost', resolver: 'subdomain' },
       })
       expect(res.body).not.toContain(SECRET)
@@ -116,6 +116,19 @@ describe('app context', async () => {
       const payload = await $fetch<string>('/prerendered/_payload.json', { responseType: 'text' })
       expect(payload).not.toContain('nuxt-tenancy')
       expect(payload).not.toContain(SECRET)
+    })
+  })
+  describe('theming recipe', () => {
+    it('marks the document with the tenant and its CSS variables', async () => {
+      const res = await fetchWithHost('/themed', 'acme.localhost')
+      expect(res.body).toMatch(/<html[^>]* data-tenant="acme"/)
+      expect(res.body).toMatch(/<html[^>]* style="--brand:#e11d48"/)
+    })
+
+    it('leaves the document unmarked without a tenant', async () => {
+      const res = await fetchWithHost('/themed', 'localhost')
+      expect(res.body).not.toMatch(/<html[^>]* data-tenant=/)
+      expect(res.body).not.toContain('--brand')
     })
   })
 })
