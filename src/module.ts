@@ -1,8 +1,8 @@
-import { addServerHandler, addServerImports, addTypeTemplate, createResolver, defineNuxtModule, useLogger } from '@nuxt/kit'
+import { addImports, addPlugin, addServerHandler, addServerImports, addTypeTemplate, createResolver, defineNuxtModule, useLogger } from '@nuxt/kit'
 import { getOptionWarnings, resolveOptions } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
-export type { ModuleOptions, Tenant, TenancyResolver, TenantResolution, UnknownTenantMode } from './runtime/shared'
+export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyResolver, TenantResolution, UnknownTenantMode } from './runtime/shared'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -30,10 +30,28 @@ export default defineNuxtModule<ModuleOptions>({
     // app's own nuxt.config, where `tenants` may be missing rather than null.
     nuxt.options.runtimeConfig.tenancy = { ...resolved } as typeof nuxt.options.runtimeConfig.tenancy
 
+    // Types for augmenting tenant data: `declare module '#tenancy' { ... }`.
+    nuxt.options.alias['#tenancy'] = resolver.resolve('./runtime/shared/types')
+
     addServerHandler({
       middleware: true,
       handler: resolver.resolve('./runtime/server/middleware'),
     })
+
+    // The app asks this endpoint for the tenant when the page carries none,
+    // with `ssr: false` and on prerendered pages.
+    addServerHandler({
+      route: '/_tenancy',
+      method: 'get',
+      handler: resolver.resolve('./runtime/server/routes/tenancy'),
+    })
+
+    addPlugin(resolver.resolve('./runtime/app/plugin'))
+
+    addImports(['useTenant', 'useTenancy', 'requireTenant'].map(name => ({
+      name,
+      from: resolver.resolve('./runtime/app/composables'),
+    })))
 
     addServerImports(['getTenant', 'requireTenant', 'getTenancy'].map(name => ({
       name,
@@ -42,7 +60,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     addTypeTemplate({
       filename: 'types/nuxt-tenancy.d.ts',
-      getContents: () => `import type { Tenant, TenantResolution } from ${JSON.stringify(resolver.resolve('./runtime/shared/types'))}
+      getContents: () => `import type { Tenant, TenantResolution } from '#tenancy'
 
 declare module 'nuxt/schema' {
   interface RequestEventContext {
