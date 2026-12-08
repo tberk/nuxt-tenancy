@@ -12,7 +12,7 @@ Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per 
 
 ## Planned features
 
-- **Pluggable tenant resolution**: custom-domain map, subdomain, opt-in header and an async resolver, after host normalisation
+- **Pluggable tenant resolution**: custom-domain map, subdomain, opt-in header and your own lookup (a database or API), after host normalisation
 - **Unified tenant context**: `getTenant(event)` on the server, `useTenant()` in the app, `requireTenant()` for tenant-only pages and routes, with server-only tenant data kept out of the page
 - **Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
 - **Cache safety**: route caches varied by host so one tenant's page is never served to another
@@ -43,7 +43,7 @@ Options are validated at build time: a malformed host, a host with a port or an 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `rootDomains` | `[]` | Domains the app is served from. A request to one of them is the apex, which has no tenant. |
-| `resolvers` | `['customDomain', 'subdomain']`, then `'async'` with a [`server/tenancy.ts`](#async-resolver) | Resolvers to try, in order. The first match wins. |
+| `resolvers` | `['customDomain', 'subdomain']`, then `'lookup'` with a [`server/tenancy.ts`](#lookup-resolver) | Resolvers to try, in order. The first match wins. |
 | `customDomains` | `{}` | Hosts mapped to tenant ids. Map a root domain here to make its apex a tenant. |
 | `tenants` | not set | Known tenants, as ids or as objects with [tenant data](#tenant-data). When set, the `subdomain` resolver accepts only these. |
 | `tenantHeader` | `'x-tenant-id'` | The request header the [`header` resolver](#behind-a-proxy) reads the tenant id from. |
@@ -58,13 +58,13 @@ The options other than `cache` are also exposed as private runtime config, so on
 
 Hosts are normalised first: lowercased, with the port and a trailing dot removed. A malformed host, such as one with a path, userinfo, an empty label or non-ASCII characters, is unknown. Then each request ends in one of three states:
 
-- **tenant**: a resolver matched. `customDomain` looks the host up in `customDomains`. `subdomain` takes a single label directly under a root domain, so `acme.example.com` is the tenant `acme`, while `eu.acme.example.com` matches nothing. `header` reads the tenant id from a request header, and `async` asks your own [resolver](#async-resolver).
+- **tenant**: a resolver matched. `customDomain` looks the host up in `customDomains`. `subdomain` takes a single label directly under a root domain, so `acme.example.com` is the tenant `acme`, while `eu.acme.example.com` matches nothing. `header` reads the tenant id from a request header, and `lookup` asks your own [resolver](#lookup-resolver).
 - **apex**: the host is a root domain and no resolver matched it.
 - **unknown**: anything else.
 
 Without a `tenants` list, every single-label subdomain is a tenant, `www` included. Set `tenants`, or map `www.example.com` in `customDomains`, if that matters for your app.
 
-### Async resolver
+### Lookup resolver
 
 Tenants that live in a database or behind an API are looked up by a resolver in `server/tenancy.ts`. The module finds the file in the server directory of the app or of a layer, and runs it after the built-in resolvers, so a host that `customDomains` or `subdomain` already knows never reaches it:
 
@@ -77,7 +77,7 @@ export default defineTenantResolver(async (host) => {
 })
 ```
 
-The resolver gets the normalised host and the request event. It returns a tenant id, which takes its data from `tenants` when listed there, a tenant object with `public` and server-only fields like those in `tenants`, or `null`. `defineTenantResolver` is auto-imported in server code. To run the resolver at another point in the chain, list `'async'` in `resolvers`, for example `['async', 'subdomain']`.
+The resolver gets the normalised host and the request event. It returns a tenant id, which takes its data from `tenants` when listed there, a tenant object with `public` and server-only fields like those in `tenants`, or `null`. `defineTenantResolver` is auto-imported in server code. To run the resolver at another point in the chain, list `'lookup'` in `resolvers`, for example `['lookup', 'subdomain']`.
 
 Global middleware runs on every request, cache hits included, so answers are kept in memory per server instance:
 
@@ -161,7 +161,7 @@ export default defineEventHandler(async (event) => {
 })
 ```
 
-- **Same tenant**: it sends the request's `Host`, plus `X-Forwarded-Host` when `trustForwardedHost` is on and the tenant header when the `header` resolver is on. The called route resolves them as usual, so an async resolver answers from its cache. Tenant headers set in `init.headers` are replaced, so a call cannot switch tenants.
+- **Same tenant**: it sends the request's `Host`, plus `X-Forwarded-Host` when `trustForwardedHost` is on and the tenant header when the `header` resolver is on. The called route resolves them as usual, so the lookup resolver answers from its cache. Tenant headers set in `init.headers` are replaced, so a call cannot switch tenants.
 - **Like `serverFetch` otherwise**: paths are relative to the app base URL and typed like `$fetch`, `forwardHeaders` still controls cookies and other headers, and the result is a `Response`.
 - **This app only**: an absolute URL throws, so tenant headers never reach another server. Call external APIs with `$fetch`, and pass the tenant id yourself where they need it.
 

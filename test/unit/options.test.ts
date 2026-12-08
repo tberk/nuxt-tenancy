@@ -35,8 +35,8 @@ describe('resolveOptions', () => {
     })
   })
 
-  it('accepts the header and async resolvers', () => {
-    expect(resolveOptions({ resolvers: ['header', 'async', 'subdomain'] }).resolvers).toEqual(['header', 'async', 'subdomain'])
+  it('accepts the header and lookup resolvers', () => {
+    expect(resolveOptions({ resolvers: ['header', 'lookup', 'subdomain'] }).resolvers).toEqual(['header', 'lookup', 'subdomain'])
   })
 
   it('lowercases the tenant header', () => {

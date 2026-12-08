@@ -6,10 +6,10 @@
  * - `header`: reads the tenant id from the `tenantHeader` request header.
  *   Clients can set any header, so enable it only behind a proxy that
  *   overwrites it.
- * - `async`: calls the resolver in `server/tenancy.ts`, such as a database
+ * - `lookup`: calls the resolver in `server/tenancy.ts`, such as a database
  *   or API lookup.
  */
-export type TenancyResolver = 'customDomain' | 'subdomain' | 'header' | 'async'
+export type TenancyResolver = 'customDomain' | 'subdomain' | 'header' | 'lookup'
 
 /** Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`. */
 export interface ModuleOptions {
@@ -25,7 +25,7 @@ export interface ModuleOptions {
   /**
    * Resolvers to try, in order. The first one that finds a tenant wins.
    *
-   * @default ['customDomain', 'subdomain'], followed by 'async' when the app
+   * @default ['customDomain', 'subdomain'], followed by 'lookup' when the app
    * has a `server/tenancy.ts` file
    */
   resolvers?: TenancyResolver[]
