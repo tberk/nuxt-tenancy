@@ -1,6 +1,6 @@
 import { createError } from 'nuxt/server'
 import type { RequestEventContext } from 'nuxt/server'
-import type { Tenant, TenantResolution } from '../shared/types'
+import type { Tenancy, Tenant } from '../shared/types'
 
 /** Any server event: the `nuxt/server` event, or an h3 event on Nitro v2. */
 export interface TenancyEvent {
@@ -31,6 +31,6 @@ export function requireTenant(event: TenancyEvent): Tenant {
  * `unknown`), the normalised host and the matching resolver or root domain.
  * `null` on paths listed in `ignorePaths`, which skip resolution.
  */
-export function getTenancy(event: TenancyEvent): TenantResolution | null {
-  return (event.context.tenancy as TenantResolution | undefined) ?? null
+export function getTenancy(event: TenancyEvent): Tenancy | null {
+  return (event.context.tenancy as Tenancy | undefined) ?? null
 }

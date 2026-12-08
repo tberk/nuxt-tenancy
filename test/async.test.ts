@@ -17,7 +17,7 @@ describe('lookup resolver', async () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({
       tenant: { id: 'initech', public: { name: 'Initech' }, secret: 'initech-server-only-secret' },
-      tenancy: { state: 'tenant', tenant: 'initech', host: 'initech.localhost', resolver: 'lookup' },
+      tenancy: { state: 'tenant', tenantId: 'initech', host: 'initech.localhost', resolver: 'lookup' },
     })
   })
 

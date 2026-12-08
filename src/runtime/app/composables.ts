@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { createError } from '#app'
-import type { PublicTenant, TenantResolution } from '../shared/types'
+import type { PublicTenant, Tenancy } from '../shared/types'
 import { useTenancyState } from './state'
 
 /**
@@ -19,7 +19,7 @@ export function useTenant(): ComputedRef<PublicTenant | null> {
  * `unknown`), the normalised host and the matching resolver or root domain.
  * `null` until the tenant is resolved.
  */
-export function useTenancy(): ComputedRef<TenantResolution | null> {
+export function useTenancy(): ComputedRef<Tenancy | null> {
   const state = useTenancyState()
   return computed(() => state.value?.tenancy ?? null)
 }

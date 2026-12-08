@@ -182,12 +182,15 @@ export interface ResolvedTenancyOptions {
   trustForwardedHost: boolean
 }
 
-/** The outcome of resolving a host. */
-export type TenantResolution
+/**
+ * How the request's host resolved, as `getTenancy(event)` and `useTenancy()`
+ * return it. `state` tells the three outcomes apart.
+ */
+export type Tenancy
   = | {
     state: 'tenant'
-    /** The tenant id. */
-    tenant: string
+    /** The id of the tenant. `getTenant(event)` returns the tenant itself. */
+    tenantId: string
     /** The normalised host. */
     host: string
     /** The resolver that found the tenant. */
@@ -195,16 +198,18 @@ export type TenantResolution
   }
   | {
     state: 'apex'
-    tenant: null
+    tenantId: null
+    /** The normalised host. */
     host: string
     /** The root domain the host matched. */
     rootDomain: string
   }
   | {
     state: 'unknown'
-    tenant: null
+    tenantId: null
     /** The normalised host, or `null` when the host was missing or malformed. */
     host: string | null
+    /** Why the host has no tenant: it is malformed, or no resolver matched it. */
     reason: 'malformed-host' | 'no-match'
   }
 
@@ -213,5 +218,5 @@ export interface TenancyState {
   /** The public part of the tenant, or `null` when there is none. */
   tenant: PublicTenant | null
   /** How the host resolved, or `null` when resolution was skipped. */
-  tenancy: TenantResolution | null
+  tenancy: Tenancy | null
 }

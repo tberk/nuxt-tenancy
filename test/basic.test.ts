@@ -27,7 +27,7 @@ describe('server context', async () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toMatchObject({
       tenant: { id },
-      tenancy: { state: 'tenant', tenant: id, resolver: 'subdomain' },
+      tenancy: { state: 'tenant', tenantId: id, resolver: 'subdomain' },
     })
   })
 
@@ -36,7 +36,7 @@ describe('server context', async () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({
       tenant: null,
-      tenancy: { state: 'apex', tenant: null, host: 'localhost', rootDomain: 'localhost' },
+      tenancy: { state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' },
     })
   })
 

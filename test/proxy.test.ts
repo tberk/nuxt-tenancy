@@ -53,7 +53,7 @@ describe('behind a proxy', async () => {
       const res = await fetchWithHost('/api/tenant', 'localhost', { 'x-tenant-id': 'acme' })
       expect(JSON.parse(res.body)).toMatchObject({
         tenant: { id: 'acme', public: { name: 'Acme Corp' } },
-        tenancy: { state: 'tenant', tenant: 'acme', host: 'localhost', resolver: 'header' },
+        tenancy: { state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'header' },
       })
     })
 
