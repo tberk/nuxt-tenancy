@@ -35,6 +35,11 @@ function getPathname(event: { url?: URL, req: Request }): string {
 const NUXT_ERROR_PATH = '/__nuxt_error'
 
 export default defineEventHandler((event) => {
+  // Prerendered pages are served to every host, so they are rendered with no
+  // tenant. The app resolves the tenant in the browser after hydration.
+  if (import.meta.prerender)
+    return
+
   const options = getOptions()
   const pathname = getPathname(event)
 

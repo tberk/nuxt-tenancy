@@ -13,6 +13,10 @@ export default createConfigForNuxt({
     src: [
       './playground',
     ],
+    // Fixture pages are named after their routes.
+    pages: [
+      './test/fixtures/basic/pages',
+    ],
   },
 })
   .append(
