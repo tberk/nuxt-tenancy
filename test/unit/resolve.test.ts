@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getRequestHost, getResolutionHeaders, getTenantById, getUnvariedHeaders, resolveOptions, resolveTenant, runResolver, toPublicTenant } from '../../src/runtime/shared'
+import { getRequestHost, getResolutionHeaders, getTenantById, getUnvariedHeaders, matchHost, resolveOptions, resolveTenant, runResolver, toPublicTenant } from '../../src/runtime/shared'
 
 const options = resolveOptions({
   rootDomains: ['example.com', 'localhost'],
@@ -205,6 +205,29 @@ describe('getResolutionHeaders', () => {
   it('adds the tenant header when the header resolver is on', () => {
     expect(getResolutionHeaders(resolveOptions({ resolvers: ['header'], tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host', 'x-acme-tenant'])
     expect(getResolutionHeaders(resolveOptions({ tenantHeader: 'X-Acme-Tenant' }))).toEqual(['host'])
+  })
+})
+
+describe('matchHost', () => {
+  const { rootDomains } = resolveOptions({ rootDomains: ['example.com', 'app.example.com'] })
+
+  it('finds the subdomain under a root domain', () => {
+    expect(matchHost('acme.example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: 'acme' })
+    expect(matchHost('acme.app.example.com', rootDomains)).toEqual({ rootDomain: 'app.example.com', subdomain: 'acme' })
+  })
+
+  it('has no subdomain on a root domain', () => {
+    expect(matchHost('example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: null })
+    expect(matchHost('app.example.com', rootDomains)).toEqual({ rootDomain: 'app.example.com', subdomain: null })
+  })
+
+  it('has no subdomain for a deeper host', () => {
+    expect(matchHost('eu.acme.example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: null })
+  })
+
+  it('matches nothing outside the root domains', () => {
+    expect(matchHost('acme.io', rootDomains)).toEqual({ rootDomain: null, subdomain: null })
+    expect(matchHost('notexample.com', rootDomains)).toEqual({ rootDomain: null, subdomain: null })
   })
 })
 

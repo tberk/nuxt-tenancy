@@ -2,7 +2,7 @@ import { relative, resolve } from 'node:path'
 import { addImports, addPlugin, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, useLogger } from '@nuxt/kit'
 import { resolveCacheOptions, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
-import { getOptionWarnings, getResolutionHeaders, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
+import { getDefaultResolvers, getOptionWarnings, getResolutionHeaders, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type * from './runtime/types'
@@ -38,14 +38,15 @@ export default defineNuxtModule<ModuleOptions>({
     const cacheOptions = resolveCacheOptions(cache)
     const resolved = resolveOptions({
       ...requestOptions,
-      // With a resolver file, the lookup resolver runs after the built-in ones.
-      resolvers: requestOptions.resolvers ?? (resolverFile ? ['customDomain', 'subdomain', 'lookup'] : undefined),
+      resolvers: requestOptions.resolvers ?? getDefaultResolvers({ lookup: !!resolverFile, tenants: requestOptions.tenants }),
     })
     for (const warning of getOptionWarnings(resolved))
       logger.warn(warning)
 
     if (resolved.resolvers.includes('lookup') && !resolverFile)
       throw new TenancyConfigError(`"resolvers" lists "lookup", but there is no "${RESOLVER_FILE}" file with a resolver in the server directory, such as "server/${RESOLVER_FILE}.ts".`)
+    if (resolverFile && !resolved.tenants && resolved.resolvers.includes('lookup') && resolved.resolvers.includes('subdomain') && resolved.resolvers.indexOf('subdomain') < resolved.resolvers.indexOf('lookup'))
+      logger.warn('"resolvers" lists "subdomain" before "lookup" with no "tenants" list, so every subdomain is a tenant and the lookup resolver never sees one. Look subdomains up in the resolver, with its `subdomain` argument, and leave "subdomain" out.')
     if (resolverFile && !resolved.resolvers.includes('lookup'))
       logger.warn(`"${relative(nuxt.options.rootDir, resolverFile)}" is not used, because "resolvers" does not list "lookup".`)
 

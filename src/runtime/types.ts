@@ -4,6 +4,7 @@
  * and `TenantData` on `#tenancy` to type tenant data:
  *
  * ```ts
+ * // shared/types/tenancy.d.ts
  * declare module '#tenancy' {
  *   interface TenantPublicData { name: string }
  *   interface TenantData { plan: 'free' | 'pro' }
@@ -23,4 +24,5 @@ export type {
   TenantResolverName,
   UnknownHostMode,
 } from './shared/types'
+export type { HostMatch } from './shared/resolve'
 export type { TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './server/lookup'

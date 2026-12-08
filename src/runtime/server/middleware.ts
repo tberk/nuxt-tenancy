@@ -5,7 +5,7 @@ import tenantResolver from '#nuxt-tenancy/resolver'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath } from '../shared/paths'
 import { TenancyConfigError } from '../shared/options'
-import { getRequestHost, getTenantById, resolveUnmatched, runResolver } from '../shared/resolve'
+import { getRequestHost, getTenantById, matchHost, resolveUnmatched, runResolver } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { createTenantLookup } from './lookup'
 import type { TenantLookup } from './lookup'
@@ -48,7 +48,7 @@ async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptio
 
   for (const name of options.resolvers) {
     if (name === 'lookup') {
-      const found = await getLookup().lookup(host, event)
+      const found = await getLookup().lookup(host, event, matchHost(host, options.rootDomains))
       if (found === null)
         continue
       const tenant = typeof found === 'string' ? getTenantById(found, options) : found
