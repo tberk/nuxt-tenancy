@@ -25,7 +25,7 @@ describe('resolveOptions', () => {
       rootDomains: ['example.com', 'localhost'],
       resolvers: ['subdomain'],
       customDomains: { 'acme.io': 'acme' },
-      tenants: ['acme'],
+      tenants: [{ id: 'acme', public: {} }],
       ignorePaths: ['/healthz'],
       unknownTenant: '404',
     })
@@ -34,6 +34,15 @@ describe('resolveOptions', () => {
   it('sorts root domains longest first', () => {
     expect(resolveOptions({ rootDomains: ['example.com', 'app.example.com'] }).rootDomains)
       .toEqual(['app.example.com', 'example.com'])
+  })
+
+  it('keeps tenant data, with server-only fields next to the public ones', () => {
+    expect(resolveOptions({
+      tenants: ['acme', { id: 'globex', public: { name: 'Globex' }, plan: 'pro' } as never],
+    }).tenants).toEqual([
+      { id: 'acme', public: {} },
+      { id: 'globex', public: { name: 'Globex' }, plan: 'pro' },
+    ])
   })
 
   it('keeps an explicitly empty resolver list', () => {
@@ -49,6 +58,10 @@ describe('resolveOptions', () => {
     ['conflicting custom domains', { customDomains: { 'acme.io': 'acme', 'ACME.io': 'other' } }, /both "acme" and "other"/],
     ['an unknown resolver', { resolvers: ['header'] }, /Unknown resolver "header"/],
     ['an empty tenant in the tenant list', { tenants: [''] }, /"tenants" contains an empty tenant id/],
+    ['a tenant object without an id', { tenants: [{ public: {} }] }, /"tenants" contains an empty tenant id/],
+    ['a tenant whose public data is not an object', { tenants: [{ id: 'acme', public: 'Acme' }] }, /"acme" has a "public" field that is not an object/],
+    ['a tenant with data listed twice', { tenants: ['acme', { id: 'acme' }] }, /lists "acme" more than once/],
+    ['a tenant list that is not a list', { tenants: 'acme' }, /must be a list/],
     ['a relative ignore path', { ignorePaths: ['healthz'] }, /must start with "\/"/],
     ['an unknown unknownTenant mode', { unknownTenant: 'redirect' }, /"unknownTenant" must be one of: 404, continue/],
     ['an ignore path with a query', { ignorePaths: ['/healthz?x=1'] }, /must not contain a query/],
@@ -71,6 +84,14 @@ describe('getOptionWarnings', () => {
   it('warns about tenant ids that cannot be subdomains', () => {
     expect(getOptionWarnings(resolveOptions({ rootDomains: ['example.com'], tenants: ['acme', 'Big Co'] })))
       .toEqual([expect.stringContaining('Big Co')])
+  })
+
+  it('warns about custom domains mapped to tenants that are not listed', () => {
+    expect(getOptionWarnings(resolveOptions({
+      rootDomains: ['example.com'],
+      customDomains: { 'acme.io': 'acme', 'initech.io': 'initech' },
+      tenants: ['acme'],
+    }))).toEqual([expect.stringContaining('not in "tenants", so they have no tenant data: initech')])
   })
 
   it('warns when nothing can resolve', () => {

@@ -1,7 +1,7 @@
 import { createError, defineEventHandler, useRuntimeConfig } from 'nuxt/server'
 import { isIgnoredPath } from '../shared/paths'
 import { resolveOptions } from '../shared/options'
-import { resolveTenant } from '../shared/resolve'
+import { getTenantById, resolveTenant } from '../shared/resolve'
 import type { ModuleOptions, ResolvedTenancyOptions } from '../shared/types'
 
 // Runtime config can be overridden by environment variables, so the options
@@ -43,7 +43,7 @@ export default defineEventHandler((event) => {
 
   const resolution = resolveTenant(event.req.headers.get('host'), options)
   event.context.tenancy = resolution
-  event.context.tenant = resolution.state === 'tenant' ? { id: resolution.tenant } : null
+  event.context.tenant = resolution.state === 'tenant' ? getTenantById(resolution.tenant, options) : null
 
   if (resolution.state === 'unknown' && options.unknownTenant === '404' && pathname !== NUXT_ERROR_PATH)
     throw createError({ status: 404, statusText: 'Unknown Host' })

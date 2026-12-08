@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveOptions, resolveTenant } from '../../src/runtime/shared'
+import { getTenantById, resolveOptions, resolveTenant, toPublicTenant } from '../../src/runtime/shared'
 
 const options = resolveOptions({
   rootDomains: ['example.com', 'localhost'],
@@ -106,5 +106,51 @@ describe('resolveTenant', () => {
     it('treats every host as unknown without configuration', () => {
       expect(resolveTenant('example.com', resolveOptions())).toMatchObject({ state: 'unknown' })
     })
+  })
+})
+
+describe('getTenantById', () => {
+  const withData = resolveOptions({
+    tenants: [{ id: 'acme', public: { name: 'Acme', theme: { color: 'red' } }, secret: 's3cr3t' } as never],
+  })
+
+  it('returns the tenant with its data', () => {
+    expect(getTenantById('acme', withData)).toEqual({ id: 'acme', public: { name: 'Acme', theme: { color: 'red' } }, secret: 's3cr3t' })
+  })
+
+  it('returns a tenant with no data for an id that is not listed', () => {
+    expect(getTenantById('globex', withData)).toEqual({ id: 'globex', public: {} })
+    expect(getTenantById('globex', options)).toEqual({ id: 'globex', public: {} })
+  })
+
+  it('shares one frozen tenant between requests', () => {
+    const tenant = getTenantById('acme', withData)
+    expect(getTenantById('acme', withData)).toBe(tenant)
+    expect(Object.isFrozen(tenant)).toBe(true)
+    expect(Object.isFrozen(tenant.public)).toBe(true)
+    expect(Object.isFrozen((tenant.public as { theme: object }).theme)).toBe(true)
+  })
+
+  it('does not freeze the options it was given', () => {
+    getTenantById('acme', withData)
+    expect(Object.isFrozen(withData.tenants![0])).toBe(false)
+  })
+
+  it('does not treat object prototype keys as tenants', () => {
+    const known = resolveOptions({ rootDomains: ['example.com'], tenants: ['acme'] })
+    expect(resolveTenant('constructor.example.com', known)).toMatchObject({ state: 'unknown' })
+    expect(resolveTenant('__proto__.example.com', known)).toMatchObject({ state: 'unknown' })
+  })
+})
+
+describe('toPublicTenant', () => {
+  it('keeps only the id and the public data', () => {
+    const tenant = getTenantById('acme', resolveOptions({
+      tenants: [{ id: 'acme', public: { name: 'Acme' }, secret: 's3cr3t' } as never],
+    }))
+    const publicTenant = toPublicTenant(tenant)
+    expect(publicTenant).toEqual({ id: 'acme', public: { name: 'Acme' } })
+    // A copy, so the app can make it reactive.
+    expect(Object.isFrozen(publicTenant.public)).toBe(false)
   })
 })

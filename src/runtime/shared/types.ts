@@ -28,11 +28,17 @@ export interface ModuleOptions {
   customDomains?: Record<string, string>
 
   /**
-   * Known tenant ids. When set, the `subdomain` resolver only accepts these,
-   * and any other subdomain is an unknown host. When left out, any
-   * single-label subdomain of a root domain is a tenant.
+   * Known tenants, as ids or as objects with tenant data. When set, the
+   * `subdomain` resolver only accepts these, and any other subdomain is an
+   * unknown host. When left out, any single-label subdomain of a root domain
+   * is a tenant.
+   *
+   * Fields under `public` reach the browser through `useTenant()`. Every other
+   * field stays on the server, like private runtime config.
+   *
+   * @example ['acme', { id: 'globex', public: { name: 'Globex' }, plan: 'pro' }]
    */
-  tenants?: string[]
+  tenants?: TenantDefinition[]
 
   /**
    * Paths that skip tenant resolution and host validation, such as health
@@ -58,19 +64,70 @@ export interface ModuleOptions {
 export type UnknownTenantMode = '404' | 'continue'
 
 /**
- * The tenant a request belongs to. Only the id is known for now; later
- * resolvers add tenant data.
+ * Tenant data that reaches the browser, under `tenant.public`. Empty by
+ * default: declare your fields by augmenting the interface.
+ *
+ * @example
+ * ```ts
+ * declare module '#tenancy' {
+ *   interface TenantPublicData {
+ *     name: string
+ *   }
+ * }
+ * ```
  */
-export interface Tenant {
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface TenantPublicData {}
+
+/**
+ * Server-only tenant data, on the top level of the tenant next to `id`.
+ * Never serialised into the page payload. Empty by default: declare your
+ * fields by augmenting the interface.
+ *
+ * @example
+ * ```ts
+ * declare module '#tenancy' {
+ *   interface TenantData {
+ *     plan: 'free' | 'pro'
+ *   }
+ * }
+ * ```
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface TenantData {}
+
+/**
+ * The tenant a request belongs to, as server code sees it: the id, the public
+ * part and any server-only fields.
+ */
+export type Tenant = TenantData & {
+  /** The tenant id. */
   id: string
+  /** Data that is safe to send to the browser. */
+  public: TenantPublicData
 }
+
+/** The part of a tenant that reaches the browser, as `useTenant()` returns it. */
+export interface PublicTenant {
+  /** The tenant id. */
+  id: string
+  /** Data that is safe to send to the browser. */
+  public: TenantPublicData
+}
+
+/** A tenant in the `tenants` option: an id, or an id with tenant data. */
+export type TenantDefinition = string | (TenantData & {
+  id: string
+  public?: TenantPublicData
+})
 
 /** Options after validation: hosts normalised and lists deduplicated. */
 export interface ResolvedTenancyOptions {
   rootDomains: string[]
   resolvers: TenancyResolver[]
   customDomains: Record<string, string>
-  tenants: string[] | null
+  /** Known tenants with their data, or `null` when any subdomain is a tenant. */
+  tenants: Tenant[] | null
   ignorePaths: string[]
   unknownTenant: UnknownTenantMode
 }
@@ -100,3 +157,11 @@ export type TenantResolution
     host: string | null
     reason: 'malformed-host' | 'no-match'
   }
+
+/** What the app knows about the request's tenant, as `useState` carries it. */
+export interface TenancyState {
+  /** The public part of the tenant, or `null` when there is none. */
+  tenant: PublicTenant | null
+  /** How the host resolved, or `null` when resolution was skipped. */
+  tenancy: TenantResolution | null
+}
