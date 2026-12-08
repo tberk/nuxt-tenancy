@@ -8,7 +8,7 @@
 Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 > [!WARNING]
-> Early development. The module resolves a tenant per request, exposes it on the server and in the app, and keeps cached routes apart per tenant. Async resolvers and proxy support are not there yet. The `0.0.0` release on npm only reserves the package name.
+> Early development. The module resolves a tenant per request, from the host, a proxy header or your own async lookup, exposes it on the server and in the app, and keeps cached routes apart per tenant. The `0.0.0` release on npm only reserves the package name.
 
 ## Planned features
 
@@ -43,9 +43,11 @@ Options are validated at build time: a malformed host, a host with a port or an 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `rootDomains` | `[]` | Domains the app is served from. A request to one of them is the apex, which has no tenant. |
-| `resolvers` | `['customDomain', 'subdomain']` | Resolvers to try, in order. The first match wins. |
+| `resolvers` | `['customDomain', 'subdomain']`, then `'async'` with a [`server/tenancy.ts`](#async-resolver) | Resolvers to try, in order. The first match wins. |
 | `customDomains` | `{}` | Hosts mapped to tenant ids. Map a root domain here to make its apex a tenant. |
 | `tenants` | not set | Known tenants, as ids or as objects with [tenant data](#tenant-data). When set, the `subdomain` resolver accepts only these. |
+| `tenantHeader` | `'x-tenant-id'` | The request header the [`header` resolver](#behind-a-proxy) reads the tenant id from. |
+| `trustForwardedHost` | `false` | Take the host from `X-Forwarded-Host`. Enable it only [behind a proxy](#behind-a-proxy) that sets the header. |
 | `ignorePaths` | `[]` | Paths that skip tenant resolution, such as health checks. Each entry also covers the paths below it. |
 | `unknownTenant` | `'404'` | `'404'` answers an unknown host with a 404 before any route runs. `'continue'` lets it through with no tenant. |
 | `cache.varyByHost` | `true` | Gives each host its own entry in route caches. See [Caching](#caching). |
@@ -56,11 +58,75 @@ The options other than `cache` are also exposed as private runtime config, so on
 
 Hosts are normalised first: lowercased, with the port and a trailing dot removed. A malformed host, such as one with a path, userinfo, an empty label or non-ASCII characters, is unknown. Then each request ends in one of three states:
 
-- **tenant**: a resolver matched. `customDomain` looks the host up in `customDomains`. `subdomain` takes a single label directly under a root domain, so `acme.example.com` is the tenant `acme`, while `eu.acme.example.com` matches nothing.
+- **tenant**: a resolver matched. `customDomain` looks the host up in `customDomains`. `subdomain` takes a single label directly under a root domain, so `acme.example.com` is the tenant `acme`, while `eu.acme.example.com` matches nothing. `header` reads the tenant id from a request header, and `async` asks your own [resolver](#async-resolver).
 - **apex**: the host is a root domain and no resolver matched it.
 - **unknown**: anything else.
 
 Without a `tenants` list, every single-label subdomain is a tenant, `www` included. Set `tenants`, or map `www.example.com` in `customDomains`, if that matters for your app.
+
+### Async resolver
+
+Tenants that live in a database or behind an API are looked up by a resolver in `server/tenancy.ts`. The module finds the file in the server directory of the app or of a layer, and runs it after the built-in resolvers, so a host that `customDomains` or `subdomain` already knows never reaches it:
+
+```ts
+// server/tenancy.ts
+export default defineTenantResolver(async (host) => {
+  const row = await db.tenants.findByDomain(host)
+  // A tenant id, a tenant with data, or null when the host has no tenant.
+  return row && { id: row.slug, public: { name: row.name }, plan: row.plan }
+})
+```
+
+The resolver gets the normalised host and the request event. It returns a tenant id, which takes its data from `tenants` when listed there, a tenant object with `public` and server-only fields like those in `tenants`, or `null`. `defineTenantResolver` is auto-imported in server code. To run the resolver at another point in the chain, list `'async'` in `resolvers`, for example `['async', 'subdomain']`.
+
+Global middleware runs on every request, cache hits included, so answers are kept in memory per server instance:
+
+- **Bounded**: at most `maxEntries` hosts, the one used longest ago dropped first, so a flood of random hosts cannot grow the cache.
+- **Shorter for unknown hosts**: a host without a tenant is kept for `unknownTtl`, so a tenant you add is found soon.
+- **One call per host**: concurrent requests for a host share one call to the resolver, made with the first request's event.
+- **No errors kept**: when the resolver throws, the request fails with a 500 and the next request calls it again.
+
+```ts
+export default defineTenantResolver({
+  resolve: host => lookUpTenant(host),
+  cache: {
+    maxEntries: 1000, // default
+    ttl: 60_000, // ms, default
+    unknownTtl: 10_000, // ms, default
+  },
+})
+```
+
+Set `cache: false` to call the resolver on every request. The answer for a host is shared by every request to it, so it must depend on the host alone, not on cookies or other headers. A cache shared by several server instances, such as Redis, is up to the resolver itself. Creating or deleting `server/tenancy.ts` restarts the dev server.
+
+### Behind a proxy
+
+Behind a reverse proxy or CDN, the `Host` header carries the upstream address and the tenant's host arrives in `X-Forwarded-Host`. Clients can send that header too, so the module ignores it unless you turn on `trustForwardedHost`:
+
+```ts
+export default defineNuxtConfig({
+  tenancy: {
+    rootDomains: ['example.com'],
+    trustForwardedHost: true,
+  },
+})
+```
+
+Enable it only when every request passes through a proxy that sets or overwrites `X-Forwarded-Host`. When the header lists several hosts, the module takes the last one, which the nearest proxy added; earlier entries may come from the client. Without the header, the `Host` header is used.
+
+A proxy that already knows the tenant can pass its id in a header instead. The `header` resolver reads it from `tenantHeader`, `x-tenant-id` by default. It is off until you list it in `resolvers`:
+
+```ts
+export default defineNuxtConfig({
+  tenancy: {
+    resolvers: ['header', 'customDomain', 'subdomain'],
+    tenantHeader: 'x-tenant-id',
+    tenants: ['acme', 'globex'],
+  },
+})
+```
+
+The same warning applies: any client can send the header, so turn the resolver on only behind a proxy that overwrites it. With a `tenants` list, only listed ids are accepted. An id may contain letters, digits, `_`, `-` and `.`, and the host must still be well formed.
 
 ## Server usage
 
@@ -148,7 +214,7 @@ Static hosting without a server, such as `nuxt generate`, has no `/_tenancy` end
 
 ## Caching
 
-Routes cached with the `swr` or `cache` route rules keep one cache entry per host, so one tenant's page, `_payload.json` or API response is never served to another. The module adds `host` to `cache.varies` of every such rule at build time:
+Routes cached with the `swr` or `cache` route rules keep one cache entry per host, so one tenant's page, `_payload.json` or API response is never served to another. The module adds `host` to `cache.varies` of every such rule at build time, along with `x-forwarded-host` when `trustForwardedHost` is on and the tenant header when the `header` resolver is on:
 
 ```ts
 export default defineNuxtConfig({
@@ -158,7 +224,7 @@ export default defineNuxtConfig({
 })
 ```
 
-Cached responses carry `Vary: host`, so caches in front of the app, such as a CDN, also know that the response depends on the host. Error responses, such as the 404 for an unknown host or from `requireTenant()`, are never cached.
+Cached responses carry `Vary` with the same headers, so caches in front of the app, such as a CDN, also know that the response depends on them. Error responses, such as the 404 for an unknown host or from `requireTenant()`, are never cached.
 
 This matters most on Nitro v2, the default on Nuxt 4, which keys route caches by path alone and renders a cached route without the request's `Host` header. Nitro v3 already keys by host, so there the rule only adds the `Vary` header. Nitro keys each spelling of a host, such as one with a port, as a separate entry.
 
@@ -167,6 +233,7 @@ Some caches are outside what the module can change:
 - **Your own cached handlers and functions.** `defineCachedEventHandler` needs `varies: ['host']` on Nitro v2. `defineCachedFunction` keys by its arguments only, so pass the tenant id as an argument or use it in `getKey`.
 - **`isr` route rules.** The hosting platform keeps that cache outside Nitro, so the build warns about each `isr` rule. Check that your platform keeps one cache per host, or use `swr` instead.
 - **Unknown hosts in `continue` mode.** They render with no tenant and are cached like any other host.
+- **Options changed by environment variables.** The headers added to `varies` come from the options at build time. Setting `NUXT_TENANCY_TRUST_FORWARDED_HOST` or adding the `header` resolver only at runtime leaves cached routes varied by `host` alone, so set them in `nuxt.config` when you cache routes.
 
 Set `cache: { varyByHost: false }` to leave route rules unchanged, for example when every cached route is the same for all tenants.
 
@@ -198,7 +265,7 @@ pnpm test:watch
 
 The browser tests need Chromium, installed once with `pnpm exec playwright-core install chromium`.
 
-The playground has two tenants, served at `http://acme.localhost:3000` and `http://globex.localhost:3000`, with `http://localhost:3000` as the apex. Browsers resolve `*.localhost` to the loopback address, so no hosts-file edits are needed.
+The playground has two tenants from `nuxt.config.ts`, served at `http://acme.localhost:3000` and `http://globex.localhost:3000`, a third from its `server/tenancy.ts` at `http://hooli.localhost:3000`, and `http://localhost:3000` as the apex. Browsers resolve `*.localhost` to the loopback address, so no hosts-file edits are needed.
 
 ### Testing on Nitro v3
 
