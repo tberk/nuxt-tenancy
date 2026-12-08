@@ -8,7 +8,7 @@
 Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 > [!WARNING]
-> Early development. The module validates its options and resolves hosts, but does not wire tenants into requests yet. The `0.0.0` release on npm only reserves the package name.
+> Early development. The module resolves a tenant per request on the server. App-side helpers such as `useTenant()` are not there yet. The `0.0.0` release on npm only reserves the package name.
 
 ## Planned features
 
@@ -47,6 +47,9 @@ Options are validated at build time: a malformed host, a host with a port or an 
 | `customDomains` | `{}` | Hosts mapped to tenant ids. Map a root domain here to make its apex a tenant. |
 | `tenants` | not set | Known tenant ids. When set, the `subdomain` resolver accepts only these. |
 | `ignorePaths` | `[]` | Paths that skip tenant resolution, such as health checks. Each entry also covers the paths below it. |
+| `unknownTenant` | `'404'` | `'404'` answers an unknown host with a 404 before any route runs. `'continue'` lets it through with no tenant. |
+
+The options are also exposed as private runtime config, so one build can serve different domains per deployment, for example `NUXT_TENANCY_ROOT_DOMAINS='["staging.example.com"]'`. Overrides are validated when the server handles its first request, and an invalid one fails every request with a 500 rather than resolving the wrong tenant.
 
 ### How a host resolves
 
@@ -57,6 +60,26 @@ Hosts are normalised first: lowercased, with the port and a trailing dot removed
 - **unknown**: anything else.
 
 Without a `tenants` list, every single-label subdomain is a tenant, `www` included. Set `tenants`, or map `www.example.com` in `customDomains`, if that matters for your app.
+
+## Server usage
+
+A server middleware resolves the tenant before any route runs. These helpers are auto-imported in server code:
+
+```ts
+// server/api/projects.ts
+export default defineEventHandler((event) => {
+  const tenant = requireTenant(event) // 404 when there is no tenant
+  return listProjects(tenant.id)
+})
+```
+
+| Helper | Returns |
+| --- | --- |
+| `getTenant(event)` | The tenant, `{ id }`, or `null` on the apex, for an unknown host in `continue` mode and on ignored paths. |
+| `requireTenant(event)` | The tenant. Throws a 404 when there is none. |
+| `getTenancy(event)` | How the host resolved: `state` (`tenant`, `apex` or `unknown`), the normalised `host` and the matching resolver or root domain. `null` on ignored paths. |
+
+The same values are on `event.context.tenant` and `event.context.tenancy`.
 
 ## Development
 
