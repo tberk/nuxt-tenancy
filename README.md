@@ -1,4 +1,6 @@
-# nuxt-tenancy
+[![Nuxt Tenancy: multi-tenancy for Nuxt](https://nuxt-tenancy.tberk.com/banner.png)](https://nuxt-tenancy.tberk.com)
+
+# Nuxt Tenancy
 
 [![npm version][npm-version-src]][npm-version-href]
 [![npm downloads][npm-downloads-src]][npm-downloads-href]
