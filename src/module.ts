@@ -1,12 +1,8 @@
-import { defineNuxtModule } from '@nuxt/kit'
+import { defineNuxtModule, useLogger } from '@nuxt/kit'
+import { getOptionWarnings, resolveOptions } from './runtime/shared'
+import type { ModuleOptions } from './runtime/shared'
 
-/**
- * Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`.
- *
- * Empty for now: host handling and resolvers arrive in the next roadmap step.
- */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface ModuleOptions {}
+export type { ModuleOptions, TenancyResolver, TenantResolution } from './runtime/shared'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -16,6 +12,16 @@ export default defineNuxtModule<ModuleOptions>({
       nuxt: '>=4.6.0',
     },
   },
+  // Defaults are merged with defu, which concatenates arrays, so list defaults
+  // such as `resolvers` live in resolveOptions() instead of here.
   defaults: {},
-  setup() {},
+  setup(options) {
+    const logger = useLogger('nuxt-tenancy')
+
+    // Fails the build on invalid options. The resolved options reach the
+    // server in the next roadmap step.
+    const resolved = resolveOptions(options)
+    for (const warning of getOptionWarnings(resolved))
+      logger.warn(warning)
+  },
 })

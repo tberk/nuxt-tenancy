@@ -1,2 +1,5 @@
 export { normalizeHost, isValidLabel } from './host'
 export { isIgnoredPath } from './paths'
+export { resolveOptions, getOptionWarnings, TenancyConfigError } from './options'
+export { resolveTenant } from './resolve'
+export type { ModuleOptions, ResolvedTenancyOptions, TenancyResolver, TenantResolution } from './types'
