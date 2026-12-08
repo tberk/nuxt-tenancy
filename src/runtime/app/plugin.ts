@@ -35,7 +35,9 @@ export default defineNuxtPlugin({
     // ignored path. Resolving after hydration keeps the first client render
     // identical to the server's, so there is no hydration mismatch. Without
     // server rendering there is nothing to match, so the app waits instead.
-    if (nuxtApp.isHydrating)
+    // `isHydrating` alone cannot tell the two apart: Nuxt sets it on every
+    // client start, also for an `ssr: false` page.
+    if (nuxtApp.isHydrating && nuxtApp.payload.serverRendered)
       nuxtApp.hooks.hookOnce('app:suspense:resolve', () => nuxtApp.runWithContext(load))
     else
       await load()

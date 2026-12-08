@@ -49,6 +49,21 @@ describe('app context in the browser', async () => {
     await page.close()
   })
 
+  it('has the tenant from the start without server rendering', async () => {
+    const { page, messages } = await openPage('/spa-required', 'acme.localhost')
+    await page.waitForSelector('#tenant')
+    expect(await page.textContent('#tenant')).toContain('acme:Acme Corp')
+    expect(messages).toEqual([])
+    await page.close()
+  })
+
+  it('shows the 404 page without server rendering when there is no tenant', async () => {
+    const { page } = await openPage('/spa-required', 'localhost')
+    await page.waitForFunction(() => document.title.startsWith('404') || document.body.textContent?.includes('404'))
+    expect(await page.$('#tenant')).toBeNull()
+    await page.close()
+  })
+
   it('resolves the tenant after hydration on a prerendered page', async () => {
     const { page, messages } = await openPage('/prerendered', 'globex.localhost')
     await page.waitForFunction(() => document.querySelector('#state')?.textContent?.trim() === 'tenant')
