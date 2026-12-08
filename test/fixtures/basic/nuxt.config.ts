@@ -6,6 +6,7 @@ export default defineNuxtConfig({
   ],
   routeRules: {
     '/spa': { ssr: false },
+    '/spa-required': { ssr: false },
     '/prerendered': { prerender: true },
     '/cached': { swr: 60 },
     '/cached-tenant-only': { swr: 60 },
