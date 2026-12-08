@@ -9,7 +9,7 @@ export default defineNuxtConfig({
   compatibilityDate: 'latest',
   tenancy: {
     rootDomains: ['localhost'],
-    tenants: tenants.map(({ id, name }) => ({ id, public: { name }, plan: plans[id] })),
+    tenants: tenants.map(({ id, name, color }) => ({ id, public: { name, color }, plan: plans[id] })),
     ignorePaths: ['/healthz'],
   },
 })

@@ -4,6 +4,6 @@
  * address, so no hosts-file edits are needed.
  */
 export const tenants = [
-  { id: 'acme', name: 'Acme Corp', host: 'acme.localhost' },
-  { id: 'globex', name: 'Globex', host: 'globex.localhost' },
+  { id: 'acme', name: 'Acme Corp', color: '#e11d48', host: 'acme.localhost' },
+  { id: 'globex', name: 'Globex', color: '#2563eb', host: 'globex.localhost' },
 ] as const
