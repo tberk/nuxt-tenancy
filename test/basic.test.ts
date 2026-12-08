@@ -31,6 +31,12 @@ describe('server context', async () => {
     })
   })
 
+  it('resolves the tenant before the app\'s own server middleware runs', async () => {
+    const res = await fetchWithHost('/api/middleware-tenant', 'acme.localhost')
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.body)).toEqual({ tenantId: 'acme' })
+  })
+
   it('has no tenant on the apex', async () => {
     const res = await fetchWithHost('/api/tenant', 'localhost:3000')
     expect(res.status).toBe(200)

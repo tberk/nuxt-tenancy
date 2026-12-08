@@ -113,9 +113,22 @@ export default defineNuxtModule<ModuleOptions>({
       })
     }
 
-    addServerHandler({
-      middleware: true,
-      handler: resolver.resolve('./runtime/server/middleware'),
+    // The tenant must be resolved before the app's own server middleware runs,
+    // so it can call getTenant(event). Nitro v2 and v3 run the middleware they
+    // scan from server directories before middleware that modules register, and
+    // have no option to change that, so the module's middleware is placed first
+    // in the scanned list, including after Nitro scans again on a rebuild.
+    nuxt.hook('nitro:init', (nitro) => {
+      const middleware = { middleware: true, handler: resolver.resolve('./runtime/server/middleware') }
+      let scanned = nitro.scannedHandlers
+      Object.defineProperty(nitro, 'scannedHandlers', {
+        configurable: true,
+        enumerable: true,
+        get: () => [middleware, ...scanned],
+        set: (handlers: typeof scanned) => {
+          scanned = handlers
+        },
+      })
     })
 
     // The app asks this endpoint for the tenant when the page carries none,
