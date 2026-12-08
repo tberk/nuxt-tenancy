@@ -8,7 +8,7 @@
 Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 > [!WARNING]
-> Early development. The module resolves a tenant per request, from the host, a proxy header or your own async lookup, exposes it on the server and in the app, and keeps cached routes apart per tenant. The `0.0.0` release on npm only reserves the package name.
+> Early development. The module resolves a tenant per request, from the host, a proxy header or your own async lookup, exposes it on the server and in the app, keeps cached routes apart per tenant and keeps the tenant on internal API calls. The `0.0.0` release on npm only reserves the package name.
 
 ## Planned features
 
@@ -16,7 +16,7 @@ Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per 
 - **Unified tenant context**: `getTenant(event)` on the server, `useTenant()` in the app, `requireTenant()` for tenant-only pages and routes, with server-only tenant data kept out of the page
 - **Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
 - **Cache safety**: route caches varied by host so one tenant's page is never served to another
-- **Internal calls and theming**: `tenantFetch(event, path)` and a `useHead` recipe for per-tenant CSS variables
+- **Internal calls and theming**: `tenantFetch(event, path)` keeps the tenant on in-process API calls, and a `useHead` recipe applies per-tenant CSS variables
 - **Nuxt 5 ready**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and Nitro v3
 
 Data isolation, authentication, custom-domain provisioning and billing are out of scope and will be covered by recipes.
@@ -145,8 +145,27 @@ export default defineEventHandler((event) => {
 | `getTenant(event)` | The tenant, with its server-only fields, or `null` on the apex, for an unknown host in `continue` mode and on ignored paths. |
 | `requireTenant(event)` | The tenant. Throws a 404 when there is none. |
 | `getTenancy(event)` | How the host resolved: `state` (`tenant`, `apex` or `unknown`), the normalised `host` and the matching resolver or root domain. `null` on ignored paths. |
+| `tenantFetch(event, path, init?)` | A `Response` from a route of this app, called in-process as the same tenant. See [Internal calls](#internal-calls). |
 
 The same values are on `event.context.tenant` and `event.context.tenancy`. Tenants are shared by all requests and frozen, so copy one before changing it.
+
+### Internal calls
+
+A server route that calls another route of the app needs the called route to see the same tenant. `serverFetch(event, path)` from `nuxt/server`, the in-process fetch that Nuxt 5 uses in place of `$fetch` on the server, forwards only the `cookie` and `authorization` headers. Without the request's host, the called route sees no tenant: Nitro v2 calls it as `localhost`, and Nitro v3 sends no host, which is an unknown host. `tenantFetch` takes the same arguments and also passes on the headers the tenant was resolved from:
+
+```ts
+// server/api/dashboard.ts
+export default defineEventHandler(async (event) => {
+  const res = await tenantFetch(event, '/api/projects') // runs as the caller's tenant
+  return { projects: await res.json() }
+})
+```
+
+- **Same tenant**: it sends the request's `Host`, plus `X-Forwarded-Host` when `trustForwardedHost` is on and the tenant header when the `header` resolver is on. The called route resolves them as usual, so an async resolver answers from its cache. Tenant headers set in `init.headers` are replaced, so a call cannot switch tenants.
+- **Like `serverFetch` otherwise**: paths are relative to the app base URL and typed like `$fetch`, `forwardHeaders` still controls cookies and other headers, and the result is a `Response`.
+- **This app only**: an absolute URL throws, so tenant headers never reach another server. Call external APIs with `$fetch`, and pass the tenant id yourself where they need it.
+
+In the app, `useFetch` and `useRequestFetch` already call API routes with the page's headers during server rendering, `Host` included, so a route called while a page renders sees the page's tenant without `tenantFetch`.
 
 ## App usage
 
@@ -201,6 +220,40 @@ declare module '#tenancy' {
 
 export {}
 ```
+
+### Theming
+
+Per-tenant styling needs no extra API: keep the values in the tenant's public data and set them on `<html>` with `useHead`, which works the same on the server and in the browser:
+
+```ts
+// nuxt.config.ts
+tenancy: {
+  tenants: [
+    { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' } },
+    { id: 'globex', public: { name: 'Globex', color: '#2563eb' } },
+  ],
+}
+```
+
+```vue
+<!-- app.vue -->
+<script setup lang="ts">
+const tenant = useTenant()
+
+useHead({
+  htmlAttrs: {
+    'data-tenant': () => tenant.value?.id,
+    'style': () => tenant.value ? { '--brand': tenant.value.public.color } : undefined,
+  },
+})
+</script>
+```
+
+The server renders `<html data-tenant="acme" style="--brand:#e11d48">`, so the first paint already has the tenant's look and nothing changes on hydration. Use the variable anywhere in your CSS, such as `color: var(--brand)`, and the attribute for rules that differ by tenant, such as `[data-tenant="acme"] .logo { … }`. The getter functions keep both reactive, so on pages where the tenant arrives after hydration, such as prerendered ones, the theme applies once it does.
+
+Values go into a `style` attribute, which is escaped as HTML but not checked as CSS. When tenants can set their own values, such as from a database, accept only what you expect, for example a hex color, before putting them in `public`.
+
+Theme values belong in tenant data or `useState`, not in app config: `updateAppConfig()` on the server does not reach the browser.
 
 ### Pages without server rendering
 
