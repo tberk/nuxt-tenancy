@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { setup, $fetch, useTestContext } from '@nuxt/test-utils/e2e'
+import { setup, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from './utils'
 
-describe('empty module', async () => {
+describe('server context', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
   })
@@ -18,14 +18,73 @@ describe('empty module', async () => {
     expect([2, 3]).toContain(nitroMajor)
   })
 
-  it('renders the index page', async () => {
-    const html = await $fetch<string>('/')
-    expect(html).toContain('<div>basic</div>')
+  it.each([
+    ['acme.localhost', 'acme'],
+    ['globex.localhost:3000', 'globex'],
+    ['ACME.localhost.', 'acme'],
+  ])('resolves %j to tenant %j', async (host, id) => {
+    const res = await fetchWithHost('/api/tenant', host)
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.body)).toMatchObject({
+      tenant: { id },
+      tenancy: { state: 'tenant', tenant: id, resolver: 'subdomain' },
+    })
   })
 
-  it('runs a server route that imports only from nuxt/server', async () => {
-    const res = await fetchWithHost('/api/host', 'acme.localhost')
+  it('has no tenant on the apex', async () => {
+    const res = await fetchWithHost('/api/tenant', 'localhost:3000')
     expect(res.status).toBe(200)
-    expect(JSON.parse(res.body)).toEqual({ host: 'acme.localhost' })
+    expect(JSON.parse(res.body)).toEqual({
+      tenant: null,
+      tenancy: { state: 'apex', tenant: null, host: 'localhost', rootDomain: 'localhost' },
+    })
+  })
+
+  it.each([
+    ['an unrelated host', 'evil.com'],
+    ['a subdomain that is not a known tenant', 'initech.localhost'],
+    ['a nested subdomain', 'eu.acme.localhost'],
+    ['a malformed host', 'acme..localhost'],
+    ['an IP address', '127.0.0.1'],
+  ])('responds 404 to %s', async (_, host) => {
+    const res = await fetchWithHost('/api/tenant', host)
+    expect(res.status).toBe(404)
+  })
+
+  it('renders the Nuxt 404 error page for an unknown host', async () => {
+    const res = await fetchWithHost('/', 'evil.com', { accept: 'text/html' })
+    expect(res.status).toBe(404)
+    expect(res.headers['content-type']).toContain('text/html')
+    expect(res.body).toMatch(/<title>404\b/)
+    expect(res.body).not.toContain('<div>basic</div>')
+  })
+
+  it('renders pages for tenants and the apex', async () => {
+    for (const host of ['acme.localhost', 'localhost']) {
+      const res = await fetchWithHost('/', host)
+      expect(res.status).toBe(200)
+      expect(res.body).toContain('<div>basic</div>')
+    }
+  })
+
+  it('skips resolution on ignored paths, whatever the host', async () => {
+    for (const host of ['evil.com', '10.0.0.5:3000', 'acme.localhost']) {
+      const res = await fetchWithHost('/healthz', host)
+      expect(res.status).toBe(200)
+      expect(JSON.parse(res.body)).toEqual({ ok: true, tenancy: null })
+    }
+  })
+
+  describe('requireTenant', () => {
+    it('returns the tenant', async () => {
+      const res = await fetchWithHost('/api/tenant-only', 'globex.localhost')
+      expect(res.status).toBe(200)
+      expect(JSON.parse(res.body)).toEqual({ id: 'globex' })
+    })
+
+    it('responds 404 on the apex', async () => {
+      const res = await fetchWithHost('/api/tenant-only', 'localhost')
+      expect(res.status).toBe(404)
+    })
   })
 })
