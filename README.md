@@ -8,12 +8,12 @@
 Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 > [!WARNING]
-> Early development. The module resolves a tenant per request on the server. App-side helpers such as `useTenant()` are not there yet. The `0.0.0` release on npm only reserves the package name.
+> Early development. The module resolves a tenant per request and exposes it on the server and in the app. Cache safety, async resolvers and proxy support are not there yet. The `0.0.0` release on npm only reserves the package name.
 
 ## Planned features
 
 - **Pluggable tenant resolution**: custom-domain map, subdomain, opt-in header and an async resolver, after host normalisation
-- **Unified tenant context**: `getTenant(event)` on the server, `useTenant()` in the app, `requireTenant()` for tenant-only pages and routes
+- **Unified tenant context**: `getTenant(event)` on the server, `useTenant()` in the app, `requireTenant()` for tenant-only pages and routes, with server-only tenant data kept out of the page
 - **Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
 - **Cache safety**: route caches varied by host so one tenant's page is never served to another
 - **Internal calls and theming**: `tenantFetch(event, path)` and a `useHead` recipe for per-tenant CSS variables
@@ -45,7 +45,7 @@ Options are validated at build time: a malformed host, a host with a port or an 
 | `rootDomains` | `[]` | Domains the app is served from. A request to one of them is the apex, which has no tenant. |
 | `resolvers` | `['customDomain', 'subdomain']` | Resolvers to try, in order. The first match wins. |
 | `customDomains` | `{}` | Hosts mapped to tenant ids. Map a root domain here to make its apex a tenant. |
-| `tenants` | not set | Known tenant ids. When set, the `subdomain` resolver accepts only these. |
+| `tenants` | not set | Known tenants, as ids or as objects with [tenant data](#tenant-data). When set, the `subdomain` resolver accepts only these. |
 | `ignorePaths` | `[]` | Paths that skip tenant resolution, such as health checks. Each entry also covers the paths below it. |
 | `unknownTenant` | `'404'` | `'404'` answers an unknown host with a 404 before any route runs. `'continue'` lets it through with no tenant. |
 
@@ -75,11 +75,75 @@ export default defineEventHandler((event) => {
 
 | Helper | Returns |
 | --- | --- |
-| `getTenant(event)` | The tenant, `{ id }`, or `null` on the apex, for an unknown host in `continue` mode and on ignored paths. |
+| `getTenant(event)` | The tenant, with its server-only fields, or `null` on the apex, for an unknown host in `continue` mode and on ignored paths. |
 | `requireTenant(event)` | The tenant. Throws a 404 when there is none. |
 | `getTenancy(event)` | How the host resolved: `state` (`tenant`, `apex` or `unknown`), the normalised `host` and the matching resolver or root domain. `null` on ignored paths. |
 
-The same values are on `event.context.tenant` and `event.context.tenancy`.
+The same values are on `event.context.tenant` and `event.context.tenancy`. Tenants are shared by all requests and frozen, so copy one before changing it.
+
+## App usage
+
+The tenant reaches the app through `useState`, so it is resolved once on the server and hydrated in the browser. These composables are auto-imported:
+
+```vue
+<script setup lang="ts">
+const tenant = useTenant()
+</script>
+
+<template>
+  <h1>{{ tenant?.public.name ?? 'Welcome' }}</h1>
+</template>
+```
+
+| Composable | Returns |
+| --- | --- |
+| `useTenant()` | A computed ref to the public tenant, `{ id, public }`, or `null` when there is no tenant. |
+| `requireTenant()` | The public tenant, for tenant-only pages. Throws a fatal 404, which shows the error page, when there is none. |
+| `useTenancy()` | A computed ref to how the host resolved, as `getTenancy(event)` returns it. Use it to tell the apex from an unknown host in `continue` mode. |
+
+## Tenant data
+
+Tenants listed as objects carry data. As with runtime config, fields under `public` reach the browser, and every other field stays on the server:
+
+```ts
+export default defineNuxtConfig({
+  tenancy: {
+    rootDomains: ['example.com'],
+    tenants: [
+      { id: 'acme', public: { name: 'Acme Corp' }, plan: 'pro' },
+      'globex', // no data
+    ],
+  },
+})
+```
+
+`getTenant(event)` returns the whole tenant. `useTenant()` returns only `id` and `public`, and the page payload carries nothing else, so the browser never sees `plan`. A tenant without data has an empty `public` object.
+
+Declare the fields to type them everywhere:
+
+```ts
+// tenancy.d.ts
+declare module '#tenancy' {
+  interface TenantPublicData {
+    name: string
+  }
+  interface TenantData {
+    plan: 'free' | 'pro'
+  }
+}
+
+export {}
+```
+
+### Pages without server rendering
+
+Some pages carry no tenant from the server, and the app resolves it in the browser with a request to `/_tenancy`, an endpoint the module adds:
+
+- **`ssr: false`**, for the whole app or as a route rule: the app waits for the tenant before it renders, so `useTenant()` has it from the start.
+- **Prerendered pages**: one HTML file is served to every host, so the server renders them with no tenant. `useTenant()` is `null` while the page hydrates, which keeps the first render identical to the server's, and then updates. Render tenant data on these pages only where a late update is fine, and do not call `requireTenant()` in them: it fails the prerender with a 404.
+- **Ignored paths**: rendered without a tenant and resolved in the browser, like prerendered pages.
+
+Static hosting without a server, such as `nuxt generate`, has no `/_tenancy` endpoint, so the tenant stays `null` there.
 
 ## Development
 
@@ -106,6 +170,8 @@ pnpm test:types
 pnpm test
 pnpm test:watch
 ```
+
+The browser tests need Chromium, installed once with `pnpm exec playwright-core install chromium`.
 
 The playground has two tenants, served at `http://acme.localhost:3000` and `http://globex.localhost:3000`, with `http://localhost:3000` as the apex. Browsers resolve `*.localhost` to the loopback address, so no hosts-file edits are needed.
 
