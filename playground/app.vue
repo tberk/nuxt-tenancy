@@ -16,6 +16,7 @@ const port = url.port ? `:${url.port}` : ''
       Host: <code>{{ url.host }}</code><br>
       State: <code>{{ tenancy?.state }}</code><br>
       Tenant: <code>{{ tenant?.id ?? 'none' }}</code><br>
+      Resolver: <code>{{ tenancy?.state === 'tenant' ? tenancy.resolver : 'none' }}</code><br>
       Plan (server-only): <code>{{ data?.tenant?.plan ?? 'none' }}</code>
     </p>
     <ul>
@@ -27,6 +28,9 @@ const port = url.port ? `:${url.port}` : ''
         :key="item.id"
       >
         <a :href="`${url.protocol}//${item.host}${port}`">{{ item.name }} ({{ item.host }})</a>
+      </li>
+      <li>
+        <a :href="`${url.protocol}//hooli.localhost${port}`">Hooli, from server/tenancy.ts (hooli.localhost)</a>
       </li>
       <li>
         <a :href="`${url.protocol}//initech.localhost${port}`">Unknown tenant (initech.localhost)</a>
