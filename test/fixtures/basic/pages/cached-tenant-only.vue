@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const tenant = requireTenant()
+const tenant = useRequiredTenant()
 const render = useState('render', () => Math.random().toString(36).slice(2))
 </script>
 

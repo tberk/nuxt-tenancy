@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const tenant = requireTenant()
+const tenant = useRequiredTenant()
 </script>
 
 <template>
