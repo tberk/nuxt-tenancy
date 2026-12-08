@@ -1,10 +1,17 @@
-import { addImports, addPlugin, addServerHandler, addServerImports, addTypeTemplate, createResolver, defineNuxtModule, getNitroVersion, useLogger } from '@nuxt/kit'
-import { resolveCacheOptions, varyCacheRulesByHost } from './cache'
+import { relative, resolve } from 'node:path'
+import { addImports, addPlugin, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, useLogger } from '@nuxt/kit'
+import { getVaryHeaders, resolveCacheOptions, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
-import { getOptionWarnings, resolveOptions } from './runtime/shared'
+import { getOptionWarnings, resolveOptions, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, TenantResolution, UnknownTenantMode } from './runtime/shared'
+export type { TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './runtime/server/lookup'
+
+/** The file, in the server directory of the app or a layer, that holds the async resolver. */
+const RESOLVER_FILE = 'tenancy'
+const RESOLVER_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs']
+const RESOLVER_TEMPLATE = '#nuxt-tenancy/resolver'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -17,17 +24,48 @@ export default defineNuxtModule<ModuleOptions>({
   // Defaults are merged with defu, which concatenates arrays, so list defaults
   // such as `resolvers` live in resolveOptions() instead of here.
   defaults: {},
-  setup(options, nuxt) {
+  async setup(options, nuxt) {
     const logger = useLogger('nuxt-tenancy')
     const resolver = createResolver(import.meta.url)
+
+    // The app's own server directory wins over those of its layers.
+    const serverDirs = getLayerDirectories(nuxt).map(dirs => dirs.server)
+    const resolverFile = await findResolverFile(serverDirs)
 
     // Fails the build on invalid options. The cache options apply at build
     // time only, so they stay out of runtime config.
     const { cache, ...requestOptions } = options
     const cacheOptions = resolveCacheOptions(cache)
-    const resolved = resolveOptions(requestOptions)
+    const resolved = resolveOptions({
+      ...requestOptions,
+      // With a resolver file, the async resolver runs after the built-in ones.
+      resolvers: requestOptions.resolvers ?? (resolverFile ? ['customDomain', 'subdomain', 'async'] : undefined),
+    })
     for (const warning of getOptionWarnings(resolved))
       logger.warn(warning)
+
+    if (resolved.resolvers.includes('async') && !resolverFile)
+      throw new TenancyConfigError(`"resolvers" lists "async", but there is no "${RESOLVER_FILE}" file with a resolver in the server directory, such as "server/${RESOLVER_FILE}.ts".`)
+    if (resolverFile && !resolved.resolvers.includes('async'))
+      logger.warn(`"${relative(nuxt.options.rootDir, resolverFile)}" is not used, because "resolvers" does not list "async".`)
+
+    addServerTemplate({
+      filename: RESOLVER_TEMPLATE,
+      getContents: () => resolverFile
+        ? `export { default } from ${JSON.stringify(resolverFile)}`
+        : 'export default null',
+    })
+
+    // Creating or removing the resolver file changes the build, so restart.
+    if (nuxt.options.dev) {
+      nuxt.hook('builder:watch', (event, relativePath) => {
+        if (event !== 'add' && event !== 'unlink')
+          return
+        const path = resolve(nuxt.options.srcDir, relativePath)
+        if (serverDirs.some(dir => RESOLVER_EXTENSIONS.some(extension => path === resolve(dir, RESOLVER_FILE + extension))))
+          return nuxt.callHook('restart')
+      })
+    }
 
     // Private runtime config, so a deployment can override the options with
     // NUXT_TENANCY_* environment variables. The middleware validates again.
@@ -46,6 +84,7 @@ export default defineNuxtModule<ModuleOptions>({
           if (!nitroConfig.routeRules)
             return
           const { isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
+            headers: getVaryHeaders(resolved),
             varyHeader: getNitroVersion(nuxt) === 2,
           })
           if (isr.length)
@@ -74,10 +113,13 @@ export default defineNuxtModule<ModuleOptions>({
       from: resolver.resolve('./runtime/app/composables'),
     })))
 
-    addServerImports(['getTenant', 'requireTenant', 'getTenancy'].map(name => ({
-      name,
-      from: resolver.resolve('./runtime/server/context'),
-    })))
+    addServerImports([
+      ...['getTenant', 'requireTenant', 'getTenancy'].map(name => ({
+        name,
+        from: resolver.resolve('./runtime/server/context'),
+      })),
+      { name: 'defineTenantResolver', from: resolver.resolve('./runtime/server/lookup') },
+    ])
 
     addTypeTemplate({
       filename: 'types/nuxt-tenancy.d.ts',
@@ -95,5 +137,24 @@ declare module 'nuxt/schema' {
 export {}
 `,
     }, { nitro: true, nuxt: true })
+
+    addTypeTemplate({
+      filename: 'types/nuxt-tenancy-resolver.d.ts',
+      getContents: () => `declare module '${RESOLVER_TEMPLATE}' {
+  const resolver: import(${JSON.stringify(resolver.resolve('./runtime/server/lookup'))}).TenantResolverDefinition | ((...args: any[]) => unknown) | null
+  export default resolver
+}
+`,
+    }, { nitro: true, nuxt: true })
   },
 })
+
+/** The resolver file in the first server directory that has one, or `null`. */
+async function findResolverFile(serverDirs: string[]): Promise<string | null> {
+  for (const dir of serverDirs) {
+    const file = await findPath(resolve(dir, RESOLVER_FILE), { extensions: RESOLVER_EXTENSIONS }, 'file')
+    if (file)
+      return file
+  }
+  return null
+}

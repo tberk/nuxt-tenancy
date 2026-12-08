@@ -14,9 +14,22 @@ function getTenantMap(tenants: Tenant[]): Map<string, Readonly<Tenant>> {
   return map
 }
 
-type Resolver = (host: string, options: ResolvedTenancyOptions) => string | null
+/** What a request offers the resolvers besides its host. */
+export interface ResolveInput {
+  /** The value of the `tenantHeader` request header, read by the `header` resolver. */
+  header?: string | null
+}
 
-const resolvers: Record<TenancyResolver, Resolver> = {
+/** A resolver that answers without waiting: every one but `async`. */
+export type SyncTenancyResolver = Exclude<TenancyResolver, 'async'>
+
+type Resolver = (host: string, options: ResolvedTenancyOptions, input: ResolveInput) => string | null
+
+// A tenant id taken from a request header: letters, digits, `_`, `-` and `.`,
+// starting with a letter or digit.
+const HEADER_TENANT_RE = /^[a-z0-9][\w.-]{0,127}$/i
+
+const resolvers: Record<SyncTenancyResolver, Resolver> = {
   customDomain: (host, options) => Object.hasOwn(options.customDomains, host) ? options.customDomains[host]! : null,
 
   subdomain: (host, options) => {
@@ -36,6 +49,51 @@ const resolvers: Record<TenancyResolver, Resolver> = {
       return null
     return label
   },
+
+  header: (_host, options, input) => {
+    const id = input.header?.trim()
+    if (!id || !HEADER_TENANT_RE.test(id))
+      return null
+    if (options.tenants && !getTenantMap(options.tenants).has(id))
+      return null
+    return id
+  },
+}
+
+/**
+ * Run one of the synchronous resolvers on a normalised host. Returns the
+ * tenant id, or `null` when it does not match.
+ */
+export function runResolver(name: SyncTenancyResolver, host: string, options: ResolvedTenancyOptions, input: ResolveInput = {}): string | null {
+  return resolvers[name](host, options, input)
+}
+
+/** The resolution for a host that no resolver matched: the apex, or unknown. */
+export function resolveUnmatched(host: string, options: ResolvedTenancyOptions): TenantResolution {
+  if (options.rootDomains.includes(host))
+    return { state: 'apex', tenant: null, host, rootDomain: host }
+  return { state: 'unknown', tenant: null, host, reason: 'no-match' }
+}
+
+/** Minimal headers interface: the web `Headers` class, or a plain lookup. */
+export interface HeaderReader {
+  get: (name: string) => string | null
+}
+
+/**
+ * The raw host a request was made to: the `Host` header, or with
+ * `trustForwardedHost` the `X-Forwarded-Host` header when present. When
+ * `X-Forwarded-Host` lists several hosts, the last one is used: proxies append
+ * to the list, so the last entry comes from the nearest proxy, while earlier
+ * ones may come from the client.
+ */
+export function getRequestHost(headers: HeaderReader, options: Pick<ResolvedTenancyOptions, 'trustForwardedHost'>): string | null {
+  if (options.trustForwardedHost) {
+    const forwarded = headers.get('x-forwarded-host')?.split(',').map(value => value.trim()).filter(Boolean).at(-1)
+    if (forwarded)
+      return forwarded
+  }
+  return headers.get('host')
 }
 
 /**
@@ -45,23 +103,23 @@ const resolvers: Record<TenancyResolver, Resolver> = {
  * - `apex`: the host is a root domain and no resolver matched it.
  * - `unknown`: the host is malformed, or neither of the above.
  *
- * Expects options from `resolveOptions()`. Pure and synchronous.
+ * Expects options from `resolveOptions()`. Pure and synchronous, so the
+ * `async` resolver is skipped: the server middleware runs it.
  */
-export function resolveTenant(rawHost: string | null | undefined, options: ResolvedTenancyOptions): TenantResolution {
+export function resolveTenant(rawHost: string | null | undefined, options: ResolvedTenancyOptions, input: ResolveInput = {}): TenantResolution {
   const host = normalizeHost(rawHost)
   if (!host)
     return { state: 'unknown', tenant: null, host: null, reason: 'malformed-host' }
 
   for (const name of options.resolvers) {
-    const tenant = resolvers[name](host, options)
+    if (name === 'async')
+      continue
+    const tenant = resolvers[name](host, options, input)
     if (tenant !== null)
       return { state: 'tenant', tenant, host, resolver: name }
   }
 
-  if (options.rootDomains.includes(host))
-    return { state: 'apex', tenant: null, host, rootDomain: host }
-
-  return { state: 'unknown', tenant: null, host, reason: 'no-match' }
+  return resolveUnmatched(host, options)
 }
 
 /**
@@ -78,7 +136,7 @@ export function toPublicTenant(tenant: Tenant): PublicTenant {
   return { id: tenant.id, public: structuredClone(tenant.public) }
 }
 
-function deepFreeze<T>(value: T): T {
+export function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
     Object.freeze(value)
     for (const child of Object.values(value))
