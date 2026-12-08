@@ -97,6 +97,6 @@ export default defineEventHandler(async (event) => {
   event.context.tenancy = result.tenancy
   event.context.tenant = result.tenant
 
-  if (result.tenancy.state === 'unknown' && options.unknownTenant === '404' && !isErrorPage)
+  if (result.tenancy.state === 'unknown' && options.unknownHost === '404' && !isErrorPage)
     throw createError({ status: 404, statusText: 'Unknown Host' })
 })

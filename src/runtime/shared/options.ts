@@ -1,5 +1,5 @@
 import { isValidLabel, normalizeHost } from './host'
-import type { ModuleOptions, ResolvedTenancyOptions, Tenant, TenantDefinition, TenancyResolver, UnknownTenantMode } from './types'
+import type { ModuleOptions, ResolvedTenancyOptions, Tenant, TenantDefinition, TenancyResolver, UnknownHostMode } from './types'
 
 const RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain', 'header', 'lookup']
 const DEFAULT_RESOLVERS: readonly TenancyResolver[] = ['customDomain', 'subdomain']
@@ -9,7 +9,7 @@ const HEADER_NAME_RE = /^[!#$%&'*+\-.^\w`|~]+$/
 // Headers the `header` resolver must not read: the host is resolved from them
 // already, and a cookie is never a tenant id.
 const RESERVED_HEADERS = new Set(['host', 'x-forwarded-host', 'forwarded', 'cookie', 'authorization'])
-const UNKNOWN_TENANT_MODES: readonly UnknownTenantMode[] = ['404', 'continue']
+const UNKNOWN_HOST_MODES: readonly UnknownHostMode[] = ['404', 'continue']
 
 /** Thrown for invalid `tenancy` options, so the build stops with a clear message. */
 export class TenancyConfigError extends Error {
@@ -55,9 +55,9 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
     return path
   }))
 
-  const unknownTenant = options.unknownTenant ?? '404'
-  if (!UNKNOWN_TENANT_MODES.includes(unknownTenant))
-    throw new TenancyConfigError(`"unknownTenant" must be one of: ${UNKNOWN_TENANT_MODES.join(', ')}. Got "${String(unknownTenant)}".`)
+  const unknownHost = options.unknownHost ?? '404'
+  if (!UNKNOWN_HOST_MODES.includes(unknownHost))
+    throw new TenancyConfigError(`"unknownHost" must be one of: ${UNKNOWN_HOST_MODES.join(', ')}. Got "${String(unknownHost)}".`)
 
   const tenantHeader = resolveTenantHeader(options.tenantHeader)
 
@@ -65,7 +65,7 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
   if (typeof trustForwardedHost !== 'boolean')
     throw new TenancyConfigError(`"trustForwardedHost" must be true or false. Got "${String(trustForwardedHost)}".`)
 
-  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownTenant, tenantHeader, trustForwardedHost }
+  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownHost, tenantHeader, trustForwardedHost }
 }
 
 function resolveTenantHeader(value: unknown): string {

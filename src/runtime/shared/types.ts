@@ -86,7 +86,7 @@ export interface ModuleOptions {
    *
    * @default '404'
    */
-  unknownTenant?: UnknownTenantMode
+  unknownHost?: UnknownHostMode
 
   /**
    * How cached routes are kept apart per tenant. Applied at build time, so it
@@ -109,7 +109,7 @@ export interface TenancyCacheOptions {
 }
 
 /** How requests from an unknown host are handled. */
-export type UnknownTenantMode = '404' | 'continue'
+export type UnknownHostMode = '404' | 'continue'
 
 /**
  * Tenant data that reaches the browser, under `tenant.public`. Empty by
@@ -177,7 +177,7 @@ export interface ResolvedTenancyOptions {
   /** Known tenants with their data, or `null` when any subdomain is a tenant. */
   tenants: Tenant[] | null
   ignorePaths: string[]
-  unknownTenant: UnknownTenantMode
+  unknownHost: UnknownHostMode
   tenantHeader: string
   trustForwardedHost: boolean
 }

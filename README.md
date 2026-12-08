@@ -49,7 +49,7 @@ Options are validated at build time: a malformed host, a host with a port or an 
 | `tenantHeader` | `'x-tenant-id'` | The request header the [`header` resolver](#behind-a-proxy) reads the tenant id from. |
 | `trustForwardedHost` | `false` | Take the host from `X-Forwarded-Host`. Enable it only [behind a proxy](#behind-a-proxy) that sets the header. |
 | `ignorePaths` | `[]` | Paths that skip tenant resolution, such as health checks. Each entry also covers the paths below it. |
-| `unknownTenant` | `'404'` | `'404'` answers an unknown host with a 404 before any route runs. `'continue'` lets it through with no tenant. |
+| `unknownHost` | `'404'` | `'404'` answers an unknown host with a 404 before any route runs. `'continue'` lets it through with no tenant. |
 | `cache.varyByHost` | `true` | Gives each host its own entry in route caches. See [Caching](#caching). |
 
 The options other than `cache` are also exposed as private runtime config, so one build can serve different domains per deployment, for example `NUXT_TENANCY_ROOT_DOMAINS='["staging.example.com"]'`. Overrides are validated when the server handles its first request, and an invalid one fails every request with a 500 rather than resolving the wrong tenant.

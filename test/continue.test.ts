@@ -3,11 +3,11 @@ import { describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from './utils'
 
-describe('unknownTenant: continue', async () => {
+describe('unknownHost: continue', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
     nuxtConfig: {
-      tenancy: { unknownTenant: 'continue' },
+      tenancy: { unknownHost: 'continue' },
     },
   })
 

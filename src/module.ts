@@ -5,7 +5,7 @@ import type { CacheableRouteRule } from './cache'
 import { getOptionWarnings, getResolutionHeaders, resolveOptions, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
-export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, Tenancy, UnknownTenantMode } from './runtime/shared'
+export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, Tenancy, UnknownHostMode } from './runtime/shared'
 export type { TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './runtime/server/lookup'
 
 /** The file, in the server directory of the app or a layer, that holds the lookup resolver. */
