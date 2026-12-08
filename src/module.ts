@@ -11,6 +11,7 @@ export type * from './runtime/types'
 const RESOLVER_FILE = 'tenancy'
 const RESOLVER_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs']
 const RESOLVER_TEMPLATE = '#nuxt-tenancy/resolver'
+const CACHE_TEMPLATE = '#nuxt-tenancy/cache'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -76,6 +77,15 @@ export default defineNuxtModule<ModuleOptions>({
     // `declare module '#tenancy' { ... }`.
     nuxt.options.alias['#tenancy'] = resolver.resolve('./runtime/types')
 
+    // The headers that cached route rules vary by, or `null` when no route
+    // rule was changed. The server checks options overridden by environment
+    // variables against it, as they cannot change the rules after the build.
+    let variedHeaders: string[] | null = null
+    addServerTemplate({
+      filename: CACHE_TEMPLATE,
+      getContents: () => `export const variedHeaders = ${JSON.stringify(variedHeaders)}`,
+    })
+
     if (cacheOptions.varyByHost) {
       // Registered once all modules are set up, so route rules that other
       // modules add in their own `nitro:config` hooks are covered too.
@@ -83,10 +93,12 @@ export default defineNuxtModule<ModuleOptions>({
         nuxt.hook('nitro:config', (nitroConfig) => {
           if (!nitroConfig.routeRules)
             return
-          const { isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
-            headers: getResolutionHeaders(resolved),
+          const headers = getResolutionHeaders(resolved)
+          const { varied, isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
+            headers,
             varyHeader: getNitroVersion(nuxt) === 2,
           })
+          variedHeaders = varied.length ? headers : null
           if (isr.length)
             logger.warn(`These route rules use \`isr\`, which the hosting platform caches outside Nitro, so nuxt-tenancy cannot add the host to its cache key: ${isr.join(', ')}. Check that your platform keeps one cache per host, or use \`swr\` or \`cache\` instead.`)
         })
@@ -144,6 +156,11 @@ export {}
       getContents: () => `declare module '${RESOLVER_TEMPLATE}' {
   const resolver: import(${JSON.stringify(resolver.resolve('./runtime/server/lookup'))}).TenantResolverDefinition | ((...args: any[]) => unknown) | null
   export default resolver
+}
+
+declare module '${CACHE_TEMPLATE}' {
+  /** The headers cached route rules vary by, or \`null\` when no rule caches. */
+  export const variedHeaders: string[] | null
 }
 `,
     }, { nitro: true, nuxt: true })
