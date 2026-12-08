@@ -108,7 +108,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     addPlugin(resolver.resolve('./runtime/app/plugin'))
 
-    addImports(['useTenant', 'useTenancy', 'requireTenant'].map(name => ({
+    addImports(['useTenant', 'useTenancy', 'useRequiredTenant'].map(name => ({
       name,
       from: resolver.resolve('./runtime/app/composables'),
     })))

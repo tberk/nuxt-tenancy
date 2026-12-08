@@ -53,7 +53,7 @@ describe('app context', async () => {
     })
   })
 
-  describe('requireTenant', () => {
+  describe('useRequiredTenant', () => {
     it('renders a tenant-only page for a tenant', async () => {
       const res = await fetchWithHost('/tenant-only', 'globex.localhost', { accept: 'text/html' })
       expect(res.status).toBe(200)

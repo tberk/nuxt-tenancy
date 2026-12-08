@@ -27,8 +27,12 @@ export function useTenancy(): ComputedRef<Tenancy | null> {
 /**
  * The public part of the request's tenant, for tenant-only pages. Throws a
  * fatal 404, which shows the error page, when there is no tenant.
+ *
+ * Named apart from the server's `requireTenant(event)`: typed `$fetch` and
+ * `useFetch` type-check server routes in the app's TypeScript project, where
+ * one auto-imported name would stand for both.
  */
-export function requireTenant(): PublicTenant {
+export function useRequiredTenant(): PublicTenant {
   const tenant = useTenancyState().value?.tenant
   if (!tenant)
     throw createError({ status: 404, statusText: 'Tenant Not Found', fatal: true })
