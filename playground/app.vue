@@ -2,7 +2,8 @@
 import { tenants } from './tenants'
 
 const url = useRequestURL()
-const { data } = await useFetch('/api/host')
+const headers = useRequestHeaders(['host'])
+const { data } = await useFetch('/api/tenant', { headers })
 const port = url.port ? `:${url.port}` : ''
 </script>
 
@@ -10,8 +11,9 @@ const port = url.port ? `:${url.port}` : ''
   <main>
     <h1>nuxt-tenancy playground</h1>
     <p>
-      Page host: <code>{{ url.host }}</code><br>
-      Server host: <code>{{ data?.host }}</code>
+      Host: <code>{{ url.host }}</code><br>
+      State: <code>{{ data?.tenancy?.state }}</code><br>
+      Tenant: <code>{{ data?.tenant?.id ?? 'none' }}</code>
     </p>
     <ul>
       <li>
@@ -22,6 +24,9 @@ const port = url.port ? `:${url.port}` : ''
         :key="tenant.id"
       >
         <a :href="`${url.protocol}//${tenant.host}${port}`">{{ tenant.name }} ({{ tenant.host }})</a>
+      </li>
+      <li>
+        <a :href="`${url.protocol}//initech.localhost${port}`">Unknown tenant (initech.localhost)</a>
       </li>
     </ul>
   </main>
