@@ -58,6 +58,25 @@ export interface ModuleOptions {
    * @default '404'
    */
   unknownTenant?: UnknownTenantMode
+
+  /**
+   * How cached routes are kept apart per tenant. Applied at build time, so it
+   * cannot be overridden by environment variables.
+   */
+  cache?: TenancyCacheOptions
+}
+
+/** Cache options for `nuxt-tenancy`. */
+export interface TenancyCacheOptions {
+  /**
+   * Add `host` to `cache.varies` of every route rule that caches (`cache` or
+   * `swr`), so each host gets its own cache entry, and send `Vary: host` with
+   * those responses. Turn it off only when every cached route is the same for
+   * all tenants, or sets its own cache key.
+   *
+   * @default true
+   */
+  varyByHost?: boolean
 }
 
 /** How requests from an unknown host are handled. */

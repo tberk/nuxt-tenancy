@@ -1,8 +1,10 @@
-import { addImports, addPlugin, addServerHandler, addServerImports, addTypeTemplate, createResolver, defineNuxtModule, useLogger } from '@nuxt/kit'
+import { addImports, addPlugin, addServerHandler, addServerImports, addTypeTemplate, createResolver, defineNuxtModule, getNitroVersion, useLogger } from '@nuxt/kit'
+import { resolveCacheOptions, varyCacheRulesByHost } from './cache'
+import type { CacheableRouteRule } from './cache'
 import { getOptionWarnings, resolveOptions } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
-export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyResolver, TenantResolution, UnknownTenantMode } from './runtime/shared'
+export type { ModuleOptions, PublicTenant, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenancyResolver, TenantResolution, UnknownTenantMode } from './runtime/shared'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -19,8 +21,11 @@ export default defineNuxtModule<ModuleOptions>({
     const logger = useLogger('nuxt-tenancy')
     const resolver = createResolver(import.meta.url)
 
-    // Fails the build on invalid options.
-    const resolved = resolveOptions(options)
+    // Fails the build on invalid options. The cache options apply at build
+    // time only, so they stay out of runtime config.
+    const { cache, ...requestOptions } = options
+    const cacheOptions = resolveCacheOptions(cache)
+    const resolved = resolveOptions(requestOptions)
     for (const warning of getOptionWarnings(resolved))
       logger.warn(warning)
 
@@ -32,6 +37,22 @@ export default defineNuxtModule<ModuleOptions>({
 
     // Types for augmenting tenant data: `declare module '#tenancy' { ... }`.
     nuxt.options.alias['#tenancy'] = resolver.resolve('./runtime/shared/types')
+
+    if (cacheOptions.varyByHost) {
+      // Registered once all modules are set up, so route rules that other
+      // modules add in their own `nitro:config` hooks are covered too.
+      nuxt.hook('modules:done', () => {
+        nuxt.hook('nitro:config', (nitroConfig) => {
+          if (!nitroConfig.routeRules)
+            return
+          const { isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
+            varyHeader: getNitroVersion(nuxt) === 2,
+          })
+          if (isr.length)
+            logger.warn(`These route rules use \`isr\`, which the hosting platform caches outside Nitro, so nuxt-tenancy cannot add the host to its cache key: ${isr.join(', ')}. Check that your platform keeps one cache per host, or use \`swr\` or \`cache\` instead.`)
+        })
+      })
+    }
 
     addServerHandler({
       middleware: true,
