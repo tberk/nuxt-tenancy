@@ -1,84 +1,91 @@
-<!--
-Get your module up and running quickly.
-
-Find and replace all on all files (CMD+SHIFT+F):
-- Name: My Module
-- Package name: my-module
-- Description: My new Nuxt module
--->
-
-# My Module
+# nuxt-tenancy
 
 [![npm version][npm-version-src]][npm-version-href]
 [![npm downloads][npm-downloads-src]][npm-downloads-href]
 [![License][license-src]][license-href]
 [![Nuxt][nuxt-src]][nuxt-href]
 
-My new Nuxt module for doing amazing things.
+Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
-- [✨ &nbsp;Release Notes](/CHANGELOG.md)
-<!-- - [🏀 Online playground](https://stackblitz.com/github/your-org/my-module?file=playground%2Fapp.vue) -->
-<!-- - [📖 &nbsp;Documentation](https://example.com) -->
+> [!WARNING]
+> Early development. The module is scaffolded but does not resolve tenants yet. Nothing is published to npm.
 
-## Features
+## Planned features
 
-<!-- Highlight some of the features your module provide here -->
-- ⛰ &nbsp;Foo
-- 🚠 &nbsp;Bar
-- 🌲 &nbsp;Baz
+- **Pluggable tenant resolution**: custom-domain map, subdomain, opt-in header and an async resolver, after host normalisation
+- **Unified tenant context**: `getTenant(event)` on the server, `useTenant()` in the app, `requireTenant()` for tenant-only pages and routes
+- **Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
+- **Cache safety**: route caches varied by host so one tenant's page is never served to another
+- **Internal calls and theming**: `tenantFetch(event, path)` and a `useHead` recipe for per-tenant CSS variables
+- **Nuxt 5 ready**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and Nitro v3
 
-## Quick Setup
+Data isolation, authentication, custom-domain provisioning and billing are out of scope and will be covered by recipes.
 
-Install the module to your Nuxt application with one command:
+## Planned setup
 
 ```bash
-npx nuxt module add my-module
+npx nuxt module add nuxt-tenancy
 ```
 
-That's it! You can now use My Module in your Nuxt app ✨
+```ts
+export default defineNuxtConfig({
+  modules: ['nuxt-tenancy'],
+  tenancy: {
+    // Options arrive with host handling and resolvers.
+  },
+})
+```
 
+## Development
 
-## Contribution
+Requires Node.js 20.19+ and pnpm (the version is pinned in `package.json`).
 
-<details>
-  <summary>Local development</summary>
-  
-  ```bash
-  # Install dependencies
-  npm install
-  
-  # Generate type stubs
-  npm run dev:prepare
-  
-  # Develop with the playground
-  npm run dev
-  
-  # Build the playground
-  npm run dev:build
-  
-  # Run ESLint
-  npm run lint
-  
-  # Run Vitest
-  npm run test
-  npm run test:watch
-  
-  # Release new version
-  npm run release
-  ```
+```bash
+# Install dependencies
+pnpm install
 
-</details>
+# Generate type stubs
+pnpm dev:prepare
 
+# Develop with the playground
+pnpm dev
+
+# Build the playground
+pnpm dev:build
+
+# Lint and typecheck
+pnpm lint
+pnpm test:types
+
+# Run Vitest
+pnpm test
+pnpm test:watch
+```
+
+The playground has two tenants, served at `http://acme.localhost:3000` and `http://globex.localhost:3000`, with `http://localhost:3000` as the apex. Browsers resolve `*.localhost` to the loopback address, so no hosts-file edits are needed.
+
+### Testing on Nitro v3
+
+Nuxt 4 builds with Nitro v2 by default. To build and test with Nitro v3, the way the second CI leg does, add the `nitro` package without committing the change:
+
+```bash
+pnpm add -D -w nitro@latest
+NITRO_MAJOR=3 pnpm test
+```
+
+## License
+
+[MIT](./LICENSE)
 
 <!-- Badges -->
-[npm-version-src]: https://img.shields.io/npm/v/my-module/latest.svg?style=flat&colorA=020420&colorB=00DC82
-[npm-version-href]: https://npmjs.com/package/my-module
+[npm-version-src]: https://img.shields.io/npm/v/nuxt-tenancy/latest.svg?style=flat&colorA=020420&colorB=00DC82
+[npm-version-href]: https://npmjs.com/package/nuxt-tenancy
 
-[npm-downloads-src]: https://img.shields.io/npm/dm/my-module.svg?style=flat&colorA=020420&colorB=00DC82
-[npm-downloads-href]: https://npm.chart.dev/my-module
+[npm-downloads-src]: https://img.shields.io/npm/dm/nuxt-tenancy.svg?style=flat&colorA=020420&colorB=00DC82
+[npm-downloads-href]: https://npm.chart.dev/nuxt-tenancy
 
-[license-src]: https://img.shields.io/npm/l/my-module.svg?style=flat&colorA=020420&colorB=00DC82
-[license-href]: https://npmjs.com/package/my-module
+[license-src]: https://img.shields.io/npm/l/nuxt-tenancy.svg?style=flat&colorA=020420&colorB=00DC82
+[license-href]: https://npmjs.com/package/nuxt-tenancy
 
 [nuxt-src]: https://img.shields.io/badge/Nuxt-020420?logo=nuxt
 [nuxt-href]: https://nuxt.com
