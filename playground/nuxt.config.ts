@@ -1,6 +1,6 @@
 export default defineNuxtConfig({
-  modules: ['my-module'],
+  modules: ['nuxt-tenancy'],
   devtools: { enabled: true },
   compatibilityDate: 'latest',
-  myModule: {},
+  tenancy: {},
 })
