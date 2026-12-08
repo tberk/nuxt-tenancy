@@ -9,7 +9,7 @@ describe('resolveOptions', () => {
       customDomains: {},
       tenants: null,
       ignorePaths: [],
-      unknownTenant: '404',
+      unknownHost: '404',
       tenantHeader: 'x-tenant-id',
       trustForwardedHost: false,
     })
@@ -29,7 +29,7 @@ describe('resolveOptions', () => {
       customDomains: { 'acme.io': 'acme' },
       tenants: [{ id: 'acme', public: {} }],
       ignorePaths: ['/healthz'],
-      unknownTenant: '404',
+      unknownHost: '404',
       tenantHeader: 'x-tenant-id',
       trustForwardedHost: false,
     })
@@ -84,7 +84,7 @@ describe('resolveOptions', () => {
     ['a tenant with data listed twice', { tenants: ['acme', { id: 'acme' }] }, /lists "acme" more than once/],
     ['a tenant list that is not a list', { tenants: 'acme' }, /must be a list/],
     ['a relative ignore path', { ignorePaths: ['healthz'] }, /must start with "\/"/],
-    ['an unknown unknownTenant mode', { unknownTenant: 'redirect' }, /"unknownTenant" must be one of: 404, continue/],
+    ['an unknown unknownHost mode', { unknownHost: 'redirect' }, /"unknownHost" must be one of: 404, continue/],
     ['an ignore path with a query', { ignorePaths: ['/healthz?x=1'] }, /must not contain a query/],
   ])('rejects %s', (_, input, message) => {
     expect(() => resolveOptions(input as never)).toThrow(TenancyConfigError)
