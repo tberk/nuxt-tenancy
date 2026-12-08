@@ -5,8 +5,26 @@ seo:
 ---
 
 ::u-page-hero
+---
+orientation: horizontal
+---
+#top
+  :::landing-grid
+  :::
+
+#headline
+  :::u-button
+  ---
+  size: sm
+  to: https://github.com/tberk/nuxt-tenancy/releases
+  variant: outline
+  trailing-icon: i-lucide-arrow-right
+  ---
+  For Nuxt 4.6+ and Nuxt 5
+  :::
+
 #title
-Multi-tenancy for Nuxt
+One Nuxt app. [Every tenant.]{.text-primary}
 
 #description
 Resolve a tenant once per request, from a subdomain, a custom domain or your own database, and use it on the server, in the app, in caching and in API calls.
@@ -31,9 +49,88 @@ Resolve a tenant once per request, from a subdomain, a custom domain or your own
   ---
   Star on GitHub
   :::
+
+#default
+  :::tenancy-demo
+  :::
 ::
 
 ::u-page-section
+---
+orientation: horizontal
+---
+#headline
+How it works
+
+#title
+Set your domains. Read the tenant.
+
+#description
+A server middleware resolves the tenant before any route runs. Server code reads it with `getTenant(event)`, and the app gets the public part through `useTenant()`, hydrated from the server render.
+
+#features
+  :::u-page-feature
+  ---
+  icon: i-lucide-globe
+  ---
+  #title
+  Subdomains, custom domains, headers or your database
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-shield-check
+  ---
+  #title
+  Unknown hosts get a 404 before any route runs
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-eye-off
+  ---
+  #title
+  Server-only fields never reach the page payload
+  :::
+
+#default
+  :::code-group
+  ```ts [nuxt.config.ts]
+  export default defineNuxtConfig({
+    modules: ['nuxt-tenancy'],
+    tenancy: {
+      rootDomains: ['example.com'],
+      customDomains: { 'globex.io': 'globex' },
+    },
+  })
+  ```
+
+  ```ts [server/api/projects.ts]
+  export default defineEventHandler((event) => {
+    const tenant = requireTenant(event) // 404 without a tenant
+    return db.projects.list({ tenantId: tenant.id })
+  })
+  ```
+
+  ```vue [app.vue]
+  <script setup lang="ts">
+  const tenant = useTenant()
+  </script>
+
+  <template>
+    <h1>{{ tenant?.public.name ?? 'Welcome' }}</h1>
+  </template>
+  ```
+  :::
+::
+
+::u-page-section
+#title
+Built for multi-tenant apps
+
+#description
+Everything between the request and your code, and nothing that belongs to your app.
+
 #features
   :::u-page-feature
   ---
