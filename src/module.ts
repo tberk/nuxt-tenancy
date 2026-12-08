@@ -1,19 +1,21 @@
-import { defineNuxtModule, addPlugin, createResolver } from '@nuxt/kit'
+import { defineNuxtModule } from '@nuxt/kit'
 
-// Module options TypeScript interface definition
+/**
+ * Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`.
+ *
+ * Empty for now: host handling and resolvers arrive in the next roadmap step.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface ModuleOptions {}
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
-    name: 'my-module',
-    configKey: 'myModule',
+    name: 'nuxt-tenancy',
+    configKey: 'tenancy',
+    compatibility: {
+      nuxt: '>=4.6.0',
+    },
   },
-  // Default configuration options of the Nuxt module
   defaults: {},
-  setup(_options, _nuxt) {
-    const resolver = createResolver(import.meta.url)
-
-    // Do not add the extension since the `.ts` will be transpiled to `.mjs` after `npm run prepack`
-    addPlugin(resolver.resolve('./runtime/plugin'))
-  },
+  setup() {},
 })
