@@ -56,6 +56,12 @@ describe('resolveTenant', () => {
       expect(resolveTenant(host, options)).toMatchObject({ state: 'tenant', tenant, resolver: 'customDomain' })
     })
 
+    it('does not treat object prototype keys as custom domains', () => {
+      expect(resolveTenant('constructor', options)).toMatchObject({ state: 'unknown', reason: 'no-match' })
+      expect(resolveTenant('tostring', resolveOptions({ customDomains: { constructor: 'acme' } }))).toMatchObject({ state: 'unknown' })
+      expect(resolveTenant('constructor', resolveOptions({ customDomains: { constructor: 'acme' } }))).toMatchObject({ tenant: 'acme' })
+    })
+
     it('maps a root domain to a tenant, ahead of the apex', () => {
       const apexTenant = resolveOptions({ rootDomains: ['example.com'], customDomains: { 'example.com': 'main' } })
       expect(resolveTenant('example.com', apexTenant)).toMatchObject({ state: 'tenant', tenant: 'main', resolver: 'customDomain' })

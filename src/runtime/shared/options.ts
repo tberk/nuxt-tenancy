@@ -33,7 +33,7 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
     const host = requireHost(domain, 'customDomains')
     if (typeof tenant !== 'string' || !tenant.trim())
       throw new TenancyConfigError(`"customDomains" maps "${domain}" to an empty tenant id.`)
-    if (host in customDomains && customDomains[host] !== tenant)
+    if (Object.hasOwn(customDomains, host) && customDomains[host] !== tenant)
       throw new TenancyConfigError(`"customDomains" maps "${host}" to both "${customDomains[host]}" and "${tenant}".`)
     customDomains[host] = tenant
   }
