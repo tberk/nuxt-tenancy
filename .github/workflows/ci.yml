@@ -75,6 +75,9 @@ jobs:
       - name: Prepare
         run: pnpm dev:prepare
 
+      - name: Install Chromium for browser tests
+        run: pnpm exec playwright-core install --with-deps chromium
+
       - name: Test
         run: pnpm test
 
