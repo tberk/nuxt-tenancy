@@ -89,6 +89,16 @@ export interface ModuleOptions {
   unknownHost?: UnknownHostMode
 
   /**
+   * Set the site config of `nuxt-site-config` (part of Nuxt SEO) per request
+   * from the tenant: its `url` becomes the origin the tenant was requested on,
+   * and the tenant's `site` field is applied on top. Does nothing when
+   * `nuxt-site-config` is not installed.
+   *
+   * @default true
+   */
+  siteConfig?: boolean
+
+  /**
    * How cached routes are kept apart per tenant. Applied at build time, so it
    * cannot be overridden by environment variables.
    */
@@ -102,6 +112,9 @@ export interface TenancyCacheOptions {
    * `swr`), so each host gets its own cache entry, and send `Vary: host` with
    * those responses. Turn it off only when every cached route is the same for
    * all tenants, or sets its own cache key.
+   *
+   * Also turns off the sitemap cache of `@nuxtjs/sitemap`, which is keyed by
+   * headers that do not tell tenants apart. Cache sitemaps with route rules.
    *
    * @default true
    */
@@ -145,6 +158,38 @@ export interface TenantPublicData {}
 export interface TenantData {}
 
 /**
+ * Site config of a tenant, in its `site` field. With `nuxt-site-config`
+ * installed, it is applied to every request of the tenant, so Nuxt SEO
+ * modules (sitemap, robots, schema.org, OG images) work per tenant. Takes any
+ * site config key, also your own.
+ *
+ * Site config is sent to the browser, so keep secrets out of it.
+ */
+export interface TenantSiteConfig {
+  /**
+   * The canonical origin of the tenant, such as `https://acme.io`. Defaults to
+   * the origin the tenant was requested on, or with the `header` resolver to
+   * the URL of the site. Set it when a tenant is served on several hosts.
+   */
+  url?: string
+  /** The name of the tenant's site. */
+  name?: string
+  /** The description of the tenant's site. */
+  description?: string
+  /** The default locale of the tenant's site, such as `en` or `de-DE`. */
+  defaultLocale?: string
+  /**
+   * Set to `false` to keep the tenant's site out of search engines. `true` is
+   * ignored: a tenant cannot make a site indexable that is not, such as a
+   * preview deployment.
+   */
+  indexable?: boolean
+  /** Whether the tenant's URLs end with a slash. */
+  trailingSlash?: boolean
+  [key: string]: unknown
+}
+
+/**
  * The tenant a request belongs to, as server code sees it: the id, the public
  * part and any server-only fields.
  */
@@ -153,6 +198,8 @@ export type Tenant = TenantData & {
   id: string
   /** Data that is safe to send to the browser. */
   public: TenantPublicData
+  /** Site config for `nuxt-site-config`, applied to the tenant's requests. */
+  site?: TenantSiteConfig
 }
 
 /** The part of a tenant that reaches the browser, as `useTenant()` returns it. */
@@ -167,6 +214,7 @@ export interface PublicTenant {
 export type TenantDefinition = string | (TenantData & {
   id: string
   public?: TenantPublicData
+  site?: TenantSiteConfig
 })
 
 /** Options after validation: hosts normalised and lists deduplicated. */
@@ -180,6 +228,7 @@ export interface ResolvedTenancyOptions {
   unknownHost: UnknownHostMode
   tenantHeader: string
   trustForwardedHost: boolean
+  siteConfig: boolean
 }
 
 /**
@@ -219,4 +268,10 @@ export interface TenancyState {
   tenant: PublicTenant | null
   /** How the host resolved, or `null` when resolution was skipped. */
   tenancy: Tenancy | null
+}
+
+/** What the tenancy endpoint answers: the state, and the tenant's site config. */
+export interface TenancyResponse extends TenancyState {
+  /** The request's resolved site config, with `nuxt-site-config` and a tenant. */
+  site?: Record<string, unknown>
 }

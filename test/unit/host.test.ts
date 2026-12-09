@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isValidLabel, normalizeHost } from '../../src/runtime/shared'
+import { getHostPort, isValidLabel, normalizeHost } from '../../src/runtime/shared'
 
 describe('normalizeHost', () => {
   it.each([
@@ -75,5 +75,17 @@ describe('isValidLabel', () => {
 
   it.each(['', 'Acme', 'a.b', '-a', 'a-', 'a_b', 'a'.repeat(64)])('rejects %j', (label) => {
     expect(isValidLabel(label)).toBe(false)
+  })
+})
+
+describe('getHostPort', () => {
+  it.each([
+    ['acme.localhost:3000', '3000'],
+    ['acme.localhost', null],
+    ['[::1]:8080', '8080'],
+    ['[::1]', null],
+    [' example.com:443 ', '443'],
+  ])('reads the port of %j as %j', (host, port) => {
+    expect(getHostPort(host)).toBe(port)
   })
 })

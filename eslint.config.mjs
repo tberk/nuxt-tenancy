@@ -16,6 +16,7 @@ export default createConfigForNuxt({
     // Fixture pages are named after their routes.
     pages: [
       './test/fixtures/basic/pages',
+      './test/fixtures/site-config/pages',
     ],
   },
 })

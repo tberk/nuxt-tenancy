@@ -211,6 +211,8 @@ function toTenant(result: TenantLookupResult): LookedUpTenant | null {
     throw new TypeError('[nuxt-tenancy] The tenant resolver must return a tenant id, an object with an `id`, or null.')
   if (result.public !== undefined && (typeof result.public !== 'object' || result.public === null || Array.isArray(result.public)))
     throw new TypeError(`[nuxt-tenancy] The tenant resolver returned tenant "${result.id}" with a "public" field that is not an object.`)
+  if (result.site !== undefined && (typeof result.site !== 'object' || result.site === null || Array.isArray(result.site)))
+    throw new TypeError(`[nuxt-tenancy] The tenant resolver returned tenant "${result.id}" with a "site" field that is not an object.`)
   // Cached tenants are shared by all requests to a host, so each is a frozen
   // copy that no request can change.
   return deepFreeze(structuredClone({ ...result, public: { ...result.public } }) as Tenant)

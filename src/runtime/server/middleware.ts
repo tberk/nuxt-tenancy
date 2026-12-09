@@ -7,6 +7,7 @@ import { isIgnoredPath } from '../shared/paths'
 import { TenancyConfigError } from '../shared/options'
 import { getRequestHost, getTenantById, matchHost, resolveUnmatched, runResolver } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
+import { applyTenantSiteConfig } from './site-config'
 import { createTenantLookup } from './lookup'
 import type { TenantLookup } from './lookup'
 import { getOptions } from './options'
@@ -39,6 +40,8 @@ function getPathname(event: { url?: URL, req: Request }): string {
 interface Resolved {
   tenancy: Tenancy
   tenant: Readonly<Tenant> | null
+  /** The host as the request sent it, with its port. `null` when malformed. */
+  rawHost: string | null
 }
 
 /**
@@ -56,9 +59,10 @@ function readRequestHost(event: RequestEvent, options: ResolvedTenancyOptions): 
 }
 
 async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions): Promise<Resolved> {
-  const host = normalizeHost(readRequestHost(event, options))
+  const rawHost = readRequestHost(event, options)
+  const host = normalizeHost(rawHost)
   if (!host)
-    return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null }
+    return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null, rawHost: null }
 
   const input = { header: options.resolvers.includes('header') ? event.req.headers.get(options.tenantHeader) : null }
 
@@ -68,14 +72,14 @@ async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptio
       if (found === null)
         continue
       const tenant = typeof found === 'string' ? getTenantById(found, options) : found
-      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name }, tenant }
+      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name }, tenant, rawHost }
     }
     const id = runResolver(name, host, options, input)
     if (id !== null)
-      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name }, tenant: getTenantById(id, options) }
+      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name }, tenant: getTenantById(id, options), rawHost }
   }
 
-  return { tenancy: resolveUnmatched(host, options), tenant: null }
+  return { tenancy: resolveUnmatched(host, options), tenant: null, rawHost }
 }
 
 // Nuxt renders its error page through an internal request to this path, with
@@ -112,6 +116,9 @@ export default defineEventHandler(async (event) => {
 
   event.context.tenancy = result.tenancy
   event.context.tenant = result.tenant
+
+  if (result.tenant && result.tenancy.state === 'tenant' && options.siteConfig)
+    applyTenantSiteConfig(event, result.tenant, result.tenancy, result.rawHost)
 
   if (result.tenancy.state === 'unknown' && options.unknownHost === '404' && !isErrorPage)
     throw createError({ status: 404, statusText: 'Unknown Host' })

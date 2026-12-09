@@ -78,3 +78,11 @@ export function normalizeHost(input: string | null | undefined): string | null {
 export function isValidLabel(value: string): boolean {
   return value.length <= MAX_LABEL_LENGTH && LABEL_RE.test(value)
 }
+
+/**
+ * The port of a raw `Host` value, such as `3000` for `acme.localhost:3000`, or
+ * `null` when it has none. Expects a value that `normalizeHost()` accepts.
+ */
+export function getHostPort(input: string): string | null {
+  return /:(\d{1,5})$/.exec(input.trim())?.[1] ?? null
+}
