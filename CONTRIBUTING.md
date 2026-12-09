@@ -37,6 +37,10 @@ pnpm add -D -w nitro@latest
 NITRO_MAJOR=3 pnpm test
 ```
 
+## Commits
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org). Keep a pull request to one feature or fix when possible. Pull requests are rebase-merged when each commit stands on its own, and squash-merged otherwise.
+
 ## Documentation
 
 The documentation site lives in `docs/`, built with [Docus](https://docus.dev) and deployed to [nuxt-tenancy.tberk.com](https://nuxt-tenancy.tberk.com) from `main`, with a preview for each pull request. It has its own dependencies, so install them separately:
