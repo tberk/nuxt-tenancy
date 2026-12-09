@@ -45,10 +45,9 @@ export interface TenantResolverCacheOptions {
    * Hosts without a tenant stay in memory only, so a flood of unknown hosts
    * cannot fill the store. A store that fails is logged and skipped.
    *
-   * `clearTenantCache()` removes the module's keys from the store (`hosts:`,
-   * `paths:` and `tenants:`) when it has `getKeys()`, as Nitro storage does,
-   * and leaves any other key alone. Give the store a base or a prefix of its
-   * own anyway, such as `base: 'tenancy'` on a Redis mount.
+   * The cache's keys are all below `nuxt-tenancy:`. `clearTenantCache()`
+   * makes every entry stale and, when the store has `getKeys()`, as Nitro
+   * storage does, removes them, leaving any other key alone.
    */
   store?: TenantCacheStore | (() => TenantCacheStore)
 }
@@ -76,7 +75,7 @@ export type TenantCacheTarget
   | {
     /**
      * A host, such as a custom domain that moved or was removed. Without
-     * `path`, the answers for paths on the host are dropped from memory too.
+     * `path`, the answers for paths on the host are dropped too.
      */
     host: string
     /** A first path segment on the host, for a tenant in the path. */
@@ -159,45 +158,44 @@ const DEFAULT_CACHE: ResolvedCacheOptions = {
   unknownMaxAge: 10,
 }
 
-// The cache's own keys in the store: one per host or path, with the tenant
-// the resolver gave for it, and one marker per tenant id. An entry counts only
-// while the marker it was written under is there, so removing a tenant's
-// marker drops it for every host and path at once.
+// The cache's keys in the store, all below `nuxt-tenancy:`. One per host or
+// path holds the tenant the resolver gave for it. Invalidations leave their
+// time at keys of their own, which lookups never write: an entry counts only
+// when its lookup started after every invalidation that covers it, so an
+// answer that may be stale never counts, whenever it lands in the store.
+const STORE_PREFIX = 'nuxt-tenancy'
 const storeKeys = {
-  host: (host: string) => `hosts:${toKeySegment(host)}`,
-  path: (host: string, path: string) => `paths:${toKeySegment(host)}:${toKeySegment(path)}`,
-  tenant: (id: string) => `tenants:${toKeySegment(id)}`,
+  host: (host: string) => `${STORE_PREFIX}:hosts:${toKeySegment(host)}`,
+  path: (host: string, path: string) => `${STORE_PREFIX}:paths:${toKeySegment(host)}:${toKeySegment(path)}`,
+  invalidated: {
+    all: `${STORE_PREFIX}:invalidated:all`,
+    tenant: (id: string) => `${STORE_PREFIX}:invalidated:tenants:${toKeySegment(id)}`,
+    host: (host: string) => `${STORE_PREFIX}:invalidated:hosts:${toKeySegment(host)}`,
+    // Every path on a host, as invalidating a host without a path drops.
+    paths: (host: string) => `${STORE_PREFIX}:invalidated:paths:${toKeySegment(host)}`,
+    path: (host: string, path: string) => `${STORE_PREFIX}:invalidated:paths:${toKeySegment(host)}:${toKeySegment(path)}`,
+  },
 }
 
-/** The bases of the cache's keys, which `clearTenantCache()` removes. */
-const STORE_BASES = ['hosts', 'paths', 'tenants'] as const
+/** The bases of the entries, which `clearTenantCache()` removes. */
+const STORE_BASES = [`${STORE_PREFIX}:hosts`, `${STORE_PREFIX}:paths`] as const
 
 /** What the store holds per host or path: the tenant, or `null` for a bare id. */
 interface StoredEntry {
   id: string
   tenant: Tenant | null
-  /** The token of the tenant's marker when the entry was written. */
-  token: string
+  /** When the lookup that found it started. */
+  started: number
   expires: number
 }
 
-/** What the store holds per tenant id. */
-interface StoredMarker {
-  token: string
-  expires: number
-}
-
-/**
- * What an invalidation leaves at a tenant's marker or at a host or path: when
- * it happened. A lookup that started before it does not write its answer,
- * which may be stale, to the store.
- */
+/** What an invalidation leaves in the store: when it happened. */
 interface StoredInvalidation {
   invalidated: number
   expires: number
 }
 
-/** When an invalidation of the key happened, if one did within `maxAge`. */
+/** When an invalidation happened, if one did that has not expired. */
 function getInvalidated(value: unknown, now: number): number | undefined {
   const record = value as Partial<StoredInvalidation> | null
   return record && typeof record.invalidated === 'number' && typeof record.expires === 'number' && record.expires > now
@@ -232,10 +230,8 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   // out of the cache, as it may be stale.
   let epoch = 0
 
-  // Writes to the store that have not landed yet, and the removals of the
-  // latest invalidation.
-  const writes = new Set<Promise<void>>()
-  let removing: Promise<unknown> = Promise.resolve()
+  // The latest invalidation's writes to the store.
+  let invalidating: Promise<unknown> = Promise.resolve()
   let resolvedStore: TenantCacheStore | null | undefined
   function getStore(): TenantCacheStore | null {
     if (resolvedStore === undefined) {
@@ -278,67 +274,44 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   }
 
   /** A tenant from the store, or `undefined` when it has none that is valid. */
-  async function readStore(store: TenantCacheStore, key: string): Promise<{ value: LookedUpTenant, expires: number } | undefined> {
+  async function readStore(store: TenantCacheStore, key: string, host: string, path: string | null): Promise<{ value: LookedUpTenant, expires: number } | undefined> {
     const entry = await store.getItem(key) as Partial<StoredEntry> | null
-    if (!entry || typeof entry.id !== 'string' || typeof entry.token !== 'string' || typeof entry.expires !== 'number' || entry.expires <= now() || entry.tenant === undefined)
+    if (!entry || typeof entry.id !== 'string' || typeof entry.started !== 'number' || typeof entry.expires !== 'number' || entry.expires <= now() || entry.tenant === undefined)
       return undefined
-    const marker = await store.getItem(storeKeys.tenant(entry.id)) as Partial<StoredMarker> | null
-    if (!marker || marker.token !== entry.token || typeof marker.expires !== 'number' || marker.expires <= now())
+    // An invalidation after the lookup started may have been made because the
+    // answer changed, also when it was written to the store after it.
+    const records = [storeKeys.invalidated.all, storeKeys.invalidated.tenant(entry.id)]
+    records.push(...(path ? [storeKeys.invalidated.paths(host), storeKeys.invalidated.path(host, path)] : [storeKeys.invalidated.host(host)]))
+    const invalidations = await Promise.all(records.map(record => store.getItem(record)))
+    if (invalidations.some(record => (getInvalidated(record, now()) ?? -Infinity) >= entry.started!))
       return undefined
     // The store is outside this process, so its data is checked like the
     // resolver's own answer, and must be the tenant the entry names.
     const value = toTenant(entry.tenant ?? entry.id)
     if (value === null || (typeof value === 'string' ? value : value.id) !== entry.id)
       return undefined
-    return { value, expires: Math.min(entry.expires, marker.expires) }
+    return { value, expires: entry.expires }
   }
 
   function writeStore(store: TenantCacheStore, key: string, value: LookedUpTenant, started: number): void {
     const id = typeof value === 'string' ? value : value.id
-    const ttl = Math.ceil(cache.maxAge)
+    // Its age counts from the start of the lookup, so it never outlives the
+    // invalidations that came after the start, which are kept for `maxAge`.
+    const entry: StoredEntry = { id, tenant: typeof value === 'string' ? null : value, started, expires: started + cache.maxAge * 1000 }
     // Not awaited: the request has its answer, and a store that is slow or
-    // down must not hold it up. Invalidation waits for it, so it cannot land
-    // after the entry was removed.
-    const writing: Promise<void> = Promise.resolve()
-      .then(async () => {
-        // The tenant's marker, made when there is none. When an invalidation
-        // removes it meanwhile, this entry names a token no marker has, so it
-        // never counts.
-        // An instance that invalidated the tenant or the host after this
-        // lookup started may have done so because the answer changed.
-        const markerKey = storeKeys.tenant(id)
-        let marker = await store.getItem(markerKey) as Partial<StoredMarker> | null
-        if (isInvalidatedSince(marker, started) || isInvalidatedSince(await store.getItem(key), started))
-          return
-        if (!marker || typeof marker.token !== 'string' || typeof marker.expires !== 'number' || marker.expires <= now()) {
-          marker = { token: createToken(), expires: now() + cache.maxAge * 1000 }
-          await store.setItem(markerKey, marker, { ttl })
-        }
-        const entry: StoredEntry = { id, tenant: typeof value === 'string' ? null : value, token: marker.token!, expires: now() + cache.maxAge * 1000 }
-        await store.setItem(key, entry, { ttl })
-      })
-      .then(
-        () => void writes.delete(writing),
-        (error) => {
-          writes.delete(writing)
-          console.error('[nuxt-tenancy] Could not write to the tenant cache store:', error)
-        },
-      )
-    writes.add(writing)
-  }
-
-  function isInvalidatedSince(value: unknown, started: number): boolean {
-    const invalidated = getInvalidated(value, now())
-    return invalidated !== undefined && invalidated >= started
+    // down must not hold it up.
+    Promise.resolve()
+      .then(() => store.setItem(key, entry, { ttl: Math.ceil(cache.maxAge) }))
+      .catch(error => console.error('[nuxt-tenancy] Could not write to the tenant cache store:', error))
   }
 
   async function resolveFresh(host: string, event: RequestEvent, match: HostMatch, storeKey: string): Promise<{ value: LookedUpTenant | null, expires?: number, stored: boolean }> {
     try {
       const store = getStore()
-      // An invalidation still removing entries from the store goes first, so
-      // this lookup cannot read what it removes.
-      await removing
-      const stored = store && await readStore(store, storeKey)
+      // An invalidation of this instance still on its way to the store goes
+      // first, so this lookup cannot read what it drops.
+      await invalidating
+      const stored = store && await readStore(store, storeKey, host, match.path)
       if (stored)
         return { ...stored, stored: true }
     }
@@ -402,46 +375,47 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   async function invalidate(target: TenantCacheTarget): Promise<void> {
     epoch++
     pending.clear()
-    const removals: string[] = []
+    const records: string[] = []
     if (typeof target?.id === 'string') {
       const id = target.id
       forget((_key, entry) => entry.value !== null && (typeof entry.value === 'string' ? entry.value : entry.value.id) === id)
-      removals.push(storeKeys.tenant(id))
+      records.push(storeKeys.invalidated.tenant(id))
     }
     else if (typeof target?.host === 'string') {
       const host = normalizeHost(target.host)
       if (!host)
         throw new TypeError(`[nuxt-tenancy] invalidateTenant() got "${target.host}", which is not a host.`)
       // Path segments resolve only in lowercase, so `Acme` names `acme`.
-      const path = target.path === undefined || target.path === '' ? '' : String(target.path).toLowerCase()
+      const path = target.path ? String(target.path).toLowerCase() : ''
       if (path && !isValidLabel(path))
         throw new TypeError(`[nuxt-tenancy] invalidateTenant() got the path "${target.path}", which is not a first path segment such as "acme".`)
       if (path) {
         forget((key, _entry, isPath) => isPath && key === `${host}/${path}`)
-        removals.push(storeKeys.path(host, path))
+        records.push(storeKeys.invalidated.path(host, path))
       }
       else {
         forget((key, _entry, isPath) => isPath ? key.startsWith(`${host}/`) : key === host)
-        removals.push(storeKeys.host(host))
+        records.push(storeKeys.invalidated.host(host), storeKeys.invalidated.paths(host))
       }
     }
     else {
       throw new TypeError('[nuxt-tenancy] invalidateTenant() takes { id } or { host }.')
     }
-    // The keys are replaced by the time of the invalidation rather than
-    // removed: a tenant's entries no longer match its marker, and lookups
-    // that other instances started before now do not write their answers.
     const store = getStore()
-    if (store) {
-      const record: StoredInvalidation = { invalidated: now(), expires: now() + cache.maxAge * 1000 }
-      await track(Promise.all(writes).then(() => Promise.all(removals.map(key => store.setItem(key, record, { ttl: Math.ceil(cache.maxAge) })))))
-    }
+    if (store)
+      await track(writeInvalidations(store, records))
   }
 
-  /** Make lookups wait for removals from the store, failed or not. */
+  /** Leave the time of an invalidation in the store, for every instance. */
+  function writeInvalidations(store: TenantCacheStore, keys: string[]): Promise<unknown> {
+    const record: StoredInvalidation = { invalidated: now(), expires: now() + cache.maxAge * 1000 }
+    return Promise.all(keys.map(key => store.setItem(key, record, { ttl: Math.ceil(cache.maxAge) })))
+  }
+
+  /** Make lookups wait for an invalidation to reach the store, failed or not. */
   function track(promise: Promise<unknown>): Promise<unknown> {
-    const previous = removing
-    removing = Promise.allSettled([previous, promise])
+    const previous = invalidating
+    invalidating = Promise.allSettled([previous, promise])
     return promise
   }
 
@@ -449,9 +423,12 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     epoch++
     pending.clear()
     forget(() => true)
+    // The time of the clear makes every entry before it stale, also those
+    // other instances are still writing, and stores without `getKeys()`.
+    // The entries are then removed to free the store.
     const store = getStore()
-    if (store?.getKeys)
-      await track(Promise.all(writes).then(() => removeOwnKeys(store)))
+    if (store)
+      await track(writeInvalidations(store, [storeKeys.invalidated.all]).then(() => store.getKeys && removeOwnKeys(store)))
   }
 
   /** Remove the module's keys from the store, and no other. */
@@ -502,10 +479,6 @@ function resolveCacheOptions(options: TenantResolverDefinition['cache']): Resolv
     resolved[key] = value
   }
   return resolved
-}
-
-function createToken(): string {
-  return globalThis.crypto.randomUUID()
 }
 
 function isStore(value: unknown): value is TenantCacheStore {
