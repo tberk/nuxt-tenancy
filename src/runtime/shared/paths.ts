@@ -6,6 +6,13 @@
 export const TENANCY_ENDPOINT = '/__tenancy'
 
 /**
+ * The global that the script of a prerendered page sets to the tenant's
+ * prefix, such as `/acme`, when it serves the page below it. The app writes
+ * the links of the page then, and only then.
+ */
+export const PRERENDER_PREFIX_GLOBAL = '__NUXT_TENANCY_PREFIX__'
+
+/**
  * Whether a request path is excluded from tenant resolution.
  *
  * An entry matches the path itself and anything below it on a segment

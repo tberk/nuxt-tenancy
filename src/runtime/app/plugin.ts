@@ -1,7 +1,10 @@
+import { getCurrentInstance } from 'vue'
+import type { ComponentInternalInstance, VNode } from 'vue'
 import { defineNuxtPlugin, useRequestEvent, useRuntimeConfig } from '#app'
-import { TENANCY_ENDPOINT } from '../shared/paths'
+import { PRERENDER_PREFIX_GLOBAL, TENANCY_ENDPOINT } from '../shared/paths'
 import { toPublicTenant } from '../shared/resolve'
 import type { TenancyResponse, TenancyState } from '../shared/types'
+import { syncLinks } from './links'
 import { useTenancyState } from './state'
 
 /** The part of the site config stack of `nuxt-site-config` that is used here. */
@@ -82,8 +85,25 @@ export default defineNuxtPlugin({
     // server rendering there is nothing to match, so the app waits instead.
     // `isHydrating` alone cannot tell the two apart: Nuxt sets it on every
     // client start, also for an `ssr: false` page.
-    if (nuxtApp.isHydrating && nuxtApp.payload.serverRendered)
-      nuxtApp.hooks.hookOnce('app:suspense:resolve', () => nuxtApp.runWithContext(load))
+    // A prerendered page below the prefix of a tenant in the path renders its
+    // links with the prefix in the browser, which hydration leaves out of the
+    // HTML, so they are written once the page has hydrated. The page's script
+    // says when it served the page below a prefix: other pages are left alone.
+    if (nuxtApp.isHydrating && nuxtApp.payload.serverRendered) {
+      const prefixed = Boolean((window as unknown as Record<string, unknown>)[PRERENDER_PREFIX_GLOBAL])
+      // The root component, which Nuxt sets up with this hook. The app's own
+      // `_instance` is only set with devtools.
+      let root: ComponentInternalInstance | null = null
+      if (prefixed)
+        nuxtApp.hooks.hookOnce('vue:setup', () => {
+          root = getCurrentInstance()
+        })
+      nuxtApp.hooks.hookOnce('app:suspense:resolve', () => {
+        if (prefixed)
+          syncLinks(root?.subTree ?? (nuxtApp.vueApp._container as { _vnode?: VNode } | null)?._vnode)
+        return nuxtApp.runWithContext(load)
+      })
+    }
     else
       await load()
   },
