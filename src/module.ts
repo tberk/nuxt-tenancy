@@ -14,6 +14,7 @@ const RESOLVER_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs']
 const RESOLVER_TEMPLATE = '#nuxt-tenancy/resolver'
 const CACHE_TEMPLATE = '#nuxt-tenancy/cache'
 const DISPATCH_TEMPLATE = '#nuxt-tenancy/dispatch'
+const NITRO_TEMPLATE = '#nuxt-tenancy/nitro'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -62,6 +63,11 @@ export default defineNuxtModule<ModuleOptions>({
     addServerTemplate({
       filename: DISPATCH_TEMPLATE,
       getContents: () => `export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/dispatch/v${nitroVersion === 2 ? 2 : 3}`))}`,
+    })
+    // Nitro's storage and cached functions, for tenant storage.
+    addServerTemplate({
+      filename: NITRO_TEMPLATE,
+      getContents: () => `export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitro/v${nitroVersion === 2 ? 2 : 3}`))}`,
     })
 
     if (resolved.resolvers.includes('path')) {
@@ -199,17 +205,26 @@ export default defineNuxtModule<ModuleOptions>({
     })))
 
     addServerImports([
-      ...['getTenant', 'requireTenant', 'getTenancy'].map(name => ({
+      ...['getTenant', 'requireTenant', 'getTenancy', 'resolveTenancy'].map(name => ({
         name,
         from: resolver.resolve('./runtime/server/context'),
       })),
       { name: 'defineTenantResolver', from: resolver.resolve('./runtime/server/lookup') },
       { name: 'tenantFetch', from: resolver.resolve('./runtime/server/fetch') },
+      { name: 'runWithTenant', from: resolver.resolve('./runtime/server/tenant-context') },
+      ...['invalidateTenant', 'clearTenantCache'].map(name => ({
+        name,
+        from: resolver.resolve('./runtime/server/resolver'),
+      })),
+      ...['useTenantStorage', 'defineTenantCachedFunction'].map(name => ({
+        name,
+        from: resolver.resolve('./runtime/server/storage'),
+      })),
     ])
 
     addTypeTemplate({
       filename: 'types/nuxt-tenancy.d.ts',
-      getContents: () => `import type { Tenancy, Tenant } from '#tenancy'
+      getContents: () => `import type { Tenancy, TenancyResolvedContext, TenancyState, TenancyUnknownContext, Tenant } from '#tenancy'
 
 declare module 'nuxt/schema' {
   interface RequestEventContext {
@@ -217,6 +232,27 @@ declare module 'nuxt/schema' {
     tenant?: Tenant | null
     /** How the request's host resolved, set by nuxt-tenancy. */
     tenancy?: Tenancy
+  }
+
+  interface NuxtServerHooks {
+    /**
+     * Called once a request resolved to a tenant or the apex, before the
+     * app's own server middleware runs. Set up per-tenant services here.
+     */
+    'tenancy:resolved': (context: TenancyResolvedContext) => void | Promise<void>
+    /** Called when a request's host is neither a tenant nor the apex. */
+    'tenancy:unknown': (context: TenancyUnknownContext) => void | Promise<void>
+  }
+}
+
+declare module '#app' {
+  interface RuntimeNuxtHooks {
+    /**
+     * Called once the app knows the request's tenant: on the server, and in
+     * the browser after hydration or once the tenant is fetched, on
+     * prerendered and \`ssr: false\` pages.
+     */
+    'tenancy:resolved': (state: TenancyState) => void | Promise<void>
   }
 }
 
@@ -234,6 +270,11 @@ export {}
 declare module '${DISPATCH_TEMPLATE}' {
   const dispatcher: import(${JSON.stringify(resolver.resolve('./runtime/server/dispatch/types'))}).PathDispatcher
   export default dispatcher
+}
+
+declare module '${NITRO_TEMPLATE}' {
+  const runtime: import(${JSON.stringify(resolver.resolve('./runtime/server/nitro/types'))}).NitroRuntime
+  export default runtime
 }
 
 declare module '${CACHE_TEMPLATE}' {

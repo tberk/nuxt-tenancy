@@ -137,7 +137,7 @@ const resolvers: Record<SyncTenantResolverName, Resolver> = {
     // Only a single label directly under a root domain is a tenant:
     // `acme.example.com` is, `eu.acme.example.com` is not.
     const { subdomain } = matchHost(host, options.rootDomains)
-    if (!subdomain)
+    if (!subdomain || isApexLabel(subdomain, options))
       return null
     if (options.tenants && !getTenantMap(options.tenants).has(subdomain))
       return null
@@ -157,7 +157,7 @@ const resolvers: Record<SyncTenantResolverName, Resolver> = {
     // Only on a root domain, so every other host is still checked. Without a
     // `tenants` list any segment would be a tenant, so the server asks the
     // lookup resolver instead.
-    if (!input.path || !options.tenants || !options.rootDomains.includes(host))
+    if (!input.path || !options.tenants || !getPathRoot(host, options))
       return null
     return getTenantMap(options.tenants).has(input.path) ? input.path : null
   },
@@ -175,7 +175,27 @@ export function runResolver(name: SyncTenantResolverName, host: string, options:
 export function resolveUnmatched(host: string, options: ResolvedTenancyOptions): Tenancy {
   if (options.rootDomains.includes(host))
     return { state: 'apex', tenantId: null, host, rootDomain: host }
+  const { rootDomain, subdomain } = matchHost(host, options.rootDomains)
+  if (rootDomain && subdomain && isApexLabel(subdomain, options))
+    return { state: 'apex', tenantId: null, host, rootDomain, subdomain }
   return { state: 'unknown', tenantId: null, host, reason: 'no-match' }
+}
+
+/** Whether a label under a root domain is in `apexSubdomains` or `reservedSubdomains`. */
+export function isApexLabel(label: string, options: Pick<ResolvedTenancyOptions, 'apexSubdomains' | 'reservedSubdomains'>): boolean {
+  return options.apexSubdomains.includes(label) || options.reservedSubdomains.includes(label)
+}
+
+/**
+ * The root domain a host serves as the apex of, where the `path` resolver
+ * looks for tenants: the root domain itself, or a subdomain of it in
+ * `apexSubdomains` such as `www.example.com`. `null` for any other host.
+ */
+export function getPathRoot(host: string, options: Pick<ResolvedTenancyOptions, 'rootDomains' | 'apexSubdomains'>): string | null {
+  if (options.rootDomains.includes(host))
+    return host
+  const { rootDomain, subdomain } = matchHost(host, options.rootDomains)
+  return rootDomain && subdomain && options.apexSubdomains.includes(subdomain) ? rootDomain : null
 }
 
 /** Minimal headers interface: the web `Headers` class, or a plain lookup. */

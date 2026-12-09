@@ -48,7 +48,8 @@
     "test:types": "vue-tsc --noEmit && nuxt typecheck playground"
   },
   "dependencies": {
-    "@nuxt/kit": "^4.7.1"
+    "@nuxt/kit": "^4.7.1",
+    "ohash": "^2.0.12"
   },
   "devDependencies": {
     "@nuxt/devtools": "^3.4.2",
