@@ -193,6 +193,19 @@ describe('tenant context and lifecycle', async () => {
       expect(res.body).toMatch(/<p id="tenant">\s*acme\s*<\/p>/)
     })
 
+    it('varies every answer of a host that redirects page requests by Accept', async () => {
+      const vary = (res: { headers: Record<string, unknown> }) => String(res.headers.vary ?? '').toLowerCase()
+      for (const path of ['/about', '/api/whoami', '/api/swr', '/api/swr']) {
+        const res = await fetchWithHost(path, 'acme.localhost', { accept: 'application/json' })
+        expect(res.status).toBe(200)
+        expect(vary(res)).toContain('accept')
+      }
+      // Hosts that redirect nothing do not vary by it.
+      expect(vary(await fetchWithHost('/api/swr', 'acme.test', { accept: 'application/json' }))).not.toContain('accept')
+      expect(vary(await fetchWithHost('/api/swr', 'globex.localhost', { accept: 'application/json' }))).not.toContain('accept')
+      expect(vary(await fetchWithHost('/about', 'acme.localhost', html, 'POST'))).not.toContain('accept')
+    })
+
     it('does not redirect API calls, other methods or requests without HTML', async () => {
       expect((await fetchWithHost('/api/whoami', 'acme.localhost')).status).toBe(200)
       expect((await fetchWithHost('/about', 'acme.localhost', { accept: 'application/json' })).status).toBe(200)

@@ -7,6 +7,7 @@ export default defineNuxtConfig({
   routeRules: {
     '/prerendered': { prerender: true },
     '/spa': { ssr: false },
+    '/api/swr': { swr: 60 },
   },
   compatibilityDate: 'latest',
   tenancy: {

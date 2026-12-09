@@ -51,17 +51,17 @@ function readHeader(event: RequestEvent, name: string): string | null {
 }
 
 /**
- * The redirect of a tenant's page request to its primary host, from its
- * `site.url`, or `null` when there is none: the request is not a page
- * request, the tenant has no `site.url` or is on that host already, or that
- * host does not resolve to the same tenant.
+ * Where a tenant's `GET` or `HEAD` request goes on its primary host, from its
+ * `site.url`, or `null` when nowhere: the request has another method, the
+ * tenant has no `site.url` or is on that host already, or that host does not
+ * resolve to the same tenant. Only page requests are redirected there.
  */
 async function getPrimaryHostRedirect(event: RequestEvent, options: ResolvedTenancyOptions, result: Resolved, url: URL | null): Promise<string | null> {
   const { tenancy, tenant } = result
   if (!url || !tenant || tenancy.state !== 'tenant' || tenancy.resolver === 'header' || tenancy.resolver === 'path')
     return null
   const method = event.req.method
-  if ((method !== 'GET' && method !== 'HEAD') || !event.req.headers.get('accept')?.includes('text/html'))
+  if (method !== 'GET' && method !== 'HEAD')
     return null
   let primary: URL
   try {
@@ -142,9 +142,12 @@ export default defineEventHandler(async (event) => {
       throw toResolutionError(error)
     }
     if (location) {
-      // Only page requests are redirected, so the answer depends on Accept.
+      // Only page requests, which accept HTML, are redirected, so on this
+      // host the answer depends on Accept, the redirect and every other
+      // answer alike: a cache must not serve one in place of the other.
       event.res.headers.append('vary', 'accept')
-      return sendRedirect(event, location, options.redirectToPrimaryHost)
+      if (event.req.headers.get('accept')?.includes('text/html'))
+        return sendRedirect(event, location, options.redirectToPrimaryHost)
     }
   }
 
