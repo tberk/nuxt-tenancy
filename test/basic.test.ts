@@ -51,6 +51,8 @@ describe('server context', async () => {
     ['a subdomain that is not a known tenant', 'initech.localhost'],
     ['a nested subdomain', 'eu.acme.localhost'],
     ['a malformed host', 'acme..localhost'],
+    ['a port out of range', 'acme.localhost:99999'],
+    ['a list of hosts', 'acme.localhost, evil.com'],
     ['an IP address', '127.0.0.1'],
   ])('responds 404 to %s', async (_, host) => {
     const res = await fetchWithHost('/api/tenant', host)

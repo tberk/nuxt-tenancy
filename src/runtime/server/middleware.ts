@@ -23,9 +23,11 @@ function getLookup(): TenantLookup {
 }
 
 function getPathname(event: { url?: URL, req: Request }): string {
-  if (event.url)
-    return event.url.pathname
+  // Reading `event.url` parses the request URL, which throws when the `Host`
+  // header is malformed, such as a port out of range or a list of hosts.
   try {
+    if (event.url)
+      return event.url.pathname
     return new URL(event.req.url).pathname
   }
   catch {
@@ -39,8 +41,22 @@ interface Resolved {
   tenant: Readonly<Tenant> | null
 }
 
+/**
+ * The raw host of the request. On Nitro v2 the event builds its `Request` from
+ * the `Host` header on first use, which throws for a host that makes no URL,
+ * such as one with a port out of range. That is a malformed host, not an error.
+ */
+function readRequestHost(event: RequestEvent, options: ResolvedTenancyOptions): string | null {
+  try {
+    return getRequestHost(event.req.headers, options)
+  }
+  catch {
+    return null
+  }
+}
+
 async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions): Promise<Resolved> {
-  const host = normalizeHost(getRequestHost(event.req.headers, options))
+  const host = normalizeHost(readRequestHost(event, options))
   if (!host)
     return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null }
 
