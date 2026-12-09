@@ -26,5 +26,11 @@ const { data, execute } = useFetch('/api/tenant', { server: false, immediate: fa
       id="about"
       to="/about"
     >About</NuxtLink>
+    <a
+      id="plain"
+      href="/about"
+    >Plain</a>
+    <PrerenderedNav id="nested" />
+    <ClientHref />
   </div>
 </template>

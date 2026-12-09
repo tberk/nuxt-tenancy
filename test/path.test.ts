@@ -266,6 +266,17 @@ describe('tenants in the path', async () => {
 
     async function openPage(path: string) {
       const page = await createPage()
+      // Counts the links that scripts write, from before the app starts.
+      await page.addInitScript(() => {
+        const set = Element.prototype.setAttribute
+        const win = window as unknown as { hrefWrites: number }
+        win.hrefWrites = 0
+        Element.prototype.setAttribute = function (name: string, value: string) {
+          if (name === 'href')
+            win.hrefWrites++
+          return set.call(this, name, value)
+        }
+      })
       const messages: string[] = []
       const requests: string[] = []
       page.on('console', (message) => {
@@ -351,6 +362,13 @@ describe('tenants in the path', async () => {
       await page.waitForFunction(() => document.querySelector('#tenant')?.textContent?.trim() === 'acme')
       expect(new URL(page.url()).pathname).toBe('/acme/prerendered')
       expect(await read(page, '#route')).toBe('/prerendered')
+      // The file's links carry the prefix once the page has hydrated, so a
+      // link opened in a new tab or copied stays with the tenant. Links that
+      // the app writes itself are left as they are, as on rendered pages.
+      expect(await page.getAttribute('#about', 'href')).toBe('/acme/about')
+      expect(await page.getAttribute('#plain', 'href')).toBe('/about')
+      expect(await page.getAttribute('#nested', 'href')).toBe('/acme/about')
+      expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__NUXT_TENANCY_PREFIX__)).toBe('/acme')
       await page.click('#call')
       await page.waitForFunction(() => document.querySelector('#api')?.textContent?.trim() === 'acme')
       expect(requests).toContain('/acme/api/tenant')
@@ -366,6 +384,11 @@ describe('tenants in the path', async () => {
       await page.waitForFunction(() => document.querySelector('#state') || document.querySelector('#tenant'))
       expect(new URL(page.url()).pathname).toBe('/prerendered')
       expect(await read(page, '#tenant')).toBe('none')
+      expect(await page.getAttribute('#about', 'href')).toBe('/about')
+      // Without a prefix, the page's links are not walked, let alone written.
+      expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__NUXT_TENANCY_PREFIX__)).toBeUndefined()
+      expect(await page.getAttribute('#client-href', 'href')).toBe('/server')
+      expect(await page.evaluate(() => (window as unknown as { hrefWrites: number }).hrefWrites)).toBe(0)
       expect(messages).toEqual([])
       await page.close()
     })
