@@ -1,6 +1,14 @@
 import { getRequestHeader, serverFetch } from 'nuxt/server'
 import { getResolutionHeaders } from '../shared/resolve'
 import { getOptions } from './options'
+import type { TenancyEvent } from './context'
+
+// `serverFetch` for one path and method, to take its typed path, options and
+// response without its event: it accepts only the `nuxt/server` event, which
+// the h3 event of an auto-imported `defineEventHandler` on Nitro v2 is not.
+type ServerFetch<P extends string, M extends string> = typeof serverFetch<P, M>
+type ServerFetchParameters<P extends string, M extends string> = Parameters<ServerFetch<P, M>>
+type ServerFetchEvent = Parameters<typeof serverFetch>[0]
 
 // A scheme such as `https:`, or a protocol-relative `//host`.
 const ABSOLUTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i
@@ -26,7 +34,7 @@ const ABSOLUTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i
  * })
  * ```
  */
-export const tenantFetch = ((event: Parameters<typeof serverFetch>[0], path: string, init: Parameters<typeof serverFetch>[2] = {}) => {
+export function tenantFetch<P extends string, M extends string = 'get'>(event: TenancyEvent, path: ServerFetchParameters<P, M>[1], init: ServerFetchParameters<P, M>[2] = {}): ReturnType<ServerFetch<P, M>> {
   if (typeof path !== 'string' || ABSOLUTE_URL_RE.test(path))
     throw new TypeError(`[nuxt-tenancy] tenantFetch() only calls routes of this app. Got "${String(path)}", use $fetch for other servers.`)
 
@@ -34,12 +42,12 @@ export const tenantFetch = ((event: Parameters<typeof serverFetch>[0], path: str
   // tenant, and a header missing from the request stays missing.
   const headers = new Headers(init.headers)
   for (const name of getResolutionHeaders(getOptions())) {
-    const value = getRequestHeader(event as Parameters<typeof getRequestHeader>[0], name)
+    const value = getRequestHeader(event as ServerFetchEvent, name)
     if (value)
       headers.set(name, value)
     else
       headers.delete(name)
   }
 
-  return serverFetch(event, path as Parameters<typeof serverFetch>[1], { ...init, headers })
-}) as typeof serverFetch
+  return serverFetch<P, M>(event as ServerFetchEvent, path, { ...init, headers })
+}
