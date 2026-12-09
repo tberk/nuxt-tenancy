@@ -1,6 +1,6 @@
 {
   "name": "nuxt-tenancy",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Request-level multi-tenancy for Nuxt: resolve a tenant per request and use it on the server, in the app, in routing and in caching",
   "author": "Tuğberk Kılıç",
   "repository": {

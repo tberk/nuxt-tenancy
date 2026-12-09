@@ -1,6 +1,39 @@
 # Changelog
 
 
+## v0.4.0
+
+[compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.3.0...v0.4.0)
+
+### 🚀 Enhancements
+
+- ⚠️  Add tenant context and lifecycle ([f3b5760](https://github.com/tberk/nuxt-tenancy/commit/f3b5760))
+
+### 🩹 Fixes
+
+- Keep stale answers out of the shared tenant cache ([4fffa65](https://github.com/tberk/nuxt-tenancy/commit/4fffa65))
+- Vary every answer of a redirecting host by Accept ([004c29a](https://github.com/tberk/nuxt-tenancy/commit/004c29a))
+- Give the links of prerendered pages the prefix of a tenant in the path ([7ef98c2](https://github.com/tberk/nuxt-tenancy/commit/7ef98c2))
+
+### 📖 Documentation
+
+- Add a guide to tenant context and lifecycle ([d1c18b9](https://github.com/tberk/nuxt-tenancy/commit/d1c18b9))
+- Say the app hook runs before hydration, and redirect in production only ([7d09c78](https://github.com/tberk/nuxt-tenancy/commit/7d09c78))
+- Say when prerendered links get the prefix of a tenant in the path ([e719d89](https://github.com/tberk/nuxt-tenancy/commit/e719d89))
+
+### ✅ Tests
+
+- Cover tenant context, hooks, storage and invalidation ([43ace0e](https://github.com/tberk/nuxt-tenancy/commit/43ace0e))
+- Cover the links of prerendered pages below a prefix ([8a25559](https://github.com/tberk/nuxt-tenancy/commit/8a25559))
+
+#### ⚠️ Breaking Changes
+
+- ⚠️  Add tenant context and lifecycle ([f3b5760](https://github.com/tberk/nuxt-tenancy/commit/f3b5760))
+
+### ❤️ Contributors
+
+- Tugberk Kilic <kilictugberk@gmail.com>
+
 ## v0.3.0
 
 [compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.2.0...v0.3.0)
