@@ -12,6 +12,7 @@ describe('resolveOptions', () => {
       unknownHost: '404',
       tenantHeader: 'x-tenant-id',
       trustForwardedHost: false,
+      siteConfig: true,
     })
   })
 
@@ -32,6 +33,7 @@ describe('resolveOptions', () => {
       unknownHost: '404',
       tenantHeader: 'x-tenant-id',
       trustForwardedHost: false,
+      siteConfig: true,
     })
   })
 
@@ -41,6 +43,15 @@ describe('resolveOptions', () => {
 
   it('lowercases the tenant header', () => {
     expect(resolveOptions({ tenantHeader: ' X-Acme-Tenant ' }).tenantHeader).toBe('x-acme-tenant')
+  })
+
+  it('keeps siteConfig, and rejects a value that is not a boolean', () => {
+    expect(resolveOptions({ siteConfig: false }).siteConfig).toBe(false)
+    expect(() => resolveOptions({ siteConfig: 'no' as never })).toThrow(TenancyConfigError)
+  })
+
+  it('rejects a tenant whose site is not an object', () => {
+    expect(() => resolveOptions({ tenants: [{ id: 'acme', site: 'Acme' as never }] })).toThrow(/"site" field/)
   })
 
   it('keeps trustForwardedHost', () => {

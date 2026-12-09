@@ -74,6 +74,7 @@ describe('createTenantLookup', () => {
     ['a number', 42],
     ['an object without an id', { public: {} }],
     ['public data that is not an object', { id: 'acme', public: 'Acme' }],
+    ['site config that is not an object', { id: 'acme', site: 'Acme' }],
     ['a list', ['acme']],
   ])('rejects %s', async (_, result) => {
     const { lookup } = createTenantLookup(() => result as TenantLookupResult)

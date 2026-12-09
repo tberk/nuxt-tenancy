@@ -22,6 +22,7 @@ export type {
   TenantDefinition,
   TenantPublicData,
   TenantResolverName,
+  TenantSiteConfig,
   UnknownHostMode,
 } from './shared/types'
 export type { HostMatch } from './shared/resolve'

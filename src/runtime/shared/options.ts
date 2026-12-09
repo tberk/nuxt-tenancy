@@ -77,7 +77,11 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
   if (typeof trustForwardedHost !== 'boolean')
     throw new TenancyConfigError(`"trustForwardedHost" must be true or false. Got "${String(trustForwardedHost)}".`)
 
-  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownHost, tenantHeader, trustForwardedHost }
+  const siteConfig = options.siteConfig ?? true
+  if (typeof siteConfig !== 'boolean')
+    throw new TenancyConfigError(`"siteConfig" must be true or false. Got "${String(siteConfig)}".`)
+
+  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownHost, tenantHeader, trustForwardedHost, siteConfig }
 }
 
 function resolveTenantHeader(value: unknown): string {
@@ -131,6 +135,8 @@ function resolveTenants(definitions: TenantDefinition[]): Tenant[] {
       throw new TenancyConfigError('"tenants" contains an empty tenant id.')
     if (isObject && definition.public !== undefined && !isPlainObject(definition.public))
       throw new TenancyConfigError(`"tenants" entry "${id}" has a "public" field that is not an object.`)
+    if (isObject && definition.site !== undefined && !isPlainObject(definition.site))
+      throw new TenancyConfigError(`"tenants" entry "${id}" has a "site" field that is not an object.`)
     if (tenants.has(id) && (isObject || withData.has(id)))
       throw new TenancyConfigError(`"tenants" lists "${id}" more than once.`)
 

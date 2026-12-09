@@ -1,8 +1,13 @@
 import { defineNuxtPlugin, useRequestEvent, useRuntimeConfig } from '#app'
 import { TENANCY_ENDPOINT } from '../shared/paths'
 import { toPublicTenant } from '../shared/resolve'
-import type { TenancyState } from '../shared/types'
+import type { TenancyResponse } from '../shared/types'
 import { useTenancyState } from './state'
+
+/** The part of the site config stack of `nuxt-site-config` that is used here. */
+interface SiteConfigStack {
+  push: (input: Record<string, unknown>) => unknown
+}
 
 export default defineNuxtPlugin({
   name: 'nuxt-tenancy',
@@ -22,9 +27,26 @@ export default defineNuxtPlugin({
     if (state.value)
       return
 
+    // The page carries the site config of the build, so the tenant's is added
+    // on top in the browser. What is on screen stays as rendered, and pages
+    // the visitor navigates to read the tenant's. When this plugin runs before
+    // the one of nuxt-site-config, its stack is not there yet.
+    const applySiteConfig = (site: Record<string, unknown>) => {
+      const push = () => {
+        (nuxtApp as { $nuxtSiteConfig?: SiteConfigStack }).$nuxtSiteConfig?.push({ _context: 'nuxt-tenancy', ...site })
+      }
+      if ((nuxtApp as { $nuxtSiteConfig?: SiteConfigStack }).$nuxtSiteConfig)
+        push()
+      else
+        nuxtApp.hooks.hookOnce('app:created', push)
+    }
+
     const load = async () => {
       try {
-        state.value = await $fetch<TenancyState>(TENANCY_ENDPOINT, { baseURL: useRuntimeConfig().app.baseURL })
+        const { site, ...resolved } = await $fetch<TenancyResponse>(TENANCY_ENDPOINT, { baseURL: useRuntimeConfig().app.baseURL })
+        state.value = resolved
+        if (site)
+          applySiteConfig(site)
       }
       catch (error) {
         console.warn('[nuxt-tenancy] Could not resolve the tenant:', error)
