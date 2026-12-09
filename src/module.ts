@@ -1,7 +1,7 @@
 import { relative, resolve } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
-import { addImports, addPlugin, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, useLogger } from '@nuxt/kit'
-import { resolveCacheOptions, varyCacheRulesByHost } from './cache'
+import { addImports, addPlugin, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
+import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
 import { getDefaultResolvers, getOptionWarnings, getResolutionHeaders, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
@@ -111,6 +111,34 @@ export default defineNuxtModule<ModuleOptions>({
           if (isr.length)
             logger.warn(`These route rules use \`isr\`, which the hosting platform caches outside Nitro, so nuxt-tenancy cannot add the host to its cache key: ${isr.join(', ')}. Check that your platform keeps one cache per host, or use \`swr\` or \`cache\` instead.`)
         })
+      })
+    }
+
+    // @nuxtjs/sitemap keeps its own cache of sitemaps, keyed by the first
+    // `X-Forwarded-Host` value or else the `Host` header. Any client can send
+    // the first, and with the header resolver the second is the same for all
+    // tenants, so one tenant's sitemap could be served to another. Its cache
+    // is turned off, and sitemap routes are cached with route rules instead,
+    // which vary by the headers the tenant is resolved from.
+    if (cacheOptions.varyByHost) {
+      nuxt.hook('modules:done', () => {
+        if (!hasNuxtModule('@nuxtjs/sitemap') || nuxt.options.dev)
+          return
+        // The part of its config that environment variables can override.
+        const runtime = nuxt.options.runtimeConfig.sitemap as { cacheMaxAgeSeconds?: unknown } | undefined
+        if (runtime && typeof runtime === 'object')
+          runtime.cacheMaxAgeSeconds = 0
+        // Registered now, so it runs after the hook where the module writes
+        // the build-time part of its config.
+        nuxt.hook('nitro:config', (nitroConfig) => {
+          const source = nitroConfig.virtual?.[SITEMAP_STATIC_CONFIG]
+          const disabled = disableSitemapStaticCache(source)
+          if (disabled)
+            nitroConfig.virtual![SITEMAP_STATIC_CONFIG] = disabled
+          else
+            logger.warn('Could not turn off the sitemap cache of @nuxtjs/sitemap, which can serve one tenant\'s sitemap to another. Set `sitemap.cacheMaxAgeSeconds` to 0 in nuxt.config.')
+        })
+        logger.info('The sitemap cache of @nuxtjs/sitemap is turned off, as it is not kept apart per tenant. To cache sitemaps, add `swr` route rules for the sitemap routes.')
       })
     }
 

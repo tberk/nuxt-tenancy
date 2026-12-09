@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveCacheOptions, varyCacheRulesByHost } from '../../src/cache'
+import { disableSitemapStaticCache, resolveCacheOptions, varyCacheRulesByHost } from '../../src/cache'
 import type { CacheableRouteRule } from '../../src/cache'
 
 function vary(rules: Record<string, CacheableRouteRule>, varyHeader = false) {
@@ -109,5 +109,21 @@ describe('resolveCacheOptions', () => {
     [{ varyByHost: 'yes' }, '"cache.varyByHost" must be true or false'],
   ])('rejects %j', (value, message) => {
     expect(() => resolveCacheOptions(value as never)).toThrow(message)
+  })
+})
+
+describe('disableSitemapStaticCache', () => {
+  it('sets the cache age to 0 and keeps the rest', () => {
+    expect(disableSitemapStaticCache('export default {"cacheMaxAgeSeconds":600,"sitemapName":"sitemap.xml"}'))
+      .toBe('export default {"cacheMaxAgeSeconds":0,"sitemapName":"sitemap.xml"}')
+  })
+
+  it.each([
+    ['a missing module', undefined],
+    ['another kind of source', 'export const config = {}'],
+    ['a source that is not JSON', 'export default { cacheMaxAgeSeconds: 600 }'],
+    ['a value that is not an object', 'export default 600'],
+  ])('returns null for %s', (_, source) => {
+    expect(disableSitemapStaticCache(source)).toBeNull()
   })
 })

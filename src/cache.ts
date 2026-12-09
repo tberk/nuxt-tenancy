@@ -117,3 +117,26 @@ function withVary(headers: Record<string, string> | undefined, name: string): Re
     result[key] = [String(result[key]).trim(), name].filter(Boolean).join(', ')
   return result
 }
+
+/** The virtual module that holds the build-time config of `@nuxtjs/sitemap`. */
+export const SITEMAP_STATIC_CONFIG = '#sitemap-virtual/static-config.mjs'
+const SITEMAP_STATIC_PREFIX = 'export default '
+
+/**
+ * Turn off the cache in the build-time config of `@nuxtjs/sitemap`, given the
+ * source of its virtual module. Returns `null` when the source is not what
+ * the module is known to write, so the caller can warn instead.
+ */
+export function disableSitemapStaticCache(source: unknown): string | null {
+  if (typeof source !== 'string' || !source.startsWith(SITEMAP_STATIC_PREFIX))
+    return null
+  try {
+    const config = JSON.parse(source.slice(SITEMAP_STATIC_PREFIX.length))
+    if (typeof config !== 'object' || config === null || Array.isArray(config))
+      return null
+    return SITEMAP_STATIC_PREFIX + JSON.stringify({ ...config, cacheMaxAgeSeconds: 0 })
+  }
+  catch {
+    return null
+  }
+}
