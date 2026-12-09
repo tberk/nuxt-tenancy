@@ -17,7 +17,7 @@ Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per 
 
 ## Features
 
-- 🔌 &nbsp;**Pluggable tenant resolution**: custom-domain map, subdomain, opt-in header and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
+- 🔌 &nbsp;**Pluggable tenant resolution**: custom-domain map, subdomain, opt-in [path prefix](https://nuxt-tenancy.tberk.com/guide/path-tenants) and header, and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
 - 🧩 &nbsp;**Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with [server-only tenant data](https://nuxt-tenancy.tberk.com/guide/tenant-data) kept out of the page
 - 🛡 &nbsp;**Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
 - 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host so one tenant's page is never served to another
