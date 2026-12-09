@@ -1,6 +1,26 @@
 # Changelog
 
 
+## v0.3.0
+
+[compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.2.0...v0.3.0)
+
+### 🚀 Enhancements
+
+- Add the path resolver for tenants in the first path segment ([085bbce](https://github.com/tberk/nuxt-tenancy/commit/085bbce))
+
+### 📖 Documentation
+
+- Add a guide to tenants in the path ([72a2b4d](https://github.com/tberk/nuxt-tenancy/commit/72a2b4d))
+
+### ✅ Tests
+
+- Cover the path resolver with @nuxtjs/i18n ([9591a35](https://github.com/tberk/nuxt-tenancy/commit/9591a35))
+
+### ❤️ Contributors
+
+- Tugberk Kilic <kilictugberk@gmail.com>
+
 ## v0.2.0
 
 [compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.1.1...v0.2.0)
