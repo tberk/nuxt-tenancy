@@ -17,6 +17,8 @@ export default createConfigForNuxt({
     pages: [
       './test/fixtures/basic/pages',
       './test/fixtures/site-config/pages',
+      './test/fixtures/path/pages',
+      './test/fixtures/path-lookup/pages',
     ],
   },
 })
@@ -24,6 +26,11 @@ export default createConfigForNuxt({
     {
       // Docus finds social image templates by these single-word names.
       files: ['docs/app/components/OgImage/**'],
+      rules: { 'vue/multi-word-component-names': 'off' },
+    },
+    {
+      // Nuxt finds the error page by this name.
+      files: ['test/fixtures/*/error.vue'],
       rules: { 'vue/multi-word-component-names': 'off' },
     },
   )

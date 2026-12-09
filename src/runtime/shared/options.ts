@@ -1,7 +1,7 @@
 import { isValidLabel, normalizeHost } from './host'
 import type { ModuleOptions, ResolvedTenancyOptions, Tenant, TenantDefinition, TenantResolverName, UnknownHostMode } from './types'
 
-const RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain', 'header', 'lookup']
+const RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain', 'header', 'lookup', 'path']
 const DEFAULT_RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain']
 const DEFAULT_TENANT_HEADER = 'x-tenant-id'
 // An HTTP header name (RFC 9110 token).
@@ -102,10 +102,15 @@ export function getOptionWarnings(options: ResolvedTenancyOptions): string[] {
   if (options.resolvers.includes('subdomain') && !options.rootDomains.length)
     warnings.push('The "subdomain" resolver is enabled but "rootDomains" is empty, so it never matches.')
 
-  if (options.tenants && options.resolvers.includes('subdomain')) {
+  if (options.resolvers.includes('path') && !options.rootDomains.length)
+    warnings.push('The "path" resolver is enabled but "rootDomains" is empty, so it never matches. It takes tenants from paths on a root domain.')
+
+  if (options.tenants) {
     const invalid = options.tenants.map(tenant => tenant.id).filter(id => !isValidLabel(id))
-    if (invalid.length)
+    if (invalid.length && options.resolvers.includes('subdomain'))
       warnings.push(`These tenant ids are not valid subdomains, so the "subdomain" resolver never matches them: ${invalid.join(', ')}.`)
+    if (invalid.length && options.resolvers.includes('path'))
+      warnings.push(`These tenant ids are not valid path segments (lowercase letters, digits and hyphens), so the "path" resolver never matches them: ${invalid.join(', ')}.`)
   }
 
   if (options.tenants && options.resolvers.includes('customDomain')) {

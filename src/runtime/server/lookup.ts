@@ -14,8 +14,10 @@ export type TenantLookupResult = TenantDefinition | null | undefined
 /** How the resolver's answers are cached in memory, per server instance. */
 export interface TenantResolverCacheOptions {
   /**
-   * The most hosts kept. When full, the host used longest ago is dropped
-   * first, so a flood of unknown hosts cannot grow the cache.
+   * The most hosts kept with a tenant, and as many without one. When full,
+   * the host used longest ago is dropped first, so a flood of unknown hosts
+   * cannot grow the cache or push out a tenant. Path segments that the `path`
+   * resolver asks about are counted apart from hosts, in the same way.
    *
    * @default 1000
    */
@@ -46,6 +48,12 @@ export interface TenantResolverDefinition {
    * `match` says where the host sits under `rootDomains`: its `subdomain`,
    * such as `acme` for `acme.example.com`, is the slug to look up for tenants
    * served on subdomains.
+   *
+   * With the `path` resolver and no `tenants` list, the resolver is also asked
+   * about the first path segment on a root domain: `match.path` is then the
+   * slug to look up, such as `acme` for `example.com/acme/pricing`, and the
+   * answer is cached per host and segment. It is `null` when the question is
+   * about the host.
    */
   resolve: (host: string, event: RequestEvent, match: HostMatch) => TenantLookupResult | Promise<TenantLookupResult>
   /**
@@ -80,7 +88,7 @@ export type LookedUpTenant = string | Readonly<Tenant>
 export interface TenantLookup {
   /** The resolver's answer for a normalised host, from the cache when there. */
   lookup: (host: string, event: RequestEvent, match?: HostMatch) => Promise<LookedUpTenant | null>
-  /** The number of hosts in the cache. */
+  /** The number of hosts, and paths on hosts, in the cache. */
   readonly size: number
 }
 
@@ -95,7 +103,7 @@ const DEFAULT_CACHE: Required<TenantResolverCacheOptions> = {
   unknownMaxAge: 10,
 }
 
-const NO_MATCH: HostMatch = Object.freeze({ rootDomain: null, subdomain: null })
+const NO_MATCH: HostMatch = Object.freeze({ rootDomain: null, subdomain: null, path: null })
 
 interface Entry {
   value: LookedUpTenant | null
@@ -112,54 +120,70 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   const cache = resolveCacheOptions(definition.cache)
   const now = options.now ?? Date.now
 
-  // A Map iterates in insertion order. Re-inserting an entry on every hit
-  // keeps the least recently used host first, which is the one evicted.
-  const entries = new Map<string, Entry>()
+  // Answers are kept in four groups, each with room for `maxEntries`: hosts
+  // and paths, with and without a tenant. A flood of random paths or hosts
+  // then only pushes out other misses, never a tenant, and paths never push
+  // out hosts.
+  const groups = { host: createGroup(), path: createGroup() }
   const pending = new Map<string, Promise<LookedUpTenant | null>>()
 
-  function read(host: string): Entry | undefined {
-    const entry = entries.get(host)
-    if (!entry)
-      return undefined
-    entries.delete(host)
-    if (entry.expires <= now())
-      return undefined
-    entries.set(host, entry)
-    return entry
+  // A Map iterates in insertion order. Re-inserting an entry on every hit
+  // keeps the least recently used key first, which is the one evicted.
+  function createGroup() {
+    return { found: new Map<string, Entry>(), missed: new Map<string, Entry>() }
   }
 
-  function write(host: string, value: LookedUpTenant | null): void {
+  function read(group: ReturnType<typeof createGroup>, key: string): Entry | undefined {
+    for (const entries of [group.found, group.missed]) {
+      const entry = entries.get(key)
+      if (!entry)
+        continue
+      entries.delete(key)
+      if (entry.expires <= now())
+        return undefined
+      entries.set(key, entry)
+      return entry
+    }
+    return undefined
+  }
+
+  function write(group: ReturnType<typeof createGroup>, key: string, value: LookedUpTenant | null): void {
+    group.found.delete(key)
+    group.missed.delete(key)
     const maxAge = value === null ? cache.unknownMaxAge : cache.maxAge
     if (maxAge <= 0 || cache.maxEntries <= 0)
       return
-    entries.delete(host)
+    const entries = value === null ? group.missed : group.found
     while (entries.size >= cache.maxEntries)
       entries.delete(entries.keys().next().value!)
-    entries.set(host, { value, expires: now() + maxAge * 1000 })
+    entries.set(key, { value, expires: now() + maxAge * 1000 })
   }
 
   function lookup(host: string, event: RequestEvent, match: HostMatch = NO_MATCH): Promise<LookedUpTenant | null> {
-    const entry = read(host)
+    // A host has no slash, so a host and a path on it never share a key.
+    const key = match.path ? `${host}/${match.path}` : host
+    const group = match.path ? groups.path : groups.host
+    const entry = read(group, key)
     if (entry)
       return Promise.resolve(entry.value)
 
-    let promise = pending.get(host)
+    let promise = pending.get(key)
     if (!promise) {
       promise = Promise.resolve()
         .then(() => definition.resolve(host, event, match))
         .then(toTenant)
         .then(
           (value) => {
-            pending.delete(host)
-            write(host, value)
+            pending.delete(key)
+            write(group, key, value)
             return value
           },
           (error: unknown) => {
-            pending.delete(host)
+            pending.delete(key)
             throw error
           },
         )
-      pending.set(host, promise)
+      pending.set(key, promise)
     }
     return promise
   }
@@ -167,7 +191,7 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   return {
     lookup,
     get size() {
-      return entries.size
+      return groups.host.found.size + groups.host.missed.size + groups.path.found.size + groups.path.missed.size
     },
   }
 }

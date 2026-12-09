@@ -1,4 +1,4 @@
-import { normalizeHost } from './host'
+import { isValidLabel, normalizeHost } from './host'
 import type { PublicTenant, ResolvedTenancyOptions, Tenancy, Tenant, TenantResolverName } from './types'
 
 // One lookup table per tenant list, so resolution stays O(1) however many
@@ -18,6 +18,73 @@ function getTenantMap(tenants: Tenant[]): Map<string, Readonly<Tenant>> {
 export interface ResolveInput {
   /** The value of the `tenantHeader` request header, read by the `header` resolver. */
   header?: string | null
+  /** The first path segment, from `getPathSegment()`, read by the `path` resolver. */
+  path?: string | null
+}
+
+/**
+ * The request header that carries the path segment of a tenant found by the
+ * `path` resolver to Nitro's route cache, which keys by path and by the headers in
+ * `varies`: the app sees the path without the tenant's prefix, so the path
+ * alone would give all tenants one entry. The server sets or removes it on
+ * every request, so a value sent by a client is never read.
+ */
+export const PATH_TENANT_HEADER = 'x-nuxt-tenancy-path'
+
+// A `.` or `..` segment, also percent-encoded, anywhere in a path.
+const DOT_SEGMENT_RE = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i
+
+/**
+ * The first segment of a pathname when it could name a tenant, such as `acme`
+ * for `/acme/pricing`: a lowercase label of letters, digits and hyphens, like
+ * a subdomain. `null` for any other path, such as `/_nuxt/entry.js`, and for a
+ * path with `.` or `..` segments, which would point outside the prefix.
+ */
+export function getPathSegment(pathname: string): string | null {
+  if (!pathname.startsWith('/') || DOT_SEGMENT_RE.test(pathname))
+    return null
+  const end = pathname.indexOf('/', 1)
+  const segment = end === -1 ? pathname.slice(1) : pathname.slice(1, end)
+  return segment && isValidLabel(segment) ? segment : null
+}
+
+/** A pathname without the tenant's path prefix: `/pricing` for `/acme/pricing`. */
+export function stripPathPrefix(pathname: string, prefix: string): string {
+  return pathname.slice(prefix.length) || '/'
+}
+
+/** Join an app base such as `/` or `/app/` and a path below it, without a trailing slash. */
+export function joinPath(base: string, path: string): string {
+  return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`.replace(/\/+$/, '') || '/'
+}
+
+/**
+ * The app config of a request of a tenant in the path: the tenant's prefix is
+ * the app's base URL, so the router, links, `navigateTo()` and anything else
+ * that reads the base URL stay with the tenant, on the server as in the
+ * browser. Build assets and public files keep the app's own base URL.
+ */
+export function withPathBase<T extends { baseURL?: string, cdnURL?: string }>(app: T, prefix: string): T & { baseURL: string, cdnURL: string } {
+  const base = app.baseURL || '/'
+  return { ...app, baseURL: `${joinPath(base, prefix)}/`, cdnURL: app.cdnURL || base }
+}
+
+/**
+ * A redirect target with the tenant's path prefix: the app redirects to its
+ * own paths, such as `/login`, which the tenant is served `/acme/login`. A
+ * target that has the prefix already, as `navigateTo()` writes it, one on
+ * another origin, and a relative one, are returned as they are.
+ */
+export function prefixLocation(location: string, prefix: string, base = '/'): string {
+  if (!location.startsWith('/') || location.startsWith('//') || location.startsWith('/\\'))
+    return location
+  const root = base.replace(/\/+$/, '')
+  if (root && location !== root && !location.startsWith(`${root}/`) && !location.startsWith(`${root}?`))
+    return location
+  const rest = location.slice(root.length)
+  if (rest === prefix || [`${prefix}/`, `${prefix}?`, `${prefix}#`].some(start => rest.startsWith(start)))
+    return location
+  return `${root}${prefix}${rest}`
 }
 
 /** A resolver that answers without waiting: every one but `lookup`. */
@@ -34,6 +101,12 @@ export interface HostMatch {
   /** The root domain the host is, or is under. `null` for any other host. */
   rootDomain: string | null
   /**
+   * The first path segment, such as `acme` for `example.com/acme/pricing`,
+   * when the `path` resolver asks whether it names a tenant on this host.
+   * `null` when the resolver is asked about the host.
+   */
+  path: string | null
+  /**
    * The single label directly under the root domain, such as `acme` for
    * `acme.example.com`. `null` for the root domain itself, for deeper hosts
    * such as `eu.acme.example.com` and for hosts outside the root domains.
@@ -48,13 +121,13 @@ export interface HostMatch {
  */
 export function matchHost(host: string, rootDomains: readonly string[]): HostMatch {
   if (rootDomains.includes(host))
-    return { rootDomain: host, subdomain: null }
+    return { rootDomain: host, subdomain: null, path: null }
   // Root domains are sorted longest first by resolveOptions().
   const rootDomain = rootDomains.find(root => host.endsWith(`.${root}`)) ?? null
   if (!rootDomain)
-    return { rootDomain: null, subdomain: null }
+    return { rootDomain: null, subdomain: null, path: null }
   const label = host.slice(0, -(rootDomain.length + 1))
-  return { rootDomain, subdomain: label.includes('.') ? null : label }
+  return { rootDomain, subdomain: label.includes('.') ? null : label, path: null }
 }
 
 const resolvers: Record<SyncTenantResolverName, Resolver> = {
@@ -78,6 +151,15 @@ const resolvers: Record<SyncTenantResolverName, Resolver> = {
     if (options.tenants && !getTenantMap(options.tenants).has(id))
       return null
     return id
+  },
+
+  path: (host, options, input) => {
+    // Only on a root domain, so every other host is still checked. Without a
+    // `tenants` list any segment would be a tenant, so the server asks the
+    // lookup resolver instead.
+    if (!input.path || !options.tenants || !options.rootDomains.includes(host))
+      return null
+    return getTenantMap(options.tenants).has(input.path) ? input.path : null
   },
 }
 
@@ -132,12 +214,24 @@ export function getResolutionHeaders(options: Pick<ResolvedTenancyOptions, 'reso
 }
 
 /**
- * The headers a tenant can be resolved from with these options that cached
- * route rules do not vary by, given the headers the rules were built with.
- * Each such header lets one tenant's cached response reach another tenant.
+ * The request headers that cached route rules vary by with these options: the
+ * headers a tenant is resolved from, plus with the `path` resolver the header
+ * that the server sets to the tenant it found in the path.
+ */
+export function getCacheHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost'>): string[] {
+  const headers = getResolutionHeaders(options)
+  if (options.resolvers.includes('path'))
+    headers.push(PATH_TENANT_HEADER)
+  return headers
+}
+
+/**
+ * The headers cached route rules must vary by with these options but do not,
+ * given the headers the rules were built with. Each such header lets one
+ * tenant's cached response reach another tenant.
  */
 export function getUnvariedHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost'>, variedHeaders: readonly string[]): string[] {
-  return getResolutionHeaders(options).filter(header => !variedHeaders.includes(header))
+  return getCacheHeaders(options).filter(header => !variedHeaders.includes(header))
 }
 
 /**
@@ -160,7 +254,7 @@ export function resolveTenant(rawHost: string | null | undefined, options: Resol
       continue
     const tenantId = resolvers[name](host, options, input)
     if (tenantId !== null)
-      return { state: 'tenant', tenantId, host, resolver: name }
+      return name === 'path' ? { state: 'tenant', tenantId, host, resolver: name, pathPrefix: `/${input.path}` } : { state: 'tenant', tenantId, host, resolver: name }
   }
 
   return resolveUnmatched(host, options)

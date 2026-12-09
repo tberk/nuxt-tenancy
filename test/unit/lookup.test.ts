@@ -42,7 +42,7 @@ describe('createTenantLookup', () => {
   it('passes the host, the event and where the host sits under the root domains', async () => {
     const resolve = vi.fn(() => null)
     const own = { context: {} } as never
-    const match = { rootDomain: 'example.com', subdomain: 'acme' }
+    const match = { rootDomain: 'example.com', subdomain: 'acme', path: null }
     await createTenantLookup({ resolve }).lookup('acme.example.com', own, match)
     expect(resolve).toHaveBeenCalledWith('acme.example.com', own, match)
   })
@@ -50,7 +50,7 @@ describe('createTenantLookup', () => {
   it('passes no match when none is given', async () => {
     const resolve = vi.fn(() => null)
     await createTenantLookup({ resolve }).lookup('acme.io', event)
-    expect(resolve).toHaveBeenCalledWith('acme.io', event, { rootDomain: null, subdomain: null })
+    expect(resolve).toHaveBeenCalledWith('acme.io', event, { rootDomain: null, subdomain: null, path: null })
   })
 
   it('returns a frozen copy of a tenant with data', async () => {
@@ -174,6 +174,23 @@ describe('createTenantLookup', () => {
       time.advance(50_000)
       await lookup('acme.io', event)
       expect(resolve).toHaveBeenCalledTimes(4)
+    })
+
+    it('keeps tenants when unknown hosts and paths flood the cache', async () => {
+      const resolve = vi.fn((host: string, _event: unknown, match: { path: string | null }) =>
+        host === 'acme.example.com' || match.path === 'acme' ? 'acme' : null)
+      const { lookup } = createTenantLookup({ resolve, cache: { maxEntries: 5 } })
+      const path = (segment: string) => ({ rootDomain: 'example.com', subdomain: null, path: segment })
+      await lookup('acme.example.com', event)
+      await lookup('example.com', event, path('acme'))
+      for (let index = 0; index < 50; index++) {
+        await lookup(`x${index}.example.com`, event)
+        await lookup('example.com', event, path(`x${index}`))
+      }
+      resolve.mockClear()
+      expect(await lookup('acme.example.com', event)).toBe('acme')
+      expect(await lookup('example.com', event, path('acme'))).toBe('acme')
+      expect(resolve).not.toHaveBeenCalled()
     })
 
     it('stays within maxEntries under a flood of unknown hosts', async () => {

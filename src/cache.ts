@@ -43,6 +43,11 @@ export interface VaryCacheRulesOptions {
    * itself for every header in `varies`; Nitro v2 does not.
    */
   varyHeader: boolean
+  /**
+   * Headers to leave out of the `Vary` response header: those the server sets
+   * on the request itself, which no cache in front of it can vary by.
+   */
+  internalHeaders?: string[]
 }
 
 export interface VaryCacheRulesResult {
@@ -81,8 +86,10 @@ export function varyCacheRulesByHost(routeRules: Record<string, CacheableRouteRu
       varies = addName(varies, header)
     rule.cache = { ...cache, varies }
     if (options.varyHeader) {
-      for (const header of headers)
-        rule.headers = withVary(rule.headers, header)
+      for (const header of headers) {
+        if (!options.internalHeaders?.includes(header))
+          rule.headers = withVary(rule.headers, header)
+      }
     }
     varied.push(route)
   }

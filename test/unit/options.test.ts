@@ -83,7 +83,7 @@ describe('resolveOptions', () => {
     ['a custom domain with a port', { customDomains: { 'acme.io:443': 'acme' } }, /must not include a port/],
     ['an empty tenant id', { customDomains: { 'acme.io': ' ' } }, /empty tenant id/],
     ['conflicting custom domains', { customDomains: { 'acme.io': 'acme', 'ACME.io': 'other' } }, /both "acme" and "other"/],
-    ['an unknown resolver', { resolvers: ['path'] }, /Unknown resolver "path"/],
+    ['an unknown resolver', { resolvers: ['cookie'] }, /Unknown resolver "cookie"/],
     ['a tenant header that is not a header name', { tenantHeader: 'x tenant' }, /"tenantHeader" must be a header name/],
     ['an empty tenant header', { tenantHeader: '' }, /"tenantHeader" must be a header name/],
     ['the host as tenant header', { tenantHeader: 'Host' }, /"tenantHeader" cannot be "host"/],
