@@ -120,4 +120,34 @@ describe('nuxt-site-config', async () => {
     expect(text(res.body, 'url')).toBe('https://example.com')
     expect(text(res.body, 'name')).toBe('Example')
   })
+
+  describe('with a tenant in the path', () => {
+    it('sets the url to the origin with the tenant\'s prefix', async () => {
+      expect(await getSite('localhost', undefined, '/globex/api/site')).toMatchObject({ url: 'http://localhost/globex', name: 'Example' })
+      expect(await getSite('localhost:3000', undefined, '/globex/api/site')).toMatchObject({ url: 'http://localhost:3000/globex' })
+    })
+
+    it('prefers the url of the tenant\'s own site config', async () => {
+      expect(await getSite('localhost', undefined, '/acme/api/site')).toMatchObject({ url: 'https://acme.io', name: 'Acme', indexable: false })
+    })
+
+    it('leaves the apex of the root domain alone', async () => {
+      expect(await getSite('localhost', { 'x-nuxt-tenancy-path': 'globex' })).toMatchObject({ url: 'https://example.com', name: 'Example' })
+    })
+
+    it('renders pages with the site config of the tenant', async () => {
+      const res = await fetchWithHost('/globex', 'localhost')
+      expect(text(res.body, 'url')).toBe('http://localhost/globex')
+    })
+
+    it('keeps cached pages apart per tenant', async () => {
+      const globex = await fetchWithHost('/globex/cached', 'localhost')
+      const acme = await fetchWithHost('/acme/cached', 'localhost')
+      const apex = await fetchWithHost('/cached', 'localhost')
+      expect(text(globex.body, 'url')).toBe('http://localhost/globex')
+      expect(text(acme.body, 'url')).toBe('https://acme.io')
+      expect(text(apex.body, 'url')).toBe('https://example.com')
+      expect(text((await fetchWithHost('/globex/cached', 'localhost')).body, 'url')).toBe('http://localhost/globex')
+    })
+  })
 })

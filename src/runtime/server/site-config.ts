@@ -23,8 +23,8 @@ interface SiteConfigEvent {
 
 /**
  * Apply the tenant to the request's site config, when `nuxt-site-config` is
- * installed: `url` is the origin the tenant was requested on, and the tenant's
- * `site` field goes on top.
+ * installed: `url` is the origin the tenant was requested on, with the prefix
+ * of a tenant in the path, and the tenant's `site` field goes on top.
  *
  * The entry has the default (runtime) priority and is added last, so it wins
  * over `site` in nuxt.config and over `NUXT_SITE_*` variables, which hold the
@@ -49,10 +49,12 @@ export function applyTenantSiteConfig(event: SiteConfigEvent, tenant: Readonly<T
   // An empty `url`, as a row without a custom domain gives, counts as none.
   // The header resolver finds the tenant whatever the host is, so the host is
   // not the tenant's own and the site's URL stays.
+  // A tenant in the path is served below its prefix, so the prefix is part of
+  // its URL: `https://example.com/acme`.
   if (url)
     entry.url = url
   else if (tenancy.resolver !== 'header')
-    entry.url = getOrigin(event, context, tenancy.host, rawHost)
+    entry.url = getOrigin(event, context, tenancy.host, rawHost) + (tenancy.pathPrefix ?? '')
 
   stack.push(entry)
 }

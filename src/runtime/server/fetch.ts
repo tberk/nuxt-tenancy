@@ -1,5 +1,6 @@
 import { getRequestHeader, serverFetch } from 'nuxt/server'
 import { getResolutionHeaders } from '../shared/resolve'
+import type { Tenancy } from '../shared/types'
 import { getOptions } from './options'
 import type { TenancyEvent } from './context'
 
@@ -21,6 +22,8 @@ const ABSOLUTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i
  * `X-Forwarded-Host` and the tenant header when the options read them. The
  * called route resolves the same tenant as the caller. `serverFetch` alone
  * forwards only `cookie` and `authorization`, so the route sees no tenant.
+ * For a tenant found in the path, the path is called below the tenant's
+ * prefix: `/api/projects` as `/acme/api/projects`.
  *
  * Only paths of this app are accepted: an absolute URL throws, so tenant
  * headers never reach another server.
@@ -49,5 +52,10 @@ export function tenantFetch<P extends string, M extends string = 'get'>(event: T
       headers.delete(name)
   }
 
-  return serverFetch<P, M>(event as ServerFetchEvent, path, { ...init, headers })
+  // A tenant in the path is found by its prefix, which the app's paths lack.
+  const tenancy = event.context.tenancy as Tenancy | undefined
+  const prefix = tenancy?.state === 'tenant' ? tenancy.pathPrefix : undefined
+  const target = (prefix ? `${prefix}${path.startsWith('/') ? '' : '/'}${path}` : path) as typeof path
+
+  return serverFetch<P, M>(event as ServerFetchEvent, target, { ...init, headers })
 }

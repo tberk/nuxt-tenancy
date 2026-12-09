@@ -212,22 +212,22 @@ describe('matchHost', () => {
   const { rootDomains } = resolveOptions({ rootDomains: ['example.com', 'app.example.com'] })
 
   it('finds the subdomain under a root domain', () => {
-    expect(matchHost('acme.example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: 'acme' })
-    expect(matchHost('acme.app.example.com', rootDomains)).toEqual({ rootDomain: 'app.example.com', subdomain: 'acme' })
+    expect(matchHost('acme.example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: 'acme', path: null })
+    expect(matchHost('acme.app.example.com', rootDomains)).toEqual({ rootDomain: 'app.example.com', subdomain: 'acme', path: null })
   })
 
   it('has no subdomain on a root domain', () => {
-    expect(matchHost('example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: null })
-    expect(matchHost('app.example.com', rootDomains)).toEqual({ rootDomain: 'app.example.com', subdomain: null })
+    expect(matchHost('example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: null, path: null })
+    expect(matchHost('app.example.com', rootDomains)).toEqual({ rootDomain: 'app.example.com', subdomain: null, path: null })
   })
 
   it('has no subdomain for a deeper host', () => {
-    expect(matchHost('eu.acme.example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: null })
+    expect(matchHost('eu.acme.example.com', rootDomains)).toEqual({ rootDomain: 'example.com', subdomain: null, path: null })
   })
 
   it('matches nothing outside the root domains', () => {
-    expect(matchHost('acme.io', rootDomains)).toEqual({ rootDomain: null, subdomain: null })
-    expect(matchHost('notexample.com', rootDomains)).toEqual({ rootDomain: null, subdomain: null })
+    expect(matchHost('acme.io', rootDomains)).toEqual({ rootDomain: null, subdomain: null, path: null })
+    expect(matchHost('notexample.com', rootDomains)).toEqual({ rootDomain: null, subdomain: null, path: null })
   })
 })
 

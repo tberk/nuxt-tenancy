@@ -1,9 +1,9 @@
 import { relative, resolve } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
-import { addImports, addPlugin, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
+import { addImports, addPlugin, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
-import { getDefaultResolvers, getOptionWarnings, getResolutionHeaders, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
+import { getCacheHeaders, getDefaultResolvers, getOptionWarnings, PATH_TENANT_HEADER, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type * from './runtime/types'
@@ -13,6 +13,7 @@ const RESOLVER_FILE = 'tenancy'
 const RESOLVER_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs']
 const RESOLVER_TEMPLATE = '#nuxt-tenancy/resolver'
 const CACHE_TEMPLATE = '#nuxt-tenancy/cache'
+const DISPATCH_TEMPLATE = '#nuxt-tenancy/dispatch'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -48,8 +49,27 @@ export default defineNuxtModule<ModuleOptions>({
       throw new TenancyConfigError(`"resolvers" lists "lookup", but there is no "${RESOLVER_FILE}" file with a resolver in the server directory, such as "server/${RESOLVER_FILE}.ts".`)
     if (resolverFile && !resolved.tenants && resolved.resolvers.includes('lookup') && resolved.resolvers.includes('subdomain') && resolved.resolvers.indexOf('subdomain') < resolved.resolvers.indexOf('lookup'))
       logger.warn('"resolvers" lists "subdomain" before "lookup" with no "tenants" list, so every subdomain is a tenant and the lookup resolver never sees one. Look subdomains up in the resolver, with its `subdomain` argument, and leave "subdomain" out.')
-    if (resolverFile && !resolved.resolvers.includes('lookup'))
+    // Without a `tenants` list, the `path` resolver asks the lookup resolver.
+    const pathLookup = resolved.resolvers.includes('path') && !resolved.tenants
+    if (pathLookup && !resolverFile)
+      throw new TenancyConfigError(`"resolvers" lists "path", which needs to know the tenants: any first path segment would be one otherwise. Set "tenants", or add a "${RESOLVER_FILE}" file with a resolver to the server directory, such as "server/${RESOLVER_FILE}.ts".`)
+    if (resolverFile && !resolved.resolvers.includes('lookup') && !pathLookup)
       logger.warn(`"${relative(nuxt.options.rootDir, resolverFile)}" is not used, because "resolvers" does not list "lookup".`)
+
+    // Requests of a tenant in the path are handled again without the prefix,
+    // which Nitro v2 and v3 do differently.
+    const nitroVersion = getNitroVersion(nuxt)
+    addServerTemplate({
+      filename: DISPATCH_TEMPLATE,
+      getContents: () => `export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/dispatch/v${nitroVersion === 2 ? 2 : 3}`))}`,
+    })
+
+    if (resolved.resolvers.includes('path')) {
+      // Pages that are not rendered per request get the prefix as their base URL.
+      addServerPlugin(resolver.resolve('./runtime/server/plugin'))
+      if (nuxt.options.dev)
+        readBaseURLFromPage(nuxt)
+    }
 
     addServerTemplate({
       filename: RESOLVER_TEMPLATE,
@@ -102,10 +122,13 @@ export default defineNuxtModule<ModuleOptions>({
         nuxt.hook('nitro:config', (nitroConfig) => {
           if (!nitroConfig.routeRules)
             return
-          const headers = getResolutionHeaders(resolved)
+          const headers = getCacheHeaders(resolved)
           const { varied, isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
             headers,
             varyHeader: getNitroVersion(nuxt) === 2,
+            // Set by the server, so no cache in front of it can vary by it.
+            // The URLs of tenants in the path differ there instead.
+            internalHeaders: [PATH_TENANT_HEADER],
           })
           variedHeaders = varied.length ? headers : null
           if (isr.length)
@@ -208,6 +231,11 @@ export {}
   export default resolver
 }
 
+declare module '${DISPATCH_TEMPLATE}' {
+  const dispatcher: import(${JSON.stringify(resolver.resolve('./runtime/server/dispatch/types'))}).PathDispatcher
+  export default dispatcher
+}
+
 declare module '${CACHE_TEMPLATE}' {
   /** The headers cached route rules vary by, or \`null\` when no rule caches. */
   export const variedHeaders: string[] | null
@@ -216,6 +244,26 @@ declare module '${CACHE_TEMPLATE}' {
     }, { nitro: true, nuxt: true })
   },
 })
+
+/**
+ * In development Nuxt builds the app's base URL into the browser bundle, and
+ * in production the browser reads it from the page. A tenant in the path gets
+ * its prefix as the base URL through the page, so the template that holds the
+ * base URL is made to read the page in development too.
+ */
+function readBaseURLFromPage(nuxt: Nuxt): void {
+  const STATIC = 'const getAppConfig = () => ('
+  nuxt.hook('app:templates', (app) => {
+    const template = app.templates.find(template => template.filename === 'paths.mjs')
+    const getContents = template?.getContents
+    if (!template || !getContents)
+      return
+    template.getContents = async (data) => {
+      const contents = await getContents(data)
+      return contents.replace(STATIC, `const getAppConfig = () => (import.meta.client && window.__NUXT__?.config?.app) || (`)
+    }
+  })
+}
 
 /** Add hosts to the Vite dev server's `allowedHosts`, unless it allows every host. */
 function allowDevHosts(nuxt: Nuxt, hosts: string[]): void {

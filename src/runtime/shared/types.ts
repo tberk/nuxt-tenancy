@@ -8,15 +8,20 @@
  *   overwrites it.
  * - `lookup`: calls the resolver in `server/tenancy.ts`, such as a database
  *   or API lookup.
+ * - `path`: takes the first path segment on a root domain, such as `acme` in
+ *   `example.com/acme/pricing`, when it is in `tenants` or, without a
+ *   `tenants` list, when the resolver in `server/tenancy.ts` knows it. The
+ *   app sees the path without the prefix.
  */
-export type TenantResolverName = 'customDomain' | 'subdomain' | 'header' | 'lookup'
+export type TenantResolverName = 'customDomain' | 'subdomain' | 'header' | 'lookup' | 'path'
 
 /** Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`. */
 export interface ModuleOptions {
   /**
    * Domains the app is served from. A request to one of them is the apex,
    * which has no tenant; a request to a subdomain of one of them can resolve a
-   * tenant with the `subdomain` resolver.
+   * tenant with the `subdomain` resolver, and a request to a path below one of
+   * them with the `path` resolver.
    *
    * @example ['example.com', 'localhost']
    */
@@ -244,6 +249,12 @@ export type Tenancy
     host: string
     /** The resolver that found the tenant. */
     resolver: TenantResolverName
+    /**
+     * The path prefix the tenant is served under, such as `/acme`. Only set
+     * when the `path` resolver found the tenant. The app's routes, links and
+     * requests are relative to it.
+     */
+    pathPrefix?: string
   }
   | {
     state: 'apex'
