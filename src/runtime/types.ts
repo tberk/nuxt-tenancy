@@ -26,4 +26,6 @@ export type {
   UnknownHostMode,
 } from './shared/types'
 export type { HostMatch } from './shared/resolve'
-export type { TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './server/lookup'
+export type { PrimaryHostRedirectStatus, TenancyResolvedContext, TenancyState, TenancyUnknownContext } from './shared/types'
+export type { TenantCacheStore, TenantCacheTarget, TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './server/lookup'
+export type { TenantCachedFunctionOptions, TenantStorage, TenantStorageValue } from './server/types'

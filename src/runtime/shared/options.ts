@@ -1,9 +1,11 @@
 import { isValidLabel, normalizeHost } from './host'
-import type { ModuleOptions, ResolvedTenancyOptions, Tenant, TenantDefinition, TenantResolverName, UnknownHostMode } from './types'
+import type { ModuleOptions, PrimaryHostRedirectStatus, ResolvedTenancyOptions, Tenant, TenantDefinition, TenantResolverName, UnknownHostMode } from './types'
 
 const RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain', 'header', 'lookup', 'path']
 const DEFAULT_RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain']
 const DEFAULT_TENANT_HEADER = 'x-tenant-id'
+const DEFAULT_APEX_SUBDOMAINS: readonly string[] = ['www']
+const REDIRECT_STATUSES: readonly PrimaryHostRedirectStatus[] = [301, 302, 307, 308]
 // An HTTP header name (RFC 9110 token).
 const HEADER_NAME_RE = /^[!#$%&'*+\-.^\w`|~]+$/
 // Headers the `header` resolver must not read: the host is resolved from them
@@ -81,7 +83,29 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
   if (typeof siteConfig !== 'boolean')
     throw new TenancyConfigError(`"siteConfig" must be true or false. Got "${String(siteConfig)}".`)
 
-  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownHost, tenantHeader, trustForwardedHost, siteConfig }
+  const apexSubdomains = resolveLabels(options.apexSubdomains ?? DEFAULT_APEX_SUBDOMAINS, 'apexSubdomains')
+  const reservedSubdomains = resolveLabels(options.reservedSubdomains ?? [], 'reservedSubdomains')
+  const both = apexSubdomains.filter(label => reservedSubdomains.includes(label))
+  if (both.length)
+    throw new TenancyConfigError(`"apexSubdomains" and "reservedSubdomains" both list: ${both.join(', ')}.`)
+
+  const redirect = options.redirectToPrimaryHost ?? false
+  if (typeof redirect !== 'boolean' && !REDIRECT_STATUSES.includes(redirect as PrimaryHostRedirectStatus))
+    throw new TenancyConfigError(`"redirectToPrimaryHost" must be true, false or one of ${REDIRECT_STATUSES.join(', ')}. Got "${String(redirect)}".`)
+  const redirectToPrimaryHost = redirect === true ? 302 : redirect
+
+  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownHost, tenantHeader, trustForwardedHost, siteConfig, apexSubdomains, reservedSubdomains, redirectToPrimaryHost }
+}
+
+function resolveLabels(value: unknown, option: string): string[] {
+  if (!Array.isArray(value))
+    throw new TenancyConfigError(`"${option}" must be a list of subdomains.`)
+  return unique(value.map((label) => {
+    const normalized = typeof label === 'string' ? label.trim().toLowerCase() : ''
+    if (!isValidLabel(normalized))
+      throw new TenancyConfigError(`"${option}" entry "${String(label)}" is not a single subdomain label, such as "www".`)
+    return normalized
+  }))
 }
 
 function resolveTenantHeader(value: unknown): string {
@@ -111,6 +135,13 @@ export function getOptionWarnings(options: ResolvedTenancyOptions): string[] {
       warnings.push(`These tenant ids are not valid subdomains, so the "subdomain" resolver never matches them: ${invalid.join(', ')}.`)
     if (invalid.length && options.resolvers.includes('path'))
       warnings.push(`These tenant ids are not valid path segments (lowercase letters, digits and hyphens), so the "path" resolver never matches them: ${invalid.join(', ')}.`)
+  }
+
+  if (options.tenants && options.resolvers.includes('subdomain')) {
+    const labels = [...options.apexSubdomains, ...options.reservedSubdomains]
+    const hidden = options.tenants.map(tenant => tenant.id).filter(id => labels.includes(id))
+    if (hidden.length)
+      warnings.push(`These tenant ids are in "apexSubdomains" or "reservedSubdomains", so the "subdomain" resolver never matches them: ${hidden.join(', ')}.`)
   }
 
   if (options.tenants && options.resolvers.includes('customDomain')) {

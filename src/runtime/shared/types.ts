@@ -1,3 +1,5 @@
+import type { RequestEvent } from 'nuxt/schema'
+
 /**
  * A resolver, tried in the order given:
  *
@@ -73,6 +75,44 @@ export interface ModuleOptions {
    * @default false
    */
   trustForwardedHost?: boolean
+
+  /**
+   * Subdomains of the root domains that are the apex, not tenants, such as
+   * `www` for `www.example.com`. They are never sent to the `subdomain` or
+   * `lookup` resolver, and the `path` resolver works on them as on the root
+   * domain. `getTenancy(event)` reports the label as `subdomain`. Set to `[]`
+   * to make `www` a tenant like any other subdomain.
+   *
+   * @default ['www']
+   */
+  apexSubdomains?: string[]
+
+  /**
+   * Subdomains of the root domains that are never tenants, such as `app` or
+   * `admin` for a dashboard. They resolve to the apex with the label as
+   * `subdomain`, are never sent to the `subdomain` or `lookup` resolver, and
+   * the `path` resolver does not run on them.
+   *
+   * @example ['app', 'admin', 'api']
+   * @default []
+   */
+  reservedSubdomains?: string[]
+
+  /**
+   * Redirect a tenant's page requests to its primary host: when the tenant
+   * has `site.url` and the request was made to another of its hosts, answer
+   * with a redirect to the same path on the host of `site.url`. Only for `GET`
+   * and `HEAD` requests that accept HTML, and only when that host resolves to
+   * the same tenant. Tenants found by the `header` or `path` resolver are never
+   * redirected.
+   *
+   * `true` answers with a temporary 302, which browsers do not keep, so a
+   * tenant's `site.url` can change later. Pass `301` or `308` for a permanent
+   * redirect once the hosts are settled: browsers keep those for good.
+   *
+   * @default false
+   */
+  redirectToPrimaryHost?: boolean | PrimaryHostRedirectStatus
 
   /**
    * Paths that skip tenant resolution and host validation, such as health
@@ -234,7 +274,14 @@ export interface ResolvedTenancyOptions {
   tenantHeader: string
   trustForwardedHost: boolean
   siteConfig: boolean
+  apexSubdomains: string[]
+  reservedSubdomains: string[]
+  /** The status of primary-host redirects, or `false` when they are off. */
+  redirectToPrimaryHost: false | PrimaryHostRedirectStatus
 }
+
+/** The statuses that a primary-host redirect can answer with. */
+export type PrimaryHostRedirectStatus = 301 | 302 | 307 | 308
 
 /**
  * How the request's host resolved, as `getTenancy(event)` and `useTenancy()`
@@ -263,6 +310,11 @@ export type Tenancy
     host: string
     /** The root domain the host matched. */
     rootDomain: string
+    /**
+     * The label under the root domain, such as `www` or `app`, for a host in
+     * `apexSubdomains` or `reservedSubdomains`. Left out on the root domain.
+     */
+    subdomain?: string
   }
   | {
     state: 'unknown'
@@ -285,4 +337,20 @@ export interface TenancyState {
 export interface TenancyResponse extends TenancyState {
   /** The request's resolved site config, with `nuxt-site-config` and a tenant. */
   site?: Record<string, unknown>
+}
+
+/** What the `tenancy:resolved` server hook is called with. */
+export interface TenancyResolvedContext {
+  event: RequestEvent
+  /** The request's tenant, or `null` on the apex. */
+  tenant: Readonly<Tenant> | null
+  /** How the request resolved: its `state` is `tenant` or `apex`. */
+  tenancy: Extract<Tenancy, { state: 'tenant' | 'apex' }>
+}
+
+/** What the `tenancy:unknown` server hook is called with. */
+export interface TenancyUnknownContext {
+  event: RequestEvent
+  /** Why the host has no tenant, in `reason`. */
+  tenancy: Extract<Tenancy, { state: 'unknown' }>
 }

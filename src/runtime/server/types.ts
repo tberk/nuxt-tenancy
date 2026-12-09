@@ -1,0 +1,39 @@
+/** A storage value, as Nitro's storage keeps it. */
+export type TenantStorageValue = null | string | number | boolean | object
+
+/**
+ * Nitro's storage below one tenant's prefix: the methods of `useStorage()`
+ * that apps use most, with keys relative to the tenant.
+ */
+export interface TenantStorage<T extends TenantStorageValue = TenantStorageValue> {
+  hasItem: (key: string) => Promise<boolean>
+  getItem: <U extends T = T>(key: string) => Promise<U | null>
+  setItem: <U extends T = T>(key: string, value: U, options?: { ttl?: number, [key: string]: unknown }) => Promise<void>
+  removeItem: (key: string) => Promise<void>
+  getKeys: (base?: string) => Promise<string[]>
+  clear: (base?: string) => Promise<void>
+  getMeta: (key: string) => Promise<Record<string, unknown>>
+  [key: string]: unknown
+}
+
+/** Options of a tenant cached function: those of Nitro's `defineCachedFunction()`. */
+export interface TenantCachedFunctionOptions<A extends unknown[]> {
+  /** The name of the function in its cache keys. Defaults to the function's name. */
+  name?: string
+  /** The group of its cache keys. @default 'nitro/functions' */
+  group?: string
+  /** How long a value is fresh, in seconds. @default 1 */
+  maxAge?: number
+  /** Serve a stale value while a new one is made. @default true */
+  swr?: boolean
+  /** How long a stale value may be served, in seconds. */
+  staleMaxAge?: number
+  /**
+   * The key of a call within the tenant, from its arguments. Defaults to a
+   * hash of the arguments, without the event when it is the first.
+   */
+  getKey?: (...args: A) => string | Promise<string>
+  shouldBypassCache?: (...args: A) => boolean | Promise<boolean>
+  shouldInvalidateCache?: (...args: A) => boolean | Promise<boolean>
+  [key: string]: unknown
+}

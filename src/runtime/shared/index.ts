@@ -1,6 +1,7 @@
 export { getHostPort, normalizeHost, isValidLabel } from './host'
 export { isIgnoredPath, TENANCY_ENDPOINT } from './paths'
 export { resolveOptions, getDefaultResolvers, getOptionWarnings, TenancyConfigError } from './options'
-export { deepFreeze, getCacheHeaders, getPathSegment, getRequestHost, getResolutionHeaders, getTenantById, getUnvariedHeaders, matchHost, resolveTenant, joinPath, PATH_TENANT_HEADER, prefixLocation, resolveUnmatched, runResolver, stripPathPrefix, withPathBase, toPublicTenant } from './resolve'
+export { deepFreeze, getCacheHeaders, getPathRoot, isApexLabel, getPathSegment, getRequestHost, getResolutionHeaders, getTenantById, getUnvariedHeaders, matchHost, resolveTenant, joinPath, PATH_TENANT_HEADER, prefixLocation, resolveUnmatched, runResolver, stripPathPrefix, withPathBase, toPublicTenant } from './resolve'
 export type { HeaderReader, HostMatch, ResolveInput, SyncTenantResolverName } from './resolve'
 export type { ModuleOptions, PublicTenant, TenancyResponse, TenancyState, ResolvedTenancyOptions, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenantResolverName, TenantSiteConfig, Tenancy, UnknownHostMode } from './types'
+export { toKeySegment } from './keys'
