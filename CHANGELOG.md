@@ -1,6 +1,36 @@
 # Changelog
 
 
+## v0.1.1
+
+[compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.1.0...v0.1.1)
+
+### 🩹 Fixes
+
+- Resolve the tenant before the app's own server middleware ([d17bbd5](https://github.com/tberk/nuxt-tenancy/commit/d17bbd5))
+- Accept the h3 event of an auto-imported handler in tenantFetch ([2e49403](https://github.com/tberk/nuxt-tenancy/commit/2e49403))
+
+### 📖 Documentation
+
+- Set up a Docus site in docs/ ([55bbaa3](https://github.com/tberk/nuxt-tenancy/commit/55bbaa3))
+- Add guides, recipes and an API reference to the docs site ([c846c1e](https://github.com/tberk/nuxt-tenancy/commit/c846c1e))
+- Shrink the README to a pitch and a quick start ([c6aa30e](https://github.com/tberk/nuxt-tenancy/commit/c6aa30e))
+- Show the tenant in the app's own server middleware ([008e98b](https://github.com/tberk/nuxt-tenancy/commit/008e98b))
+- Add an animated host-to-tenant demo to the landing page ([381c22a](https://github.com/tberk/nuxt-tenancy/commit/381c22a))
+- Add the nuxt-tenancy logo to the header, favicon and social images ([fcc487c](https://github.com/tberk/nuxt-tenancy/commit/fcc487c))
+- Call the module Nuxt Tenancy in prose and titles ([f2f4273](https://github.com/tberk/nuxt-tenancy/commit/f2f4273))
+- Add a banner to the README ([4a40ec6](https://github.com/tberk/nuxt-tenancy/commit/4a40ec6))
+- Keep the theming recipe from leaving an empty style on the apex ([ce30d0b](https://github.com/tberk/nuxt-tenancy/commit/ce30d0b))
+- Mark the tenancy runtime config key as internal ([3f7d2b4](https://github.com/tberk/nuxt-tenancy/commit/3f7d2b4))
+
+### 📦 Build
+
+- Leave the server tsconfig.json out of the published package ([a413448](https://github.com/tberk/nuxt-tenancy/commit/a413448))
+
+### ❤️ Contributors
+
+- Tugberk Kilic <kilictugberk@gmail.com>
+
 ## v0.1.0
 
 First release: request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5, tested on Nitro v2 and Nitro v3.
