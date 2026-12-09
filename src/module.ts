@@ -77,6 +77,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     // Private runtime config, so a deployment can override the options with
     // NUXT_TENANCY_* environment variables. The middleware validates again.
+    // Internal: apps read the request's resolution, not this key.
     // The cast is needed because the runtime config type is inferred from the
     // app's own nuxt.config, where `tenants` may be missing rather than null.
     nuxt.options.runtimeConfig.tenancy = { ...resolved } as typeof nuxt.options.runtimeConfig.tenancy
