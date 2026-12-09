@@ -17,13 +17,13 @@ Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per 
 
 ## Features
 
-- **Pluggable tenant resolution**: custom-domain map, subdomain, opt-in header and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
-- **Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with [server-only tenant data](https://nuxt-tenancy.tberk.com/guide/tenant-data) kept out of the page
-- **Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
-- **[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host so one tenant's page is never served to another
-- **[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` keeps the tenant on in-process API calls
-- **[Nuxt SEO per tenant](https://nuxt-tenancy.tberk.com/guide/site-config)**: with `nuxt-site-config` installed, each tenant gets its own site URL and site config, so sitemaps and `robots.txt` are per tenant
-- **Nuxt 5 ready**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and Nitro v3
+- 🔌 &nbsp;**Pluggable tenant resolution**: custom-domain map, subdomain, opt-in header and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
+- 🧩 &nbsp;**Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with [server-only tenant data](https://nuxt-tenancy.tberk.com/guide/tenant-data) kept out of the page
+- 🛡 &nbsp;**Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
+- 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host so one tenant's page is never served to another
+- 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` keeps the tenant on in-process API calls
+- 🔍 &nbsp;**[Nuxt SEO per tenant](https://nuxt-tenancy.tberk.com/guide/site-config)**: with `nuxt-site-config` installed, each tenant gets its own site URL and site config, so sitemaps and `robots.txt` are per tenant
+- 🚀 &nbsp;**Nuxt 5 ready**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and Nitro v3
 
 Data isolation, authentication, proxies, theming and @nuxtjs/i18n stay in your app, and the [recipes](https://nuxt-tenancy.tberk.com/recipes/data-isolation) show how to build them on the tenant. Billing and tenant onboarding are out of scope.
 
