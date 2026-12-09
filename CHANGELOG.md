@@ -1,6 +1,28 @@
 # Changelog
 
 
+## v0.2.0
+
+[compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.1.1...v0.2.0)
+
+### 🚀 Enhancements
+
+- Set the site config of nuxt-site-config per tenant ([714f8f0](https://github.com/tberk/nuxt-tenancy/commit/714f8f0))
+- Turn off the sitemap cache of @nuxtjs/sitemap ([da92707](https://github.com/tberk/nuxt-tenancy/commit/da92707))
+
+### 🩹 Fixes
+
+- Answer a host that makes no URL with a 404 instead of a 500 ([79d5623](https://github.com/tberk/nuxt-tenancy/commit/79d5623))
+
+### 📖 Documentation
+
+- Add a guide to site config and SEO per tenant ([ccbfe98](https://github.com/tberk/nuxt-tenancy/commit/ccbfe98))
+- Add emojis to the README features list ([a4f55e7](https://github.com/tberk/nuxt-tenancy/commit/a4f55e7))
+
+### ❤️ Contributors
+
+- Tugberk Kilic <kilictugberk@gmail.com>
+
 ## v0.1.1
 
 [compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.1.0...v0.1.1)
