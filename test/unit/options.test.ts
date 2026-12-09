@@ -13,6 +13,9 @@ describe('resolveOptions', () => {
       tenantHeader: 'x-tenant-id',
       trustForwardedHost: false,
       siteConfig: true,
+      apexSubdomains: ['www'],
+      reservedSubdomains: [],
+      redirectToPrimaryHost: false,
     })
   })
 
@@ -34,7 +37,28 @@ describe('resolveOptions', () => {
       tenantHeader: 'x-tenant-id',
       trustForwardedHost: false,
       siteConfig: true,
+      apexSubdomains: ['www'],
+      reservedSubdomains: [],
+      redirectToPrimaryHost: false,
     })
+  })
+
+  it('normalises apex and reserved subdomains', () => {
+    const resolved = resolveOptions({ apexSubdomains: [' WWW ', 'www'], reservedSubdomains: ['app', 'Admin'] })
+    expect(resolved.apexSubdomains).toEqual(['www'])
+    expect(resolved.reservedSubdomains).toEqual(['app', 'admin'])
+    expect(resolveOptions({ apexSubdomains: [] }).apexSubdomains).toEqual([])
+  })
+
+  it.each([
+    [{ apexSubdomains: ['www.eu'] }, /single subdomain label/],
+    [{ reservedSubdomains: [''] }, /single subdomain label/],
+    [{ reservedSubdomains: 'app' }, /must be a list/],
+    [{ apexSubdomains: ['www'], reservedSubdomains: ['www'] }, /both list: www/],
+    [{ redirectToPrimaryHost: 'yes' }, /"redirectToPrimaryHost" must be true, false or one of 301, 302, 307, 308/],
+    [{ redirectToPrimaryHost: 303 }, /"redirectToPrimaryHost" must be true, false or one of/],
+  ])('rejects %j', (options, message) => {
+    expect(() => resolveOptions(options as never)).toThrow(message)
   })
 
   it('accepts the header and lookup resolvers', () => {

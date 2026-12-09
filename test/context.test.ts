@@ -1,0 +1,209 @@
+import { fileURLToPath } from 'node:url'
+import { describe, it, expect } from 'vitest'
+import { $fetch, createPage, setup, url } from '@nuxt/test-utils/e2e'
+import { fetchWithHost } from './utils'
+
+const json = async (path: string, host: string, headers: Record<string, string> = {}) =>
+  JSON.parse((await fetchWithHost(path, host, headers)).body)
+
+const html = { accept: 'text/html,application/xhtml+xml' }
+
+async function updateRow(body: Record<string, unknown>) {
+  await $fetch('/api/db', { method: 'POST', body, headers: { host: 'localhost' } })
+}
+
+describe('tenant context and lifecycle', async () => {
+  await setup({
+    rootDir: fileURLToPath(new URL('./fixtures/context', import.meta.url)),
+    browser: true,
+  })
+
+  /** The `tenancy:resolved` app hook calls in the browser, once the tenant is known. */
+  async function browserHookCalls(path: string, host: string): Promise<string[]> {
+    const page = await createPage()
+    const target = new URL(url(path))
+    target.hostname = host
+    await page.goto(target.href, { waitUntil: 'hydration' })
+    await page.waitForFunction(() => (window as { hookCalls?: string[] }).hookCalls?.length)
+    await page.waitForTimeout(100)
+    const calls = await page.evaluate(() => (window as { hookCalls?: string[] }).hookCalls)
+    await page.close()
+    return calls ?? []
+  }
+
+  describe('www and reserved subdomains', () => {
+    it('resolves www to the apex without asking the resolver', async () => {
+      expect(await json('/api/whoami', 'www.example.com')).toMatchObject({
+        tenant: null,
+        tenancy: { state: 'apex', host: 'www.example.com', rootDomain: 'example.com', subdomain: 'www' },
+      })
+      expect(await json('/api/calls', 'localhost')).not.toHaveProperty('www')
+    })
+
+    it('resolves a reserved subdomain to the apex without asking the resolver', async () => {
+      expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ tenant: null, tenancy: { state: 'apex', subdomain: 'app' } })
+      expect(await json('/api/calls', 'localhost')).not.toHaveProperty('app')
+    })
+  })
+
+  describe('server hooks', () => {
+    it('calls tenancy:resolved before the app\'s routes, for tenants and the apex', async () => {
+      expect(await json('/api/whoami', 'globex.localhost')).toMatchObject({ tenant: 'globex', hooked: 'tenant:globex' })
+      expect(await json('/api/whoami', 'localhost')).toMatchObject({ tenant: null, hooked: 'apex:' })
+      expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ hooked: 'apex:app' })
+    })
+
+    it('calls tenancy:unknown for an unknown host', async () => {
+      const res = await json('/api/whoami', 'nobody.localhost')
+      expect(res).toMatchObject({ tenant: null, tenancy: { state: 'unknown' }, hooked: null })
+      expect(await json('/api/unknown-hosts', 'localhost')).toContain('nobody.localhost')
+    })
+
+    it('calls tenancy:resolved for a page, and the app hook on the server', async () => {
+      const res = await fetchWithHost('/', 'globex.localhost', html)
+      expect(res.body).toMatch(/<p id="hook">\s*server:tenant:globex\s*<\/p>/)
+    })
+  })
+
+  describe('app hook', () => {
+    it('runs once in the browser on a server-rendered page', async () => {
+      expect(await browserHookCalls('/', 'globex.localhost')).toEqual(['client:tenant:globex'])
+    })
+
+    it('runs once the browser fetched the tenant of a prerendered page', async () => {
+      expect(await browserHookCalls('/prerendered', 'globex.localhost')).toEqual(['client:tenant:globex'])
+    })
+
+    it('runs on a page without server rendering', async () => {
+      expect(await browserHookCalls('/spa', 'globex.localhost')).toEqual(['client:tenant:globex'])
+      expect(await browserHookCalls('/spa', 'localhost')).toEqual(['client:apex:'])
+    })
+  })
+
+  describe('resolveTenancy', () => {
+    it('resolves the tenant on an ignored path on demand', async () => {
+      expect(await json('/api/ignored/whoami', 'globex.localhost')).toMatchObject({
+        before: null,
+        tenancy: { state: 'tenant', tenantId: 'globex' },
+        tenant: 'globex',
+        hooked: 'tenant:globex',
+      })
+    })
+
+    it('returns an unknown host instead of a 404', async () => {
+      expect(await json('/api/ignored/whoami', 'nobody.example.com')).toMatchObject({ tenancy: { state: 'unknown', reason: 'no-match' }, tenant: null })
+    })
+  })
+
+  describe('runWithTenant', () => {
+    it('keeps concurrent tenants apart across awaits, nesting, storage and cached functions', async () => {
+      const { results, outside, after } = await json('/api/task', 'localhost')
+      expect(results).toEqual([
+        { id: 'acme', seen: ['acme', 'acme', 'acme'], inner: 'initech', after: 'acme', job: 'job of acme', report: 'acme' },
+        { id: 'globex', seen: ['globex', 'globex', 'globex'], inner: 'initech', after: 'globex', job: 'job of globex', report: 'globex' },
+        { id: 'Acme:Corp', seen: ['Acme:Corp', 'Acme:Corp', 'Acme:Corp'], inner: 'initech', after: 'Acme:Corp', job: 'job of Acme:Corp', report: 'Acme:Corp' },
+      ])
+      expect(outside).toMatch(/needs a tenant/)
+      expect(after).toBeNull()
+    })
+
+    it('does not leak into the request that ran it', async () => {
+      expect(await json('/api/whoami', 'localhost')).toMatchObject({ contextTenant: null })
+    })
+  })
+
+  describe('tenant storage', () => {
+    it('keeps each tenant\'s keys apart', async () => {
+      await json('/api/storage?value=acme-note', 'acme.localhost')
+      await json('/api/storage?value=globex-note', 'globex.localhost')
+      expect(await json('/api/storage', 'acme.localhost')).toMatchObject({ value: 'acme-note' })
+      expect(await json('/api/storage', 'globex.localhost')).toMatchObject({ value: 'globex-note' })
+      expect(await json('/api/storage', 'initech.localhost')).toMatchObject({ value: null })
+    })
+
+    it('lists only the tenant\'s own keys', async () => {
+      await json('/api/storage?value=x&key=deep:nested', 'acme.localhost')
+      const { keys } = await json('/api/storage', 'acme.localhost')
+      expect(keys).toContain('note')
+      expect(keys).toContain('deep:nested')
+      expect(keys.every((key: string) => !key.includes('globex'))).toBe(true)
+    })
+
+    it('clears only the tenant\'s own keys', async () => {
+      await json('/api/storage?value=a&key=cleared:one', 'initech.localhost')
+      await json('/api/storage?value=b&key=kept', 'initech.localhost')
+      await json('/api/storage?value=globex-kept&key=cleared:one', 'globex.localhost')
+      expect((await json('/api/storage?clear=cleared', 'initech.localhost')).keys).toEqual(['kept'])
+      expect((await json('/api/storage?clear=', 'initech.localhost')).keys).toEqual([])
+      expect(await json('/api/storage?key=cleared:one', 'globex.localhost')).toMatchObject({ value: 'globex-kept' })
+    })
+
+    it('fails without a tenant instead of writing shared keys', async () => {
+      expect((await fetchWithHost('/api/storage?value=x', 'localhost')).status).toBe(404)
+    })
+  })
+
+  describe('tenant cached functions', () => {
+    it('caches per tenant, even with the same key', async () => {
+      const acme = await json('/api/cached', 'acme.localhost')
+      const globex = await json('/api/cached', 'globex.localhost')
+      expect(acme).toMatchObject({ tenant: 'acme', name: 'monthly' })
+      expect(globex).toMatchObject({ tenant: 'globex', name: 'monthly' })
+      expect(await json('/api/cached', 'acme.localhost')).toEqual(acme)
+    })
+
+    it('shares one call per tenant among concurrent requests', async () => {
+      const results = await Promise.all(['initech', 'hooli', 'initech', 'hooli'].map(id => json('/api/cached', `${id}.localhost`)))
+      expect(results.map(result => result.tenant)).toEqual(['initech', 'hooli', 'initech', 'hooli'])
+    })
+
+    it('fails without a tenant', async () => {
+      expect((await fetchWithHost('/api/cached', 'localhost')).status).toBe(404)
+    })
+  })
+
+  describe('lookup cache invalidation', () => {
+    it('drops a tenant by id', async () => {
+      expect(await json('/api/whoami', 'initech.localhost')).toMatchObject({ tenant: 'initech' })
+      // Without invalidation the cached answer stays.
+      await updateRow({ key: 'initech', row: null })
+      expect(await json('/api/whoami', 'initech.localhost')).toMatchObject({ tenant: 'initech' })
+      await updateRow({ key: 'initech', row: null, invalidate: { id: 'initech' } })
+      expect(await json('/api/whoami', 'initech.localhost')).toMatchObject({ tenant: null, tenancy: { state: 'unknown' } })
+    })
+
+    it('drops a host', async () => {
+      expect(await json('/api/whoami', 'umbrella.localhost')).toMatchObject({ tenant: null })
+      await updateRow({ key: 'umbrella', row: { id: 'umbrella', public: { name: 'Umbrella' } }, invalidate: { host: 'umbrella.localhost' } })
+      expect(await json('/api/whoami', 'umbrella.localhost')).toMatchObject({ tenant: 'umbrella' })
+    })
+  })
+
+  describe('primary-host redirects', () => {
+    it('redirects a page request to the tenant\'s primary host', async () => {
+      const res = await fetchWithHost('/about?tab=1', 'acme.localhost', html)
+      expect(res.status).toBe(302)
+      expect(res.headers.location).toBe('http://acme.test/about?tab=1')
+      expect(String(res.headers.vary).toLowerCase()).toContain('accept')
+    })
+
+    it('serves the primary host', async () => {
+      const res = await fetchWithHost('/about', 'acme.test', html)
+      expect(res.status).toBe(200)
+      expect(res.body).toMatch(/<p id="tenant">\s*acme\s*<\/p>/)
+    })
+
+    it('does not redirect API calls, other methods or requests without HTML', async () => {
+      expect((await fetchWithHost('/api/whoami', 'acme.localhost')).status).toBe(200)
+      expect((await fetchWithHost('/about', 'acme.localhost', { accept: 'application/json' })).status).toBe(200)
+      expect((await fetchWithHost('/about', 'acme.localhost', html, 'POST')).status).not.toBe(302)
+      expect((await fetchWithHost('/about', 'acme.localhost', html, 'HEAD')).status).toBe(302)
+    })
+
+    it('does not redirect to a host that is another tenant\'s', async () => {
+      const res = await fetchWithHost('/about', 'hooli.localhost', html)
+      expect(res.status).toBe(200)
+      expect(res.body).toMatch(/<p id="tenant">\s*hooli\s*<\/p>/)
+    })
+  })
+})

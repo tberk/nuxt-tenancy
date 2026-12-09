@@ -43,7 +43,42 @@ describe('resolveTenant', () => {
     it('only accepts known tenants when a tenant list is given', () => {
       const known = resolveOptions({ rootDomains: ['example.com'], tenants: ['acme'] })
       expect(resolveTenant('acme.example.com', known)).toMatchObject({ state: 'tenant', tenantId: 'acme' })
-      expect(resolveTenant('www.example.com', known)).toMatchObject({ state: 'unknown', reason: 'no-match' })
+      expect(resolveTenant('blog.example.com', known)).toMatchObject({ state: 'unknown', reason: 'no-match' })
+    })
+  })
+
+  describe('apex and reserved subdomains', () => {
+    const apex = resolveOptions({ rootDomains: ['example.com'], reservedSubdomains: ['app'], resolvers: ['customDomain', 'subdomain', 'path'], tenants: ['acme', 'www', 'app'] })
+
+    it('resolves www to the apex by default', () => {
+      expect(resolveTenant('www.example.com', resolveOptions({ rootDomains: ['example.com'] })))
+        .toEqual({ state: 'apex', tenantId: null, host: 'www.example.com', rootDomain: 'example.com', subdomain: 'www' })
+    })
+
+    it('makes www a tenant again with an empty list', () => {
+      expect(resolveTenant('www.example.com', resolveOptions({ rootDomains: ['example.com'], apexSubdomains: [] })))
+        .toMatchObject({ state: 'tenant', tenantId: 'www' })
+    })
+
+    it('never takes them as tenants, even when listed in tenants', () => {
+      expect(resolveTenant('www.example.com', apex)).toMatchObject({ state: 'apex', subdomain: 'www' })
+      expect(resolveTenant('app.example.com', apex)).toMatchObject({ state: 'apex', rootDomain: 'example.com', subdomain: 'app' })
+      expect(resolveTenant('acme.example.com', apex)).toMatchObject({ state: 'tenant', tenantId: 'acme' })
+    })
+
+    it('only covers a single label directly under a root domain', () => {
+      expect(resolveTenant('www.acme.example.com', apex)).toMatchObject({ state: 'unknown' })
+      expect(resolveTenant('www.other.com', apex)).toMatchObject({ state: 'unknown' })
+    })
+
+    it('lets a custom domain map them to a tenant', () => {
+      const mapped = resolveOptions({ rootDomains: ['example.com'], customDomains: { 'www.example.com': 'acme' } })
+      expect(resolveTenant('www.example.com', mapped)).toMatchObject({ state: 'tenant', tenantId: 'acme', resolver: 'customDomain' })
+    })
+
+    it('takes path tenants on www but not on a reserved subdomain', () => {
+      expect(resolveTenant('www.example.com', apex, { path: 'acme' })).toMatchObject({ state: 'tenant', tenantId: 'acme', resolver: 'path', pathPrefix: '/acme' })
+      expect(resolveTenant('app.example.com', apex, { path: 'acme' })).toMatchObject({ state: 'apex', subdomain: 'app' })
     })
   })
 

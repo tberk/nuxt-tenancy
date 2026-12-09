@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createTenantLookup, defineTenantResolver } from '../../src/runtime/server/lookup'
 import type { TenantLookupResult, TenantResolverDefinition } from '../../src/runtime/server/lookup'
 import { TenancyConfigError } from '../../src/runtime/shared'
+import { createStorage, prefixStorage } from 'unstorage'
 
 const event = {} as never
 
@@ -248,6 +249,314 @@ describe('createTenantLookup', () => {
       await lookup('evil.com', event)
       await lookup('evil.com', event)
       expect(resolve).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('invalidation', () => {
+    const path = (segment: string) => ({ rootDomain: 'example.com', subdomain: null, path: segment })
+
+    it('drops a host so the resolver is asked again', async () => {
+      const resolve = vi.fn().mockReturnValueOnce('acme').mockReturnValueOnce(null)
+      const lookup = createTenantLookup({ resolve })
+      expect(await lookup.lookup('acme.io', event)).toBe('acme')
+      await lookup.invalidate({ host: 'ACME.io:443' })
+      expect(await lookup.lookup('acme.io', event)).toBeNull()
+      expect(resolve).toHaveBeenCalledTimes(2)
+    })
+
+    it('drops a host with the paths on it, or one path', async () => {
+      const resolve = vi.fn((host: string, _event: unknown, match: { path: string | null }) => match.path ?? host)
+      const lookup = createTenantLookup({ resolve })
+      await lookup.lookup('example.com', event, path('acme'))
+      await lookup.lookup('example.com', event, path('globex'))
+      await lookup.lookup('acme.io', event)
+      await lookup.invalidate({ host: 'Example.com', path: 'Acme' })
+      expect(lookup.size).toBe(2)
+      await lookup.invalidate({ host: 'example.com' })
+      expect(lookup.size).toBe(1)
+    })
+
+    it('drops every host and path of a tenant id', async () => {
+      const resolve = vi.fn((host: string, _event: unknown, match: { path: string | null }) =>
+        host === 'globex.io' ? { id: 'globex' } : match.path === 'acme' || host.startsWith('acme') ? { id: 'acme', public: {} } : null)
+      const lookup = createTenantLookup({ resolve })
+      await lookup.lookup('acme.io', event)
+      await lookup.lookup('acme.example.com', event)
+      await lookup.lookup('example.com', event, path('acme'))
+      await lookup.lookup('globex.io', event)
+      await lookup.lookup('evil.com', event)
+      expect(lookup.size).toBe(5)
+      await lookup.invalidate({ id: 'acme' })
+      expect(lookup.size).toBe(2)
+    })
+
+    it('keeps a lookup that was running out of the cache, and new requests out of it', async () => {
+      const first = deferred<string | null>()
+      const resolve = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce(null)
+      const lookup = createTenantLookup({ resolve })
+      const stale = lookup.lookup('acme.io', event)
+      await Promise.resolve()
+      await lookup.invalidate({ id: 'acme' })
+      // Asked after the invalidation: a call of its own, not the stale one.
+      const fresh = lookup.lookup('acme.io', event)
+      first.resolve('acme')
+      expect(await stale).toBe('acme')
+      expect(await fresh).toBeNull()
+      expect(resolve).toHaveBeenCalledTimes(2)
+      // The stale answer was not cached.
+      expect(await lookup.lookup('acme.io', event)).toBeNull()
+      expect(resolve).toHaveBeenCalledTimes(2)
+    })
+
+    it('clears everything', async () => {
+      const lookup = createTenantLookup({ resolve: (host: string) => host === 'acme.io' ? 'acme' : null })
+      await lookup.lookup('acme.io', event)
+      await lookup.lookup('evil.com', event)
+      await lookup.clear()
+      expect(lookup.size).toBe(0)
+    })
+
+    it('rejects a target that is neither an id nor a host', async () => {
+      const lookup = createTenantLookup({ resolve: () => null })
+      await expect(lookup.invalidate({} as never)).rejects.toThrow(TypeError)
+      await expect(lookup.invalidate({ host: 'not a host' })).rejects.toThrow(TypeError)
+      await expect(lookup.invalidate({ host: 'example.com', path: 'acme/pricing' })).rejects.toThrow(TypeError)
+    })
+  })
+
+  describe('store', () => {
+    function memoryStore() {
+      const data = new Map<string, unknown>()
+      return {
+        data,
+        getItem: vi.fn(async (key: string) => data.has(key) ? structuredClone(data.get(key)) : null),
+        setItem: vi.fn(async (key: string, value: unknown) => void data.set(key, structuredClone(value))),
+        removeItem: vi.fn(async (key: string) => void data.delete(key)),
+        getKeys: vi.fn(async (base: string) => [...data.keys()].filter(key => key.startsWith(`${base}:`))),
+      }
+    }
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
+    it('shares tenants between instances', async () => {
+      const store = memoryStore()
+      const resolve = vi.fn(() => ({ id: 'acme', public: { name: 'Acme' }, plan: 'pro' }))
+      const one = createTenantLookup({ resolve, cache: { store } })
+      const two = createTenantLookup({ resolve, cache: { store: () => store } })
+      expect(await one.lookup('acme.io', event)).toMatchObject({ id: 'acme' })
+      await flush()
+      const tenant = await two.lookup('acme.io', event)
+      expect(tenant).toEqual({ id: 'acme', public: { name: 'Acme' }, plan: 'pro' })
+      expect(Object.isFrozen(tenant)).toBe(true)
+      expect(resolve).toHaveBeenCalledTimes(1)
+      expect([...store.data.keys()].sort()).toEqual(['hosts:acme.io', 'tenants:acme'])
+    })
+
+    it('shares tenant ids', async () => {
+      const store = memoryStore()
+      const resolve = vi.fn(() => 'acme')
+      await createTenantLookup({ resolve, cache: { store } }).lookup('acme.io', event)
+      await flush()
+      expect(await createTenantLookup({ resolve, cache: { store } }).lookup('acme.io', event)).toBe('acme')
+      expect(resolve).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps hosts without a tenant out of the store', async () => {
+      const store = memoryStore()
+      const lookup = createTenantLookup({ resolve: () => null, cache: { store } })
+      for (let index = 0; index < 20; index++)
+        await lookup.lookup(`x${index}.evil.com`, event)
+      await flush()
+      expect(store.setItem).not.toHaveBeenCalled()
+    })
+
+    it('keeps paths apart from hosts in the store', async () => {
+      const store = memoryStore()
+      await createTenantLookup({ resolve: () => 'acme', cache: { store } }).lookup('example.com', event, { rootDomain: 'example.com', subdomain: null, path: 'acme' })
+      await flush()
+      expect([...store.data.keys()].sort()).toEqual(['paths:example.com:acme', 'tenants:acme'])
+      const other = createTenantLookup({ resolve: () => null, cache: { store } })
+      expect(await other.lookup('example.com', event)).toBeNull()
+    })
+
+    it('ignores expired entries and entries that do not match', async () => {
+      const time = clock()
+      const store = memoryStore()
+      const marker = (token: string, expires = 10_000) => ({ token, expires })
+      // Names another tenant than its data.
+      store.data.set('hosts:acme.io', { id: 'acme', tenant: { id: 'globex', public: {} }, token: 't', expires: 10_000 })
+      store.data.set('tenants:acme', marker('t'))
+      // Its marker expired.
+      store.data.set('hosts:old.io', { id: 'old', tenant: null, token: 't', expires: 10_000 })
+      store.data.set('tenants:old', marker('t', 5))
+      // Written under an earlier marker.
+      store.data.set('hosts:moved.io', { id: 'moved', tenant: null, token: 'before', expires: 10_000 })
+      store.data.set('tenants:moved', marker('after'))
+      // Expired itself.
+      store.data.set('hosts:gone.io', { id: 'gone', tenant: null, token: 't', expires: 5 })
+      store.data.set('tenants:gone', marker('t'))
+      // Data that is not a tenant.
+      store.data.set('hosts:bad.io', { id: 'bad', tenant: { id: 'bad', public: 'x' }, token: 't', expires: 10_000 })
+      store.data.set('tenants:bad', marker('t'))
+      // Valid.
+      store.data.set('hosts:ok.io', { id: 'ok', tenant: null, token: 't', expires: 10_000 })
+      store.data.set('tenants:ok', marker('t'))
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const resolve = vi.fn(() => null)
+      const lookup = createTenantLookup({ resolve, cache: { store } }, time)
+      time.advance(10)
+      for (const host of ['acme.io', 'old.io', 'moved.io', 'gone.io', 'bad.io'])
+        expect(await lookup.lookup(host, event)).toBeNull()
+      expect(await lookup.lookup('ok.io', event)).toBe('ok')
+      // Invalid data is logged, and the resolver asked instead.
+      expect(resolve).toHaveBeenCalledTimes(5)
+      expect(error).toHaveBeenCalledTimes(1)
+      error.mockRestore()
+    })
+
+    it('keeps the data of each host of a tenant', async () => {
+      const store = memoryStore()
+      const resolve = vi.fn((host: string) => ({ id: 'acme', site: { url: `https://${host}` } }))
+      const one = createTenantLookup({ resolve, cache: { store } })
+      await one.lookup('acme.com', event)
+      await flush()
+      await one.lookup('acme.de', event)
+      await flush()
+      const two = createTenantLookup({ resolve, cache: { store } })
+      expect(await two.lookup('acme.com', event)).toMatchObject({ site: { url: 'https://acme.com' } })
+      expect(await two.lookup('acme.de', event)).toMatchObject({ site: { url: 'https://acme.de' } })
+      expect(resolve).toHaveBeenCalledTimes(2)
+    })
+
+    it('encodes hosts and ids that are not safe keys', async () => {
+      const store = memoryStore()
+      await createTenantLookup({ resolve: () => 'Acme:1', cache: { store } }).lookup('[::1]', event)
+      await flush()
+      expect([...store.data.keys()].sort()).toEqual(['hosts:~5b3a3a315d', 'tenants:~41636d653a31'])
+    })
+
+    it('falls back to the resolver when the store fails', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const store = { getItem: vi.fn().mockRejectedValue(new Error('down')), setItem: vi.fn().mockRejectedValue(new Error('down')), removeItem: vi.fn() }
+      const lookup = createTenantLookup({ resolve: () => 'acme', cache: { store } })
+      expect(await lookup.lookup('acme.io', event)).toBe('acme')
+      await flush()
+      expect(error).toHaveBeenCalledTimes(2)
+      error.mockRestore()
+    })
+
+    it('removes a tenant from the store for every host', async () => {
+      const store = memoryStore()
+      const resolve = vi.fn().mockReturnValue({ id: 'acme' })
+      const one = createTenantLookup({ resolve, cache: { store } })
+      await one.lookup('acme.io', event)
+      await one.lookup('acme.example.com', event)
+      await one.invalidate({ id: 'acme' })
+      resolve.mockReturnValue(null)
+      const two = createTenantLookup({ resolve, cache: { store } })
+      expect(await two.lookup('acme.io', event)).toBeNull()
+      expect(await two.lookup('acme.example.com', event)).toBeNull()
+    })
+
+    it('removes a host from the store, after writes that have not landed', async () => {
+      const store = memoryStore()
+      const resolve = vi.fn().mockReturnValueOnce('acme').mockReturnValue(null)
+      const one = createTenantLookup({ resolve, cache: { store } })
+      await one.lookup('acme.io', event)
+      // The write to the store is still on its way.
+      await one.invalidate({ host: 'acme.io' })
+      expect(store.data.get('hosts:acme.io')).toEqual({ invalidated: expect.any(Number), expires: expect.any(Number) })
+      expect(await createTenantLookup({ resolve, cache: { store } }).lookup('acme.io', event)).toBeNull()
+    })
+
+    it('makes lookups wait for removals', async () => {
+      const store = memoryStore()
+      store.data.set('hosts:acme.io', { id: 'acme', tenant: null, token: 't', expires: Date.now() + 60_000 })
+      store.data.set('tenants:acme', { token: 't', expires: Date.now() + 60_000 })
+      // Without the invalidation, the store has the tenant.
+      expect(await createTenantLookup({ resolve: () => null, cache: { store } }).lookup('acme.io', event)).toBe('acme')
+      const removal = deferred<undefined>()
+      store.setItem.mockImplementationOnce(async (key: string, value: unknown) => {
+        await removal.promise
+        store.data.set(key, structuredClone(value))
+      })
+      const resolve = vi.fn(() => null)
+      const lookup = createTenantLookup({ resolve, cache: { store } })
+      const invalidating = lookup.invalidate({ id: 'acme' })
+      const found = lookup.lookup('acme.io', event)
+      await flush()
+      removal.resolve(undefined)
+      await invalidating
+      expect(await found).toBeNull()
+    })
+
+    it('keeps answers that started before an invalidation elsewhere out of the store', async () => {
+      const store = memoryStore()
+      const time = clock()
+      time.advance(1_000)
+      const answer = deferred<string>()
+      // One instance is still asking the resolver when another invalidates.
+      const one = createTenantLookup({ resolve: () => answer.promise, cache: { store } }, { now: time.now })
+      const two = createTenantLookup({ resolve: () => 'acme', cache: { store } }, { now: time.now })
+      const stale = one.lookup('acme.io', event)
+      time.advance(10)
+      await two.invalidate({ id: 'acme' })
+      answer.resolve('acme')
+      expect(await stale).toBe('acme')
+      await flush()
+      expect(store.data.has('hosts:acme.io')).toBe(false)
+
+      // By host, too.
+      const host = deferred<string>()
+      const three = createTenantLookup({ resolve: () => host.promise, cache: { store } }, { now: time.now })
+      const late = three.lookup('acme.io', event)
+      time.advance(10)
+      await two.invalidate({ host: 'acme.io' })
+      host.resolve('acme')
+      await late
+      await flush()
+      expect(store.data.get('hosts:acme.io')).not.toHaveProperty('id')
+
+      // Lookups that start after it write as before.
+      time.advance(10)
+      await createTenantLookup({ resolve: () => 'acme', cache: { store } }, { now: time.now }).lookup('acme.io', event)
+      await flush()
+      expect(store.data.get('hosts:acme.io')).toMatchObject({ id: 'acme' })
+      expect(await createTenantLookup({ resolve: () => null, cache: { store } }, { now: time.now }).lookup('acme.io', event)).toBe('acme')
+    })
+
+    it('clears its own keys from the store and no other', async () => {
+      const store = memoryStore()
+      store.data.set('sessions:abc', 'kept')
+      const lookup = createTenantLookup({ resolve: () => 'acme', cache: { store } })
+      await lookup.lookup('acme.io', event)
+      await flush()
+      expect(store.data.size).toBeGreaterThan(1)
+      await lookup.clear()
+      expect([...store.data.keys()]).toEqual(['sessions:abc'])
+    })
+
+    it('clears its own keys from Nitro storage below a base', async () => {
+      const storage = createStorage()
+      await storage.setItem('other:hosts:acme.io', 'kept')
+      await storage.setItem('hosts', 'kept too')
+      const lookup = createTenantLookup({ resolve: () => 'acme', cache: { store: prefixStorage(storage, 'tenancy') } })
+      await lookup.lookup('acme.io', event)
+      await flush()
+      expect(await storage.getKeys('tenancy')).not.toEqual([])
+      await lookup.clear()
+      expect((await storage.getKeys()).sort()).toEqual(['hosts', 'other:hosts:acme.io'])
+    })
+
+    it('is not used when the cache is off', async () => {
+      const store = memoryStore()
+      await createTenantLookup({ resolve: () => 'acme', cache: { store, maxAge: 0 } }).lookup('acme.io', event)
+      await flush()
+      expect(store.getItem).not.toHaveBeenCalled()
+      expect(store.setItem).not.toHaveBeenCalled()
+    })
+
+    it('rejects a store without the storage methods', () => {
+      expect(() => createTenantLookup({ resolve: () => null, cache: { store: { getItem() {} } as never } })).toThrow(/cache.store/)
     })
   })
 })

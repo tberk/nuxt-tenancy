@@ -6,5 +6,6 @@ export default defineEventHandler((event) => {
     tenant: getTenant(event)?.id ?? null,
     prefix: tenancy?.state === 'tenant' ? tenancy.pathPrefix ?? null : null,
     path: event.url?.pathname,
+    hooked: event.context.hooked ?? null,
   }
 })

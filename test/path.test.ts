@@ -26,7 +26,7 @@ describe('tenants in the path', async () => {
   describe('resolution', () => {
     it('finds the tenant in the first path segment of a root domain', async () => {
       const res = await fetchWithHost('/acme/api/tenant', 'localhost')
-      expect(JSON.parse(res.body)).toEqual({ tenant: 'acme', prefix: '/acme', path: '/api/tenant' })
+      expect(JSON.parse(res.body)).toEqual({ tenant: 'acme', prefix: '/acme', path: '/api/tenant', hooked: 'acme' })
       expect(JSON.parse((await fetchWithHost('/acme/api/secret', 'localhost')).body).secret).toBe('acme-server-only-secret')
       expect(JSON.parse((await fetchWithHost('/globex/api/secret', 'localhost')).body).secret).toBeNull()
       expect((await fetchWithHost('/api/secret', 'localhost')).status).toBe(404)
@@ -49,6 +49,11 @@ describe('tenants in the path', async () => {
       expect((await fetchWithHost('/ACME/api/tenant', 'localhost')).status).toBe(404)
     })
 
+    it('works on www of a root domain, which is the apex', async () => {
+      expect(JSON.parse((await fetchWithHost('/globex/api/tenant', 'www.example.com')).body)).toMatchObject({ tenant: 'globex', prefix: '/globex', hooked: 'globex' })
+      expect(JSON.parse((await fetchWithHost('/api/tenant', 'www.example.com')).body)).toMatchObject({ tenant: null, hooked: 'apex' })
+    })
+
     it('works on every root domain, and only there', async () => {
       expect(JSON.parse((await fetchWithHost('/globex/api/tenant', 'example.com')).body).tenant).toBe('globex')
       // An unknown host stays unknown, whatever its path.
@@ -62,7 +67,7 @@ describe('tenants in the path', async () => {
       for (const path of ['/acme/../globex/api/tenant', '/acme/%2e%2e/globex/api/tenant', '/acme/./../globex/api/tenant']) {
         const body = JSON.parse((await fetchWithHost(path, 'localhost')).body)
         // The path is the one of `globex`, as a browser would request it.
-        expect(body).toEqual({ tenant: 'globex', prefix: '/globex', path: '/api/tenant' })
+        expect(body).toMatchObject({ tenant: 'globex', prefix: '/globex', path: '/api/tenant' })
       }
     })
 
