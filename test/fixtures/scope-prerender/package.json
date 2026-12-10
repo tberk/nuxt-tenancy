@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "name": "nuxt-tenancy-fixture-scope-prerender",
+  "type": "module"
+}

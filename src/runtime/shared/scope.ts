@@ -9,6 +9,16 @@ export function isTenancyScope(value: unknown): value is TenancyScope {
 }
 
 /**
+ * The route middleware that carry a rule's scope to the app. Nuxt gives the
+ * app a fixed set of route rule keys, with `appMiddleware` among them and no
+ * `tenancy`, so the scope of a rule is written as entries of these two names.
+ */
+export const SCOPE_MIDDLEWARE = {
+  tenant: 'nuxt-tenancy-scope-tenant',
+  apex: 'nuxt-tenancy-scope-apex',
+} as const
+
+/**
  * Whether a route or page with the given scope is served to a request that
  * resolved this way. The server and the app both decide with it.
  *
@@ -85,4 +95,81 @@ export function checkScopeRules(routeRules: Record<string, unknown>): { errors: 
       warnings.push({ route, message: `The route rule of "${route}" sets "tenancy" next to ${answered.map(name => `"${name}"`).join(' and ')}. Nitro answers that rule before the tenant is resolved, so the scope is not checked there and every host gets the ${answered.join(' and ')}.` })
   }
   return { errors, warnings }
+}
+
+/** The `appMiddleware` route rule as a record, however it was written. */
+function toMiddlewareRecord(value: unknown): Record<string, boolean> {
+  if (typeof value === 'string')
+    return { [value]: true }
+  if (Array.isArray(value))
+    return Object.fromEntries(value.map(name => [String(name), true]))
+  return value && typeof value === 'object' ? { ...value as Record<string, boolean> } : {}
+}
+
+/**
+ * Write the scope of every `tenancy` rule into its `appMiddleware` rule, next
+ * to the entries the app set, and return the rules that changed in a new
+ * object. Both entries are always written, as `true` or `false`: route rules
+ * merge, and a `false` entry takes a middleware away again, so `'any'` on
+ * `/app/login` resets a `'tenant'` on `/app/**` in the app as on the server.
+ *
+ * Rules with an invalid scope are left alone. The build fails on those.
+ */
+export function withScopeMiddleware<T extends Record<string, unknown>>(routeRules: T): T {
+  const result: Record<string, unknown> = { ...routeRules }
+  for (const [route, value] of Object.entries(routeRules)) {
+    const rule = (value ?? {}) as { tenancy?: unknown, appMiddleware?: unknown }
+    if (!isTenancyScope(rule.tenancy))
+      continue
+    result[route] = {
+      ...rule,
+      appMiddleware: {
+        ...toMiddlewareRecord(rule.appMiddleware),
+        [SCOPE_MIDDLEWARE.tenant]: rule.tenancy === 'tenant',
+        [SCOPE_MIDDLEWARE.apex]: rule.tenancy === 'apex',
+      },
+    }
+  }
+  return result as T
+}
+
+/**
+ * The scope that the `tenancy` rules of a path give it, read in the app from
+ * the merged `appMiddleware` rule that {@link withScopeMiddleware} wrote.
+ */
+export function getRuleScope(appMiddleware: unknown): TenancyScope | undefined {
+  const entries = (appMiddleware && typeof appMiddleware === 'object' ? appMiddleware : {}) as Record<string, unknown>
+  if (entries[SCOPE_MIDDLEWARE.tenant])
+    return 'tenant'
+  if (entries[SCOPE_MIDDLEWARE.apex])
+    return 'apex'
+  return undefined
+}
+
+/** A page as the build sees it: the part of Nuxt's page type that is read. */
+export interface ScopedPage {
+  path: string
+  file?: string
+  meta?: Record<string, unknown>
+  children?: ScopedPage[]
+}
+
+/**
+ * Check the scope that pages set with `definePageMeta({ tenancy })`, as far
+ * as the build can read it: a value that is not written out in the page, such
+ * as a variable, is only known in the app. An invalid value is an error.
+ * `describeFile` words a page's file for the message, such as by a relative
+ * path.
+ */
+export function checkScopePages(pages: ScopedPage[], describeFile: (file: string) => string = file => file, parent = ''): ScopeRuleIssue[] {
+  const errors: ScopeRuleIssue[] = []
+  for (const page of pages) {
+    const route = page.path.startsWith('/') ? page.path : `${parent.replace(/\/$/, '')}/${page.path}`
+    const scope = page.meta?.tenancy
+    if (scope !== undefined && scope !== null && !isTenancyScope(scope))
+      errors.push({ route, message: `The page meta "tenancy" of "${route}"${page.file ? ` (${describeFile(page.file)})` : ''} must be one of ${TENANCY_SCOPES.map(scope => `"${scope}"`).join(', ')}. Got ${JSON.stringify(scope) ?? String(scope)}.` })
+    if (page.children?.length)
+      errors.push(...checkScopePages(page.children, describeFile, route))
+  }
+  return errors
 }

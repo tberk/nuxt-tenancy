@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkScopeRules, getScopePath, isInScope, isTenancyScope, stripBase } from '../../src/runtime/shared'
+import { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope, isTenancyScope, SCOPE_MIDDLEWARE, stripBase, withScopeMiddleware } from '../../src/runtime/shared'
 import type { Tenancy } from '../../src/runtime/shared'
 
 const tenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.example.com', resolver: 'subdomain' }
@@ -128,5 +128,97 @@ describe('checkScopeRules', () => {
       '/old': { tenancy: 'any', redirect: '/new' },
       '/kept': { tenancy: 'tenant', redirect: false },
     }).warnings).toEqual([])
+  })
+})
+
+describe('withScopeMiddleware', () => {
+  const { tenant: forTenant, apex: forApex } = SCOPE_MIDDLEWARE
+
+  it('writes the scope of a rule into its appMiddleware', () => {
+    expect(withScopeMiddleware({
+      '/app/**': { tenancy: 'tenant' },
+      '/pricing': { tenancy: 'apex' },
+      '/app/login': { tenancy: 'any' },
+    })).toEqual({
+      '/app/**': { tenancy: 'tenant', appMiddleware: { [forTenant]: true, [forApex]: false } },
+      '/pricing': { tenancy: 'apex', appMiddleware: { [forTenant]: false, [forApex]: true } },
+      '/app/login': { tenancy: 'any', appMiddleware: { [forTenant]: false, [forApex]: false } },
+    })
+  })
+
+  it('keeps the middleware the app set, however it was written', () => {
+    const scope = { [forTenant]: true, [forApex]: false }
+    const rules = withScopeMiddleware({
+      '/a': { tenancy: 'tenant', appMiddleware: 'auth' },
+      '/b': { tenancy: 'tenant', appMiddleware: ['auth', 'audit'] },
+      '/c': { tenancy: 'tenant', appMiddleware: { auth: true, audit: false } },
+    })
+    expect(rules['/a'].appMiddleware).toEqual({ auth: true, ...scope })
+    expect(rules['/b'].appMiddleware).toEqual({ auth: true, audit: true, ...scope })
+    expect(rules['/c'].appMiddleware).toEqual({ auth: true, audit: false, ...scope })
+  })
+
+  it('leaves rules without a scope, and with an invalid one, as they are', () => {
+    const rules = {
+      '/blog/**': { swr: 60, appMiddleware: 'auth' },
+      '/typo': { tenancy: 'tenants' },
+      '/empty': undefined,
+    }
+    const result = withScopeMiddleware(rules)
+    expect(result).toEqual(rules)
+    expect(result['/blog/**']).toBe(rules['/blog/**'])
+  })
+
+  it('returns new objects, and gives the same result when applied again', () => {
+    const rules = { '/app/**': { tenancy: 'tenant', appMiddleware: ['auth'] } }
+    const once = withScopeMiddleware(rules)
+    expect(once).not.toBe(rules)
+    expect(rules['/app/**']).toEqual({ tenancy: 'tenant', appMiddleware: ['auth'] })
+    expect(withScopeMiddleware(once)).toEqual(once)
+  })
+})
+
+describe('getRuleScope', () => {
+  const { tenant: forTenant, apex: forApex } = SCOPE_MIDDLEWARE
+
+  it('reads the scope back from the appMiddleware of a route', () => {
+    expect(getRuleScope({ [forTenant]: true, [forApex]: false })).toBe('tenant')
+    expect(getRuleScope({ [forTenant]: false, [forApex]: true, auth: true })).toBe('apex')
+  })
+
+  it('reads no scope when both are off, as after a reset with "any"', () => {
+    expect(getRuleScope({ [forTenant]: false, [forApex]: false })).toBeUndefined()
+  })
+
+  it('reads no scope from the middleware of the app alone, or from none', () => {
+    expect(getRuleScope({ auth: true })).toBeUndefined()
+    expect(getRuleScope(undefined)).toBeUndefined()
+    expect(getRuleScope(null)).toBeUndefined()
+    expect(getRuleScope('auth')).toBeUndefined()
+  })
+})
+
+describe('checkScopePages', () => {
+  it('accepts pages with a valid scope or none', () => {
+    expect(checkScopePages([
+      { path: '/', meta: {} },
+      { path: '/pricing', meta: { tenancy: 'apex' } },
+      { path: '/app', meta: { tenancy: 'tenant' }, children: [{ path: 'login', meta: { tenancy: 'any' } }, { path: '' }] },
+      { path: '/about' },
+    ])).toEqual([])
+  })
+
+  it('reports a value that is not a scope, with the route and the file', () => {
+    const errors = checkScopePages([{ path: '/pricing', file: '/app/pages/pricing.vue', meta: { tenancy: 'apx' } }])
+    expect(errors).toHaveLength(1)
+    expect(errors[0]!.route).toBe('/pricing')
+    expect(errors[0]!.message).toBe('The page meta "tenancy" of "/pricing" (/app/pages/pricing.vue) must be one of "tenant", "apex", "any". Got "apx".')
+    expect(checkScopePages([{ path: '/pricing', file: '/app/pages/pricing.vue', meta: { tenancy: 'apx' } }], file => file.slice(5))[0]!.message).toContain('(pages/pricing.vue)')
+  })
+
+  it('reports child pages by their full path', () => {
+    const errors = checkScopePages([{ path: '/app', children: [{ path: 'settings', meta: { tenancy: true } }, { path: '/elsewhere', meta: { tenancy: 1 } }] }])
+    expect(errors.map(issue => issue.route)).toEqual(['/app/settings', '/elsewhere'])
+    expect(errors[0]!.message).toContain('Got true.')
   })
 })
