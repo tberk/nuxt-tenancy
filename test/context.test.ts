@@ -41,7 +41,7 @@ describe('tenant context and lifecycle', async () => {
     })
 
     it('resolves a reserved subdomain to the apex without asking the resolver', async () => {
-      expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ tenant: null, tenancy: { state: 'apex', subdomain: 'app' } })
+      expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ tenant: null, tenancy: { state: 'apex', subdomain: 'app', reserved: true } })
       expect(await json('/api/calls', 'localhost')).not.toHaveProperty('app')
     })
   })

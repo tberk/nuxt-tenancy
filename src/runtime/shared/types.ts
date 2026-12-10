@@ -315,6 +315,12 @@ export type Tenancy
      * `apexSubdomains` or `reservedSubdomains`. Left out on the root domain.
      */
     subdomain?: string
+    /**
+     * Set for a host in `reservedSubdomains`, such as `admin.example.com`. It
+     * has no tenant, like the apex, but is not served the routes and pages
+     * that are scoped to `'apex'`.
+     */
+    reserved?: true
   }
   | {
     state: 'unknown'

@@ -66,6 +66,13 @@ describe('resolveTenant', () => {
       expect(resolveTenant('acme.example.com', apex)).toMatchObject({ state: 'tenant', tenantId: 'acme' })
     })
 
+    it('marks a reserved subdomain, and nothing else, as reserved', () => {
+      expect(resolveTenant('app.example.com', apex))
+        .toEqual({ state: 'apex', tenantId: null, host: 'app.example.com', rootDomain: 'example.com', subdomain: 'app', reserved: true })
+      expect(resolveTenant('www.example.com', apex)).not.toHaveProperty('reserved')
+      expect(resolveTenant('example.com', apex)).not.toHaveProperty('reserved')
+    })
+
     it('only covers a single label directly under a root domain', () => {
       expect(resolveTenant('www.acme.example.com', apex)).toMatchObject({ state: 'unknown' })
       expect(resolveTenant('www.other.com', apex)).toMatchObject({ state: 'unknown' })

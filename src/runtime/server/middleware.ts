@@ -61,12 +61,12 @@ function readHeader(event: RequestEvent, name: string): string | null {
  * The error page and the tenancy endpoint are never scoped: the first renders
  * the 404 that this check answers, and the app asks the second on every host.
  */
-function checkScope(event: RequestEvent, options: ResolvedTenancyOptions, tenancy: Tenancy, pathname: string): void {
+function checkScope(event: RequestEvent, tenancy: Tenancy, pathname: string): void {
   const path = stripBase(pathname, dispatcher.getAppConfig().baseURL)
   if (path === NUXT_ERROR_PATH || path === TENANCY_ENDPOINT)
     return
   const { tenancy: scope } = matchRouteRules(getScopePath(path), event.req.method) as { tenancy?: unknown }
-  if (!isInScope(scope, tenancy, options))
+  if (!isInScope(scope, tenancy))
     throw createError({ status: 404, statusText: 'Not Found' })
 }
 
@@ -123,7 +123,7 @@ export default defineEventHandler(async (event) => {
     // The path has no prefix here, so it is the one route rules are matched
     // by. Checked once the header and the base URL are set, which the error
     // page of the 404 finds the tenant by.
-    checkScope(event, options, carried.tenancy, getURL(event)?.pathname ?? '')
+    checkScope(event, carried.tenancy, getURL(event)?.pathname ?? '')
     if (options.siteConfig)
       applyTenantSiteConfig(event, carried.tenant, carried.tenancy, readRequestHost(event, options))
     await runHook(event, carried.tenancy, carried.tenant, false)
@@ -163,7 +163,7 @@ export default defineEventHandler(async (event) => {
   const dispatched = result.tenancy.state === 'tenant' && !!result.tenancy.pathPrefix && !isErrorPage
   const rejected = result.tenancy.state === 'unknown' && options.unknownHost === '404'
   if (!dispatched && !rejected)
-    checkScope(event, options, result.tenancy, pathname)
+    checkScope(event, result.tenancy, pathname)
 
   if (options.redirectToPrimaryHost && !isErrorPage) {
     let location: string | null

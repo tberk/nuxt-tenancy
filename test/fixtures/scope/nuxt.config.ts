@@ -14,6 +14,11 @@ export default defineNuxtConfig({
     // Opens one route below a pattern that has a scope.
     '/api/tenant/open': { tenancy: 'any' },
     '/api/apex/**': { tenancy: 'apex' },
+    // Pages that set their scope with definePageMeta, rendered without the
+    // server and from the cache.
+    '/spa': { ssr: false },
+    '/cached': { swr: 60 },
+    '/static': { prerender: true },
     // Ignored paths are not resolved, so they have no scope to check.
     '/healthz': { tenancy: 'tenant' },
   },
@@ -22,6 +27,6 @@ export default defineNuxtConfig({
     rootDomains: ['localhost'],
     tenants: ['acme', 'globex'],
     reservedSubdomains: ['admin'],
-    ignorePaths: ['/healthz'],
+    ignorePaths: ['/healthz', '/ignored'],
   },
 })

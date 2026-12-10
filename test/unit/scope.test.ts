@@ -2,42 +2,36 @@ import { describe, expect, it } from 'vitest'
 import { checkScopeRules, getScopePath, isInScope, isTenancyScope, stripBase } from '../../src/runtime/shared'
 import type { Tenancy } from '../../src/runtime/shared'
 
-const options = { apexSubdomains: ['www'] }
-
 const tenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.example.com', resolver: 'subdomain' }
 const pathTenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'example.com', resolver: 'path', pathPrefix: '/acme' }
 const apex: Tenancy = { state: 'apex', tenantId: null, host: 'example.com', rootDomain: 'example.com' }
 const www: Tenancy = { state: 'apex', tenantId: null, host: 'www.example.com', rootDomain: 'example.com', subdomain: 'www' }
-const reserved: Tenancy = { state: 'apex', tenantId: null, host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin' }
+const reserved: Tenancy = { state: 'apex', tenantId: null, host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin', reserved: true }
 const unknown: Tenancy = { state: 'unknown', tenantId: null, host: 'evil.test', reason: 'no-match' }
 
 describe('isInScope', () => {
   it.each([undefined, null, 'any'])('serves every request with the scope %j', (scope) => {
     for (const tenancy of [tenant, pathTenant, apex, www, reserved, unknown])
-      expect(isInScope(scope, tenancy, options)).toBe(true)
+      expect(isInScope(scope, tenancy)).toBe(true)
   })
 
   it('serves "tenant" to tenants, however they were found', () => {
-    expect(isInScope('tenant', tenant, options)).toBe(true)
-    expect(isInScope('tenant', pathTenant, options)).toBe(true)
+    expect(isInScope('tenant', tenant)).toBe(true)
+    expect(isInScope('tenant', pathTenant)).toBe(true)
     for (const tenancy of [apex, www, reserved, unknown])
-      expect(isInScope('tenant', tenancy, options)).toBe(false)
+      expect(isInScope('tenant', tenancy)).toBe(false)
   })
 
   it('serves "apex" to the root domains and their apex subdomains', () => {
-    expect(isInScope('apex', apex, options)).toBe(true)
-    expect(isInScope('apex', www, options)).toBe(true)
+    expect(isInScope('apex', apex)).toBe(true)
+    expect(isInScope('apex', www)).toBe(true)
     for (const tenancy of [tenant, pathTenant, reserved, unknown])
-      expect(isInScope('apex', tenancy, options)).toBe(false)
-  })
-
-  it('serves a reserved subdomain as the apex once it is an apex subdomain', () => {
-    expect(isInScope('apex', reserved, { apexSubdomains: ['www', 'admin'] })).toBe(true)
+      expect(isInScope('apex', tenancy)).toBe(false)
   })
 
   it.each(['tenants', 'Tenant', '', true, false, 0, {}])('serves no request with the invalid scope %j', (scope) => {
     for (const tenancy of [tenant, apex, unknown])
-      expect(isInScope(scope, tenancy, options)).toBe(false)
+      expect(isInScope(scope, tenancy)).toBe(false)
   })
 })
 

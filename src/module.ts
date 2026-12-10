@@ -1,6 +1,6 @@
 import { relative, resolve } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
-import { addImports, addPlugin, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
+import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
 import { checkScopeRules, getCacheHeaders, getDefaultResolvers, getOptionWarnings, PATH_TENANT_HEADER, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
@@ -211,6 +211,14 @@ export default defineNuxtModule<ModuleOptions>({
 
     addPlugin(resolver.resolve('./runtime/app/plugin'))
 
+    // Checks the scope a page sets with `definePageMeta({ tenancy })`, on a
+    // server render and on navigation in the browser.
+    addRouteMiddleware({
+      name: 'nuxt-tenancy-scope',
+      path: resolver.resolve('./runtime/app/middleware'),
+      global: true,
+    })
+
     addImports(['useTenant', 'useTenancy', 'useRequiredTenant'].map(name => ({
       name,
       from: resolver.resolve('./runtime/app/composables'),
@@ -236,7 +244,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     addTypeTemplate({
       filename: 'types/nuxt-tenancy.d.ts',
-      getContents: () => `import type { Tenancy, TenancyResolvedContext, TenancyState, TenancyUnknownContext, Tenant } from '#tenancy'
+      getContents: () => `import type { Tenancy, TenancyResolvedContext, TenancyScope, TenancyState, TenancyUnknownContext, Tenant } from '#tenancy'
 
 declare module 'nuxt/schema' {
   interface RequestEventContext {
@@ -265,6 +273,16 @@ declare module '#app' {
      * prerendered and \`ssr: false\` pages.
      */
     'tenancy:resolved': (state: TenancyState) => void | Promise<void>
+  }
+
+  interface PageMeta {
+    /**
+     * Which requests the page is served to: \`'tenant'\` for requests that
+     * resolved to a tenant, \`'apex'\` for the root domains and their
+     * \`apexSubdomains\`, \`'any'\` for every request. A request outside the
+     * scope gets the 404 page. A child page's value overrides its parent's.
+     */
+    tenancy?: TenancyScope
   }
 }
 
