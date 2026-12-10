@@ -26,7 +26,7 @@ pnpm test:watch
 
 The browser tests need Chromium, installed once with `pnpm exec playwright-core install chromium`.
 
-The playground has two tenants from `nuxt.config.ts`, served at `http://acme.localhost:3000` and `http://globex.localhost:3000`, a third from its `server/tenancy.ts` at `http://hooli.localhost:3000`, and `http://localhost:3000` as the apex. Browsers resolve `*.localhost` to the loopback address, so no hosts-file edits are needed.
+The playground has two tenants from `nuxt.config.ts`, served at `http://acme.localhost:3000` and `http://globex.localhost:3000`, a third from its `server/tenancy.ts` at `http://hooli.localhost:3000`, and `http://localhost:3000` as the apex. Its pages show [route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping): the dashboard and settings are for tenants only and the pricing page for the apex, and `http://admin.localhost:3000` is a reserved subdomain. Browsers resolve `*.localhost` to the loopback address, so no hosts-file edits are needed.
 
 ## Testing on Nitro v3
 

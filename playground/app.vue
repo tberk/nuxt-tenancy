@@ -3,12 +3,6 @@ import { tenants } from './tenants'
 
 const url = useRequestURL()
 const tenant = useTenant()
-const tenancy = useTenancy()
-// The plan is server-only, so the page asks an API route for it. During server
-// rendering, useFetch calls the route with the page's host, so the same tenant.
-const { data } = await useFetch('/api/tenant')
-// The same plan through a route that calls another one with tenantFetch.
-const { data: dashboard } = await useFetch('/api/dashboard')
 const port = url.port ? `:${url.port}` : ''
 
 // Theming: the tenant's color as a CSS variable, and its id as an attribute
@@ -16,34 +10,50 @@ const port = url.port ? `:${url.port}` : ''
 useHead(() => tenant.value
   ? { htmlAttrs: { 'data-tenant': tenant.value.id, 'style': { '--brand': tenant.value.public.color } } }
   : {})
+
+// Every link is shown on every host, so that a page outside its scope can be
+// opened: it ends on the 404 page, as a URL that matches nothing does.
+const pages = [
+  { to: '/', label: 'Home', scope: 'no scope' },
+  { to: '/dashboard', label: 'Dashboard', scope: 'tenant, page meta' },
+  { to: '/pricing', label: 'Pricing', scope: 'apex, page meta' },
+  { to: '/settings', label: 'Settings', scope: 'tenant, route rule' },
+  { to: '/settings/help', label: 'Settings help', scope: 'any, route rule' },
+]
 </script>
 
 <template>
   <main>
     <h1>{{ tenant?.public.name ?? 'nuxt-tenancy playground' }}</h1>
-    <p>
-      Host: <code>{{ url.host }}</code><br>
-      State: <code>{{ tenancy?.state }}</code><br>
-      Tenant: <code>{{ tenant?.id ?? 'none' }}</code><br>
-      Resolver: <code>{{ tenancy?.state === 'tenant' ? tenancy.resolver : 'none' }}</code><br>
-      Plan (server-only): <code>{{ data?.tenant?.plan ?? 'none' }}</code><br>
-      Plan (through tenantFetch): <code>{{ dashboard?.plan ?? 'none' }}</code>
-    </p>
+    <nav>
+      <NuxtLink
+        v-for="page in pages"
+        :key="page.to"
+        :to="page.to"
+      >
+        {{ page.label }} <small>({{ page.scope }})</small>
+      </NuxtLink>
+    </nav>
+    <NuxtPage />
+    <h2>Hosts</h2>
     <ul>
       <li>
-        <a :href="`${url.protocol}//localhost${port}`">Apex (localhost)</a>
+        <a :href="`${url.protocol}//localhost${port}${url.pathname}`">Apex (localhost)</a>
       </li>
       <li
         v-for="item in tenants"
         :key="item.id"
       >
-        <a :href="`${url.protocol}//${item.host}${port}`">{{ item.name }} ({{ item.host }})</a>
+        <a :href="`${url.protocol}//${item.host}${port}${url.pathname}`">{{ item.name }} ({{ item.host }})</a>
       </li>
       <li>
-        <a :href="`${url.protocol}//hooli.localhost${port}`">Hooli, from server/tenancy.ts (hooli.localhost)</a>
+        <a :href="`${url.protocol}//hooli.localhost${port}${url.pathname}`">Hooli, from server/tenancy.ts (hooli.localhost)</a>
       </li>
       <li>
-        <a :href="`${url.protocol}//initech.localhost${port}`">Unknown tenant (initech.localhost)</a>
+        <a :href="`${url.protocol}//admin.localhost${port}${url.pathname}`">Reserved subdomain (admin.localhost)</a>
+      </li>
+      <li>
+        <a :href="`${url.protocol}//initech.localhost${port}${url.pathname}`">Unknown tenant (initech.localhost)</a>
       </li>
     </ul>
   </main>
@@ -52,5 +62,15 @@ useHead(() => tenant.value
 <style>
 h1 {
   color: var(--brand, #00dc82);
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+nav .router-link-exact-active {
+  font-weight: bold;
 }
 </style>
