@@ -3,7 +3,7 @@ import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
-import { getCacheHeaders, getDefaultResolvers, getOptionWarnings, PATH_TENANT_HEADER, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
+import { checkScopeRules, getCacheHeaders, getDefaultResolvers, getOptionWarnings, PATH_TENANT_HEADER, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type * from './runtime/types'
@@ -111,6 +111,18 @@ export default defineNuxtModule<ModuleOptions>({
     // The public types, also for augmenting tenant data:
     // `declare module '#tenancy' { ... }`.
     nuxt.options.alias['#tenancy'] = resolver.resolve('./runtime/types')
+
+    // The `tenancy` route rule is read by the server middleware. Its values
+    // are checked once all modules have added their own route rules.
+    nuxt.hook('modules:done', () => {
+      nuxt.hook('nitro:config', (nitroConfig) => {
+        const { errors, warnings } = checkScopeRules(nitroConfig.routeRules ?? {})
+        if (errors.length)
+          throw new TenancyConfigError(errors.map(issue => issue.message).join(' '))
+        for (const warning of warnings)
+          logger.warn(warning.message)
+      })
+    })
 
     // The headers that cached route rules vary by, or `null` when no route
     // rule was changed. The server checks options overridden by environment
@@ -259,6 +271,39 @@ declare module '#app' {
 export {}
 `,
     }, { nitro: true, nuxt: true })
+
+    // The `tenancy` route rule, as it is configured and as the app reads it.
+    // Also for the context that checks nuxt.config, where route rules are
+    // written, which has no `#tenancy` alias: the type is imported by path.
+    // Both names of the schema package are augmented, as Nuxt does itself.
+    const scopeType = `import(${JSON.stringify(resolver.resolve('./runtime/types'))}).TenancyScope`
+    const routeRuleTypes = `  interface RouteRuleConfigExtensions {
+    /**
+     * Which requests the matched routes are served to: \`'tenant'\` for
+     * requests that resolved to a tenant, \`'apex'\` for the root domains and
+     * their \`apexSubdomains\`, \`'any'\` for every request. A request outside
+     * the scope gets a 404.
+     */
+    tenancy?: ${scopeType}
+  }
+
+  interface AppRouteRulesExtensions {
+    /** Which requests the matched route is served to, set by nuxt-tenancy. */
+    tenancy?: ${scopeType}
+  }`
+    addTypeTemplate({
+      filename: 'types/nuxt-tenancy-route-rules.d.ts',
+      getContents: () => `declare module '@nuxt/schema' {
+${routeRuleTypes}
+}
+
+declare module 'nuxt/schema' {
+${routeRuleTypes}
+}
+
+export {}
+`,
+    }, { nitro: true, nuxt: true, node: true })
 
     addTypeTemplate({
       filename: 'types/nuxt-tenancy-resolver.d.ts',

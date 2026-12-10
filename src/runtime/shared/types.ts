@@ -325,6 +325,18 @@ export type Tenancy
     reason: 'malformed-host' | 'no-match'
   }
 
+/**
+ * Which requests a route is served to, as the `tenancy` route rule sets it:
+ *
+ * - `'tenant'`: only requests that resolved to a tenant.
+ * - `'apex'`: only the root domains and their `apexSubdomains`.
+ * - `'any'`: every request, which is also what a route with no rule gets. Use
+ *   it to open a route below a pattern that has a scope.
+ *
+ * A request outside the scope gets a 404.
+ */
+export type TenancyScope = 'tenant' | 'apex' | 'any'
+
 /** What the app knows about the request's tenant, as `useState` carries it. */
 export interface TenancyState {
   /** The public part of the tenant, or `null` when there is none. */
