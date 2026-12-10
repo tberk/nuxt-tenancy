@@ -53,7 +53,7 @@ describe('the tenancy page meta', async () => {
       const res = await fetchWithHost('/meta-apex', 'acme.localhost', html)
       expect(res.status).toBe(404)
       expect(text(res, 'error')).toBe('404')
-      expect(text(res, 'message')).toBe('Page Not Found: /meta-apex')
+      expect(text(res, 'message')).toBe('Page not found: /meta-apex')
       // The error page still knows the tenant it is rendered for.
       expect(text(res, 'tenant')).toBe('acme')
       expect(res.body).not.toContain('<p id="page">')
@@ -156,7 +156,7 @@ describe('the tenancy page meta', async () => {
       await page.click('#to-meta-apex')
       await page.waitForSelector('#error')
       expect((await page.textContent('#error'))?.trim()).toBe('404')
-      expect((await page.textContent('#message'))?.trim()).toBe('Page Not Found: /meta-apex')
+      expect((await page.textContent('#message'))?.trim()).toBe('Page not found: /meta-apex')
       expect((await page.textContent('#tenant'))?.trim()).toBe('acme')
       expect(await page.$('#page')).toBeNull()
       expect(new URL(page.url()).pathname).toBe('/meta-apex')
@@ -199,7 +199,7 @@ describe('the tenancy page meta', async () => {
     })
 
     it('checks navigations from a prerendered page once the tenant has arrived', async () => {
-      const { page, messages } = await openPage('/static', 'localhost')
+      const { page, messages } = await openPage('/static-open', 'localhost')
       await page.waitForFunction(() => document.querySelector('#state')?.textContent?.trim() === 'apex')
       expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
       await page.click('#to-meta-tenant')

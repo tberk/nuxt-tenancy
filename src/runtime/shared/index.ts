@@ -5,5 +5,5 @@ export { deepFreeze, getCacheHeaders, getPathRoot, isApexLabel, getPathSegment, 
 export type { HeaderReader, HostMatch, ResolveInput, SyncTenantResolverName } from './resolve'
 export type { ModuleOptions, PublicTenant, TenancyResponse, TenancyState, ResolvedTenancyOptions, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenantResolverName, TenantSiteConfig, Tenancy, TenancyScope, UnknownHostMode } from './types'
 export { toKeySegment } from './keys'
-export { checkScopeRules, getScopePath, isInScope, isTenancyScope, stripBase, TENANCY_SCOPES } from './scope'
-export type { ScopeRuleIssue } from './scope'
+export { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope, isTenancyScope, SCOPE_MIDDLEWARE, stripBase, TENANCY_SCOPES, withScopeMiddleware } from './scope'
+export type { ScopedPage, ScopeRuleIssue } from './scope'

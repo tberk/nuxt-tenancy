@@ -40,6 +40,48 @@
       account-login
     </NuxtLink>
     <NuxtLink
+      id="to-dashboard"
+      to="/dashboard"
+    >
+      dashboard
+    </NuxtLink>
+    <NuxtLink
+      id="to-pricing"
+      to="/pricing"
+    >
+      pricing
+    </NuxtLink>
+    <NuxtLink
+      id="to-dashboard-public"
+      to="/dashboard/public"
+    >
+      dashboard-public
+    </NuxtLink>
+    <NuxtLink
+      id="to-zone-open"
+      to="/zone/open"
+    >
+      zone-open
+    </NuxtLink>
+    <NuxtLink
+      id="to-zone-apex"
+      to="/zone/apex"
+    >
+      zone-apex
+    </NuxtLink>
+    <NuxtLink
+      id="to-guarded"
+      to="/guarded"
+    >
+      guarded
+    </NuxtLink>
+    <NuxtLink
+      id="to-inline"
+      to="/inline"
+    >
+      inline
+    </NuxtLink>
+    <NuxtLink
       id="to-home"
       to="/"
     >

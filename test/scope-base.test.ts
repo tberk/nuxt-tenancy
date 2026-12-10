@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { setup } from '@nuxt/test-utils/e2e'
+import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from './utils'
 import type { HostResponse } from './utils'
 
@@ -14,6 +14,7 @@ const rootDir = fileURLToPath(new URL('./fixtures/scope', import.meta.url))
 describe('the tenancy route rule below a base URL', async () => {
   await setup({
     rootDir,
+    browser: true,
     nuxtConfig: {
       app: { baseURL: '/app/' },
     },
@@ -37,6 +38,27 @@ describe('the tenancy route rule below a base URL', async () => {
     expect(text(apex, 'error')).toBe('404')
     expect((await fetchWithHost('/app/reports/_payload.json', 'acme.localhost')).status).toBe(200)
     expect((await fetchWithHost('/app/reports/_payload.json', 'localhost')).status).toBe(404)
+  })
+
+  it('words the 404 with the path below the base URL', async () => {
+    expect(text(await fetchWithHost('/app/dashboard', 'localhost', html), 'message')).toBe('Page not found: /dashboard')
+    expect(text(await fetchWithHost('/app/missing', 'localhost', html), 'message')).toBe('Page not found: /missing')
+  })
+
+  it('checks the rule of a page on navigation in the browser', async () => {
+    const page = await createPage()
+    const target = new URL(url('/app/links'))
+    target.hostname = 'localhost'
+    await page.goto(target.href, { waitUntil: 'hydration' })
+    await page.click('#to-pricing')
+    await page.waitForFunction(() => document.querySelector('#page')?.textContent?.trim() === 'pricing')
+    await page.goBack()
+    await page.waitForFunction(() => document.querySelector('#page')?.textContent?.trim() === 'links')
+    await page.click('#to-dashboard')
+    await page.waitForSelector('#error')
+    expect((await page.textContent('#message'))?.trim()).toBe('Page not found: /dashboard')
+    expect(new URL(page.url()).pathname).toBe('/app/dashboard')
+    await page.close()
   })
 
   it('answers the tenancy endpoint on every host', async () => {

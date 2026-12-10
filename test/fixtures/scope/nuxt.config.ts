@@ -19,8 +19,22 @@ export default defineNuxtConfig({
     '/spa': { ssr: false },
     '/cached': { swr: 60 },
     '/static': { prerender: true },
+    '/static-open': { prerender: true },
+    // Rules on page paths, which the route middleware checks in the browser.
+    // The second rule opens one page below a pattern that has a scope, and
+    // the third page is prerendered, so every host gets its file.
+    '/dashboard/public': { tenancy: 'any' },
+    '/dashboard/static': { prerender: true },
+    // Pages below this pattern set a scope of their own with definePageMeta.
+    '/zone/**': { tenancy: 'tenant' },
+    // The app's own route middleware stays next to the scope.
+    '/guarded': { tenancy: 'tenant', appMiddleware: 'mark' },
     // Ignored paths are not resolved, so they have no scope to check.
     '/healthz': { tenancy: 'tenant' },
+  },
+  // For the page that sets its scope with defineRouteRules.
+  experimental: {
+    inlineRouteRules: true,
   },
   compatibilityDate: 'latest',
   tenancy: {

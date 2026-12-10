@@ -3,7 +3,7 @@ import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
-import { checkScopeRules, getCacheHeaders, getDefaultResolvers, getOptionWarnings, PATH_TENANT_HEADER, resolveOptions, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
+import { checkScopePages, checkScopeRules, getCacheHeaders, getDefaultResolvers, getOptionWarnings, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type * from './runtime/types'
@@ -113,7 +113,11 @@ export default defineNuxtModule<ModuleOptions>({
     nuxt.options.alias['#tenancy'] = resolver.resolve('./runtime/types')
 
     // The `tenancy` route rule is read by the server middleware. Its values
-    // are checked once all modules have added their own route rules.
+    // are checked once all modules have added their own route rules, and each
+    // scope is written into the rule's `appMiddleware`, which is the part of
+    // a route rule that Nuxt gives the app: the route middleware reads it
+    // there, so a rule on a page's path also holds for navigation in the
+    // browser.
     nuxt.hook('modules:done', () => {
       nuxt.hook('nitro:config', (nitroConfig) => {
         const { errors, warnings } = checkScopeRules(nitroConfig.routeRules ?? {})
@@ -121,7 +125,31 @@ export default defineNuxtModule<ModuleOptions>({
           throw new TenancyConfigError(errors.map(issue => issue.message).join(' '))
         for (const warning of warnings)
           logger.warn(warning.message)
+        if (nitroConfig.routeRules)
+          nitroConfig.routeRules = withScopeMiddleware(nitroConfig.routeRules)
       })
+    })
+    // Route rules that pages set with `defineRouteRules` reach Nitro later,
+    // as an update of its config.
+    nuxt.hook('nitro:init', (nitro) => {
+      const updateConfig = nitro.updateConfig.bind(nitro)
+      nitro.updateConfig = config => updateConfig(config.routeRules ? { ...config, routeRules: withScopeMiddleware(config.routeRules) } : config)
+    })
+
+    // The scope a page sets with `definePageMeta({ tenancy })` is read at
+    // build time too, so a value that is not a scope fails the build like one
+    // in a route rule. In development it is reported and the server stays up.
+    const extractionKeys = (nuxt.options.experimental.extraPageMetaExtractionKeys ||= [])
+    if (!extractionKeys.includes('tenancy'))
+      extractionKeys.push('tenancy')
+    nuxt.hook('pages:resolved', (pages) => {
+      const errors = checkScopePages(pages, file => relative(nuxt.options.rootDir, file))
+      if (!errors.length)
+        return
+      const message = errors.map(issue => issue.message).join(' ')
+      if (!nuxt.options.dev)
+        throw new TenancyConfigError(message)
+      logger.error(message)
     })
 
     // The headers that cached route rules vary by, or `null` when no route
@@ -211,13 +239,17 @@ export default defineNuxtModule<ModuleOptions>({
 
     addPlugin(resolver.resolve('./runtime/app/plugin'))
 
-    // Checks the scope a page sets with `definePageMeta({ tenancy })`, on a
-    // server render and on navigation in the browser.
+    // Checks the scope of a route, from `definePageMeta({ tenancy })` and from
+    // the `tenancy` route rules of its path, on a server render and on
+    // navigation in the browser.
     addRouteMiddleware({
       name: 'nuxt-tenancy-scope',
       path: resolver.resolve('./runtime/app/middleware'),
       global: true,
     })
+    // The names that carry the scope of a route rule to the app.
+    for (const name of Object.values(SCOPE_MIDDLEWARE))
+      addRouteMiddleware({ name, path: resolver.resolve('./runtime/app/scope-rule') })
 
     addImports(['useTenant', 'useTenancy', 'useRequiredTenant'].map(name => ({
       name,

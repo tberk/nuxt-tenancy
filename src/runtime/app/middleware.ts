@@ -1,38 +1,13 @@
-import { createError, defineNuxtRouteMiddleware } from '#app'
-import { isInScope, isTenancyScope } from '../shared/scope'
-import { useTenancyState } from './state'
+import { defineNuxtRouteMiddleware } from '#app'
+import { getScopeError } from './scope'
 
 /**
- * Answers a page outside its scope with a 404: a page that sets
- * `definePageMeta({ tenancy: 'tenant' })` on the apex, or an `'apex'` page on
- * a tenant. A child page's value overrides its parent's, as Vue Router merges
- * the `meta` of the matched routes.
+ * Answers a route outside its scope with a 404: a page that sets
+ * `definePageMeta({ tenancy: 'tenant' })` or has a `tenancy: 'tenant'` route
+ * rule on the apex, or an `'apex'` one on a tenant.
  *
  * It runs on a server render and on every navigation in the browser, so both
- * decide the same way. The error is the one Nuxt has for a page that does not
- * exist, so the two cannot be told apart. In the browser it is fatal: Nuxt
- * then shows the error page at the new URL, where a plain error would cancel
- * the navigation and leave the visitor on the old page.
+ * decide the same way, and as a global middleware it runs before the app's
+ * own, which then only see routes that are served to the host.
  */
-export default defineNuxtRouteMiddleware((to) => {
-  const scope = to.meta.tenancy
-  if (scope === undefined || scope === null)
-    return
-
-  if (import.meta.dev && !isTenancyScope(scope))
-    console.warn(`[nuxt-tenancy] The page meta "tenancy" of "${to.path}" must be one of "tenant", "apex", "any". Got ${JSON.stringify(scope)}, so the page is served to no host.`)
-
-  // Without a resolution there is nothing to check the scope against: on
-  // ignored paths, while prerendering, and in the browser on a prerendered
-  // page until the tenant has arrived.
-  const tenancy = useTenancyState().value?.tenancy
-  if (!tenancy || isInScope(scope, tenancy))
-    return
-
-  return createError({
-    fatal: import.meta.client,
-    status: 404,
-    statusText: `Page Not Found: ${to.fullPath}`,
-    data: { path: to.fullPath },
-  })
-})
+export default defineNuxtRouteMiddleware(to => getScopeError(to))

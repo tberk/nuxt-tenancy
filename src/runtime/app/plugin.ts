@@ -1,10 +1,11 @@
 import { getCurrentInstance } from 'vue'
 import type { ComponentInternalInstance, VNode } from 'vue'
-import { defineNuxtPlugin, useRequestEvent, useRuntimeConfig } from '#app'
+import { defineNuxtPlugin, showError, useRequestEvent, useRouter, useRuntimeConfig } from '#app'
 import { PRERENDER_PREFIX_GLOBAL, TENANCY_ENDPOINT } from '../shared/paths'
 import { toPublicTenant } from '../shared/resolve'
 import type { TenancyResponse, TenancyState } from '../shared/types'
 import { syncLinks } from './links'
+import { getScopeError } from './scope'
 import { useTenancyState } from './state'
 
 /** The part of the site config stack of `nuxt-site-config` that is used here. */
@@ -101,7 +102,21 @@ export default defineNuxtPlugin({
       nuxtApp.hooks.hookOnce('app:suspense:resolve', () => {
         if (prefixed)
           syncLinks(root?.subTree ?? (nuxtApp.vueApp._container as { _vnode?: VNode } | null)?._vnode)
-        return nuxtApp.runWithContext(load)
+        return nuxtApp.runWithContext(async () => {
+          await load()
+          // A prerendered page is the same file on every host, so its scope
+          // is checked here, once the tenant is known: the route middleware
+          // had nothing to check it against when the page loaded. A page on
+          // an ignored path has no scope, on the server and here alike.
+          if (!nuxtApp.payload.prerenderedAt || !state.value?.tenancy)
+            return
+          // The context of the app does not last past the `await` above.
+          nuxtApp.runWithContext(() => {
+            const error = getScopeError(useRouter().currentRoute.value)
+            if (error)
+              showError(error)
+          })
+        })
       })
     }
     else

@@ -111,6 +111,52 @@ describe('the tenancy route rule with tenants in the path', async () => {
     await page.close()
   })
 
+  it('checks the rule of a page on navigation below a prefix', async () => {
+    const page = await createPage()
+    await page.goto(rootURL('/acme/links'), { waitUntil: 'hydration' })
+    await page.click('#to-dashboard')
+    await page.waitForFunction(() => document.querySelector('#page')?.textContent?.trim() === 'dashboard')
+    expect(new URL(page.url()).pathname).toBe('/acme/dashboard')
+    await page.goBack()
+    await page.waitForFunction(() => document.querySelector('#page')?.textContent?.trim() === 'links')
+    await page.click('#to-pricing')
+    await page.waitForSelector('#error')
+    expect((await page.textContent('#tenant'))?.trim()).toBe('acme')
+    expect(new URL(page.url()).pathname).toBe('/acme/pricing')
+    // The same 404 as on a server render, and as for a page that does not exist.
+    const message = (await page.textContent('#message'))?.trim()
+    expect(message).toBe('Page not found: /pricing')
+    expect(text(await fetchWithHost('/acme/pricing', 'localhost', html), 'message')).toBe(message)
+    expect(text(await fetchWithHost('/acme/missing', 'localhost', html), 'message')).toBe('Page not found: /missing')
+    await page.close()
+  })
+
+  it('checks the rule of a page on navigation on the apex', async () => {
+    const page = await createPage()
+    await page.goto(rootURL('/links'), { waitUntil: 'hydration' })
+    await page.click('#to-dashboard')
+    await page.waitForSelector('#error')
+    expect(new URL(page.url()).pathname).toBe('/dashboard')
+    await page.goBack()
+    await page.waitForFunction(() => document.querySelector('#page')?.textContent?.trim() === 'links')
+    await page.click('#to-pricing')
+    await page.waitForFunction(() => document.querySelector('#page')?.textContent?.trim() === 'pricing')
+    await page.close()
+  })
+
+  it('checks a prerendered page once the tenant has arrived', async () => {
+    const page = await createPage()
+    await page.goto(rootURL('/acme/dashboard/static'), { waitUntil: 'hydration' })
+    await page.waitForFunction(() => document.querySelector('#state')?.textContent?.trim() === 'tenant')
+    expect((await page.textContent('#tenant'))?.trim()).toBe('acme')
+    expect(await page.$('#error')).toBeNull()
+    await page.goto(rootURL('/dashboard/static'), { waitUntil: 'hydration' })
+    await page.waitForSelector('#error')
+    expect((await page.textContent('#message'))?.trim()).toBe('Page not found: /dashboard/static')
+    expect(new URL(page.url()).pathname).toBe('/dashboard/static')
+    await page.close()
+  })
+
   it('answers the tenancy endpoint below a prefix', async () => {
     expect((await fetchWithHost('/acme/__tenancy', 'localhost')).status).toBe(200)
     expect((await fetchWithHost('/__tenancy', 'localhost')).status).toBe(200)

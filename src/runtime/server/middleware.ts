@@ -58,16 +58,22 @@ function readHeader(event: RequestEvent, name: string): string | null {
  * a tenant in the path, as route rules are written. The payload of a page has
  * the scope of the page.
  *
+ * The 404 is worded like the one Nuxt answers a URL with that no page and no
+ * server route matches, so a route outside its scope cannot be told from one
+ * that does not exist.
+ *
  * The error page and the tenancy endpoint are never scoped: the first renders
  * the 404 that this check answers, and the app asks the second on every host.
  */
-function checkScope(event: RequestEvent, tenancy: Tenancy, pathname: string): void {
-  const path = stripBase(pathname, dispatcher.getAppConfig().baseURL)
+function checkScope(event: RequestEvent, tenancy: Tenancy, url: URL | null): void {
+  const path = stripBase(url?.pathname ?? '', dispatcher.getAppConfig().baseURL)
   if (path === NUXT_ERROR_PATH || path === TENANCY_ENDPOINT)
     return
   const { tenancy: scope } = matchRouteRules(getScopePath(path), event.req.method) as { tenancy?: unknown }
-  if (!isInScope(scope, tenancy))
-    throw createError({ status: 404, statusText: 'Not Found' })
+  if (isInScope(scope, tenancy))
+    return
+  const fullPath = `${path}${url?.search ?? ''}`
+  throw createError({ status: 404, statusText: `Page not found: ${fullPath}`, data: { path: fullPath } })
 }
 
 /**
@@ -123,7 +129,7 @@ export default defineEventHandler(async (event) => {
     // The path has no prefix here, so it is the one route rules are matched
     // by. Checked once the header and the base URL are set, which the error
     // page of the 404 finds the tenant by.
-    checkScope(event, carried.tenancy, getURL(event)?.pathname ?? '')
+    checkScope(event, carried.tenancy, getURL(event))
     if (options.siteConfig)
       applyTenantSiteConfig(event, carried.tenant, carried.tenancy, readRequestHost(event, options))
     await runHook(event, carried.tenancy, carried.tenant, false)
@@ -163,7 +169,7 @@ export default defineEventHandler(async (event) => {
   const dispatched = result.tenancy.state === 'tenant' && !!result.tenancy.pathPrefix && !isErrorPage
   const rejected = result.tenancy.state === 'unknown' && options.unknownHost === '404'
   if (!dispatched && !rejected)
-    checkScope(event, result.tenancy, pathname)
+    checkScope(event, result.tenancy, url)
 
   if (options.redirectToPrimaryHost && !isErrorPage) {
     let location: string | null
