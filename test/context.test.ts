@@ -53,6 +53,15 @@ describe('tenant context and lifecycle', async () => {
       expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ hooked: 'apex:app' })
     })
 
+    it('does not call tenancy:resolved for a request outside the scope of a route rule', async () => {
+      const scoped = await fetchWithHost('/api/apex-only', 'globex.localhost')
+      expect(scoped.status).toBe(404)
+      expect(scoped.headers['x-hooked']).toBe('none')
+      // A path that does not exist is served by the app, so the hook runs.
+      expect((await fetchWithHost('/api/missing', 'globex.localhost')).headers['x-hooked']).toBe('tenant:globex')
+      expect((await fetchWithHost('/api/apex-only', 'localhost')).headers['x-hooked']).toBe('apex:')
+    })
+
     it('calls tenancy:unknown for an unknown host', async () => {
       const res = await json('/api/whoami', 'nobody.localhost')
       expect(res).toMatchObject({ tenant: null, tenancy: { state: 'unknown' }, hooked: null })
@@ -211,6 +220,19 @@ describe('tenant context and lifecycle', async () => {
       expect((await fetchWithHost('/about', 'acme.localhost', { accept: 'application/json' })).status).toBe(200)
       expect((await fetchWithHost('/about', 'acme.localhost', html, 'POST')).status).not.toBe(302)
       expect((await fetchWithHost('/about', 'acme.localhost', html, 'HEAD')).status).toBe(302)
+    })
+
+    it('redirects before the scope of a route rule, so the primary host answers', async () => {
+      // On the secondary host a route outside its scope and a path that does
+      // not exist get the same answer, with and without HTML.
+      for (const path of ['/api/apex-only', '/api/missing']) {
+        const page = await fetchWithHost(path, 'acme.localhost', html)
+        expect(page.status).toBe(302)
+        expect(page.headers.location).toBe(`http://acme.test${path}`)
+        expect((await fetchWithHost(path, 'acme.localhost', { accept: 'application/json' })).status).toBe(404)
+        expect((await fetchWithHost(path, 'acme.test', html)).status).toBe(404)
+      }
+      expect((await fetchWithHost('/api/apex-only', 'localhost', html)).status).toBe(200)
     })
 
     it('does not redirect to a host that is another tenant\'s', async () => {

@@ -8,6 +8,7 @@ export default defineNuxtConfig({
     '/prerendered': { prerender: true },
     '/spa': { ssr: false },
     '/api/swr': { swr: 60 },
+    '/api/apex-only': { tenancy: 'apex' },
   },
   compatibilityDate: 'latest',
   tenancy: {

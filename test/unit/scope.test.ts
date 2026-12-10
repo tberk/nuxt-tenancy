@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope, isTenancyScope, SCOPE_MIDDLEWARE, stripBase, withScopeMiddleware } from '../../src/runtime/shared'
+import { describe, expect, it, vi } from 'vitest'
+import { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope, isTenancyScope, SCOPE_MIDDLEWARE, stripBase, warnInvalidScope, withScopeMiddleware } from '../../src/runtime/shared'
 import type { Tenancy } from '../../src/runtime/shared'
 
 const tenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.example.com', resolver: 'subdomain' }
@@ -220,5 +220,19 @@ describe('checkScopePages', () => {
     const errors = checkScopePages([{ path: '/app', children: [{ path: 'settings', meta: { tenancy: true } }, { path: '/elsewhere', meta: { tenancy: 1 } }] }])
     expect(errors.map(issue => issue.route)).toEqual(['/app/settings', '/elsewhere'])
     expect(errors[0]!.message).toContain('Got true.')
+  })
+})
+
+describe('warnInvalidScope', () => {
+  it('logs a scope that is none of the three once per subject', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    warnInvalidScope('The page meta "tenancy" of "/reports"', 'tenants')
+    warnInvalidScope('The page meta "tenancy" of "/reports"', 'tenants')
+    warnInvalidScope('The page meta "tenancy" of "/billing"', undefined)
+    expect(warn.mock.calls.map(call => call[0])).toEqual([
+      '[nuxt-tenancy] The page meta "tenancy" of "/reports" must be one of "tenant", "apex", "any". Got "tenants", so the page is served to no host.',
+      '[nuxt-tenancy] The page meta "tenancy" of "/billing" must be one of "tenant", "apex", "any". Got undefined, so the page is served to no host.',
+    ])
+    warn.mockRestore()
   })
 })

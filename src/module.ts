@@ -229,6 +229,18 @@ export default defineNuxtModule<ModuleOptions>({
       })
     })
 
+    // A request outside the scope of its route rule is answered with a 404 by
+    // a second middleware, which must be the last one: the request then
+    // passes all other server middleware first, as one for a URL that matches
+    // nothing does. Nitro runs the middleware of modules in the order of this
+    // list, after the scanned ones, so it is added once Nitro has its config
+    // from every module.
+    nuxt.hook('modules:done', () => {
+      nuxt.hook('nitro:init', (nitro) => {
+        nitro.options.handlers.push({ middleware: true, handler: resolver.resolve('./runtime/server/scope') })
+      })
+    })
+
     // The app asks this endpoint for the tenant when the page carries none,
     // with `ssr: false` and on prerendered pages.
     addServerHandler({

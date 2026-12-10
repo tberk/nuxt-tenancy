@@ -9,6 +9,29 @@ export function isTenancyScope(value: unknown): value is TenancyScope {
 }
 
 /**
+ * Where the server middleware leaves the path of a request that is outside
+ * the scope of its route rule, on the context of the request. The handler
+ * that runs after all other server middleware answers it with the 404.
+ */
+export const OUT_OF_SCOPE_KEY = '_tenancyOutOfScope'
+
+const warned = new Set<string>()
+
+/**
+ * Report a scope that is none of the three values and reached the server or
+ * the app anyway, such as one from a variable, which the build cannot read.
+ * The route or page is then served to no host, so without this line it would
+ * be a 404 with no trace of why. Logged once per subject, of which there
+ * are as many as pages.
+ */
+export function warnInvalidScope(subject: string, scope: unknown): void {
+  if (warned.has(subject))
+    return
+  warned.add(subject)
+  console.warn(`[nuxt-tenancy] ${subject} must be one of ${TENANCY_SCOPES.map(value => `"${value}"`).join(', ')}. Got ${JSON.stringify(scope) ?? String(scope)}, so the page is served to no host.`)
+}
+
+/**
  * The route middleware that carry a rule's scope to the app. Nuxt gives the
  * app a fixed set of route rule keys, with `appMiddleware` among them and no
  * `tenancy`, so the scope of a rule is written as entries of these two names.

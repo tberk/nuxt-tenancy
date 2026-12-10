@@ -5,7 +5,7 @@ import dispatcher from '#nuxt-tenancy/dispatch'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getPathSegment, PATH_TENANT_HEADER, stripPathPrefix } from '../shared/resolve'
-import { getScopePath, isInScope, stripBase } from '../shared/scope'
+import { getScopePath, isInScope, OUT_OF_SCOPE_KEY, stripBase } from '../shared/scope'
 import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { applyTenantSiteConfig } from './site-config'
 import type { PathTenancy } from './dispatch/types'
@@ -52,28 +52,33 @@ function readHeader(event: RequestEvent, name: string): string | null {
 }
 
 /**
- * Answer a request with a 404 when the `tenancy` route rule of its path does
- * not serve it: a tenant asking for an apex route, or the reverse. The rule
- * is matched by the path below the app's base URL, and without the prefix of
- * a tenant in the path, as route rules are written. The payload of a page has
+ * Mark a request for a 404 when the `tenancy` route rule of its path does not
+ * serve it: a tenant asking for an apex route, or the reverse. The rule is
+ * matched by the path below the app's base URL, and without the prefix of a
+ * tenant in the path, as route rules are written. The payload of a page has
  * the scope of the page.
  *
- * The 404 is worded like the one Nuxt answers a URL with that no page and no
- * server route matches, so a route outside its scope cannot be told from one
- * that does not exist.
+ * The 404 itself is answered by the handler in `scope.ts`, which runs after
+ * all other server middleware, as a URL that no page and no server route
+ * matches passes all of it before Nuxt answers the 404. What other middleware
+ * adds to the response, such as the headers of a module, is then on both, and
+ * the 404 has the same wording, so a route outside its scope is answered like
+ * one that does not exist.
  *
  * The error page and the tenancy endpoint are never scoped: the first renders
  * the 404 that this check answers, and the app asks the second on every host.
+ *
+ * Returns whether the request is outside the scope.
  */
-function checkScope(event: RequestEvent, tenancy: Tenancy, url: URL | null): void {
+function checkScope(event: RequestEvent, tenancy: Tenancy, url: URL | null): boolean {
   const path = stripBase(url?.pathname ?? '', dispatcher.getAppConfig().baseURL)
   if (path === NUXT_ERROR_PATH || path === TENANCY_ENDPOINT)
-    return
+    return false
   const { tenancy: scope } = matchRouteRules(getScopePath(path), event.req.method) as { tenancy?: unknown }
   if (isInScope(scope, tenancy))
-    return
-  const fullPath = `${path}${url?.search ?? ''}`
-  throw createError({ status: 404, statusText: `Page not found: ${fullPath}`, data: { path: fullPath } })
+    return false
+  ;(event.context as Record<string, unknown>)[OUT_OF_SCOPE_KEY] = `${path}${url?.search ?? ''}`
+  return true
 }
 
 /**
@@ -129,10 +134,12 @@ export default defineEventHandler(async (event) => {
     // The path has no prefix here, so it is the one route rules are matched
     // by. Checked once the header and the base URL are set, which the error
     // page of the 404 finds the tenant by.
-    checkScope(event, carried.tenancy, getURL(event))
+    const outOfScope = checkScope(event, carried.tenancy, getURL(event))
     if (options.siteConfig)
       applyTenantSiteConfig(event, carried.tenant, carried.tenancy, readRequestHost(event, options))
-    await runHook(event, carried.tenancy, carried.tenant, false)
+    // The hook is for requests that are served.
+    if (!outOfScope)
+      await runHook(event, carried.tenancy, carried.tenant, false)
     return
   }
 
@@ -163,14 +170,6 @@ export default defineEventHandler(async (event) => {
     throw toResolutionError(error)
   }
 
-  // A request of a tenant in the path is checked once it is dispatched
-  // without the prefix. An unknown host that gets a 404 either way keeps the
-  // one below, after its hook.
-  const dispatched = result.tenancy.state === 'tenant' && !!result.tenancy.pathPrefix && !isErrorPage
-  const rejected = result.tenancy.state === 'unknown' && options.unknownHost === '404'
-  if (!dispatched && !rejected)
-    checkScope(event, result.tenancy, url)
-
   if (options.redirectToPrimaryHost && !isErrorPage) {
     let location: string | null
     try {
@@ -180,6 +179,9 @@ export default defineEventHandler(async (event) => {
       throw toResolutionError(error)
     }
     if (location) {
+      // The redirect comes before the scope of a route rule: the primary
+      // host then answers a path outside its scope and a path that does not
+      // exist alike, where a 404 for the first here would tell them apart.
       // Only page requests, which accept HTML, are redirected, so on this
       // host the answer depends on Accept, the redirect and every other
       // answer alike: a cache must not serve one in place of the other.
@@ -188,6 +190,13 @@ export default defineEventHandler(async (event) => {
         return sendRedirect(event, location, options.redirectToPrimaryHost)
     }
   }
+
+  // A request of a tenant in the path is checked once it is dispatched
+  // without the prefix. An unknown host that gets a 404 either way keeps the
+  // one below, after its hook.
+  const dispatched = result.tenancy.state === 'tenant' && !!result.tenancy.pathPrefix && !isErrorPage
+  const rejected = result.tenancy.state === 'unknown' && options.unknownHost === '404'
+  const outOfScope = !dispatched && !rejected && checkScope(event, result.tenancy, url)
 
   event.context.tenancy = result.tenancy
   event.context.tenant = result.tenant
@@ -204,6 +213,12 @@ export default defineEventHandler(async (event) => {
 
   if (result.tenant && result.tenancy.state === 'tenant' && options.siteConfig)
     applyTenantSiteConfig(event, result.tenant, result.tenancy, result.rawHost)
+
+  // The request goes on with its tenant, as one for a path that does not
+  // exist does, and gets its 404 after all other middleware. The hook is for
+  // requests that are served.
+  if (outOfScope)
+    return
 
   await runHook(event, result.tenancy, result.tenant, isErrorPage)
 
