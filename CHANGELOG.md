@@ -1,6 +1,47 @@
 # Changelog
 
 
+## v0.5.0
+
+[compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.4.0...v0.5.0)
+
+### 🚀 Enhancements
+
+- ⚠️  Require Nuxt 4.7.1 ([03d81d4](https://github.com/tberk/nuxt-tenancy/commit/03d81d4))
+- Scope server routes with a tenancy route rule ([297a35f](https://github.com/tberk/nuxt-tenancy/commit/297a35f))
+- Scope pages with definePageMeta ([f0d6622](https://github.com/tberk/nuxt-tenancy/commit/f0d6622))
+- Hold route rule scopes on pages in the browser ([acbf90a](https://github.com/tberk/nuxt-tenancy/commit/acbf90a))
+
+### 🩹 Fixes
+
+- Answer a route outside its scope like one that does not exist ([de21f3e](https://github.com/tberk/nuxt-tenancy/commit/de21f3e))
+
+### 📖 Documentation
+
+- Describe the commit conventions in the contributing guide ([5f286c5](https://github.com/tberk/nuxt-tenancy/commit/5f286c5))
+- Add AGENTS.md for coding agents ([c6cfdbf](https://github.com/tberk/nuxt-tenancy/commit/c6cfdbf))
+- Add the route scoping guide ([d39f0cd](https://github.com/tberk/nuxt-tenancy/commit/d39f0cd))
+- Cover page scopes in the route scoping guide ([88e2ed6](https://github.com/tberk/nuxt-tenancy/commit/88e2ed6))
+- Cover rule scopes on pages and prerendered pages ([f3fc2f4](https://github.com/tberk/nuxt-tenancy/commit/f3fc2f4))
+- Add the upgrading page, the security policy and cookie isolation ([af6f149](https://github.com/tberk/nuxt-tenancy/commit/af6f149))
+- Say what a scope hides and what it does not ([355b74b](https://github.com/tberk/nuxt-tenancy/commit/355b74b))
+- Keep apex pages out of the sitemaps of hosts on neither side ([a0f0936](https://github.com/tberk/nuxt-tenancy/commit/a0f0936))
+- Match tenants in the path in the sitemap recipe ([9d9e3a0](https://github.com/tberk/nuxt-tenancy/commit/9d9e3a0))
+- Replace the four-square mark with the Peaks logo ([c40c913](https://github.com/tberk/nuxt-tenancy/commit/c40c913))
+
+### 🏡 Chore
+
+- Link the upstream serverFetch typing issue from the tenantFetch workaround ([b99aa5f](https://github.com/tberk/nuxt-tenancy/commit/b99aa5f))
+- **playground:** Add pages that show route scoping ([073b60d](https://github.com/tberk/nuxt-tenancy/commit/073b60d))
+
+#### ⚠️ Breaking Changes
+
+- ⚠️  Require Nuxt 4.7.1 ([03d81d4](https://github.com/tberk/nuxt-tenancy/commit/03d81d4))
+
+### ❤️ Contributors
+
+- Tugberk Kilic <kilictugberk@gmail.com>
+
 ## v0.4.0
 
 [compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.3.0...v0.4.0)
