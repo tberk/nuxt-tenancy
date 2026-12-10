@@ -6,6 +6,14 @@ const plans = { acme: 'pro', globex: 'free' } as const
 export default defineNuxtConfig({
   modules: ['nuxt-tenancy'],
   devtools: { enabled: true },
+  // Route scoping: a rule scopes server routes and whole sections of pages.
+  // The dashboard and pricing pages set theirs with definePageMeta instead.
+  routeRules: {
+    '/api/plan': { tenancy: 'tenant' },
+    '/api/dashboard': { tenancy: 'tenant' },
+    '/settings/**': { tenancy: 'tenant' },
+    '/settings/help': { tenancy: 'any' },
+  },
   compatibilityDate: 'latest',
   nitro: {
     typescript: {
@@ -17,6 +25,8 @@ export default defineNuxtConfig({
   tenancy: {
     rootDomains: ['localhost'],
     tenants: tenants.map(({ id, name, color }) => ({ id, public: { name, color }, plan: plans[id] })),
+    // Never a tenant: admin.localhost gets only pages and routes with no scope.
+    reservedSubdomains: ['admin'],
     ignorePaths: ['/healthz'],
   },
 })

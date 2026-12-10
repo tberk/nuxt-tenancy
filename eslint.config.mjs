@@ -13,8 +13,9 @@ export default createConfigForNuxt({
     src: [
       './playground',
     ],
-    // Fixture pages are named after their routes.
+    // Playground and fixture pages are named after their routes.
     pages: [
+      './playground/pages',
       './test/fixtures/basic/pages',
       './test/fixtures/site-config/pages',
       './test/fixtures/path/pages',
@@ -34,7 +35,7 @@ export default createConfigForNuxt({
     },
     {
       // Nuxt finds the error page by this name.
-      files: ['test/fixtures/*/error.vue'],
+      files: ['playground/error.vue', 'test/fixtures/*/error.vue'],
       rules: { 'vue/multi-word-component-names': 'off' },
     },
   )
