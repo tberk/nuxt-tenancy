@@ -10,6 +10,12 @@
       meta-tenant
     </NuxtLink>
     <NuxtLink
+      id="to-meta-variable"
+      to="/meta-variable"
+    >
+      meta-variable
+    </NuxtLink>
+    <NuxtLink
       id="to-meta-apex"
       to="/meta-apex"
     >

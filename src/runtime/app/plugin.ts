@@ -5,7 +5,7 @@ import { PRERENDER_PREFIX_GLOBAL, TENANCY_ENDPOINT } from '../shared/paths'
 import { toPublicTenant } from '../shared/resolve'
 import type { TenancyResponse, TenancyState } from '../shared/types'
 import { syncLinks } from './links'
-import { getScopeError } from './scope'
+import { findScopeError, getScopeError } from './scope'
 import { useTenancyState } from './state'
 
 /** The part of the site config stack of `nuxt-site-config` that is used here. */
@@ -34,6 +34,23 @@ export default defineNuxtPlugin({
       if (created)
         return call()
       nuxtApp.hooks.hookOnce('app:created', call)
+    }
+
+    // The route middleware lets the error page of the server hydrate without
+    // a second error, so the route under it counts as reached. When the app
+    // clears the error and stays, as `clearError()` with no redirect does,
+    // the page of that route would render, so its scope is checked again.
+    if (import.meta.client) {
+      nuxtApp.hooks.hook('app:error:cleared', (options) => {
+        if (options?.redirect)
+          return
+        // The error is cleared right after this hook.
+        queueMicrotask(() => nuxtApp.runWithContext(() => {
+          const error = findScopeError(useRouter().currentRoute.value)
+          if (error)
+            showError(error)
+        }))
+      })
     }
 
     if (import.meta.server) {

@@ -1,7 +1,7 @@
-import { createError, getRouteRules } from '#app'
+import { createError, getRouteRules, useError, useNuxtApp } from '#app'
 import type { NuxtError } from '#app'
 import type { RouteLocationNormalized } from 'vue-router'
-import { getRuleScope, isInScope, isTenancyScope } from '../shared/scope'
+import { getRuleScope, isInScope, isTenancyScope, warnInvalidScope } from '../shared/scope'
 import { useTenancyState } from './state'
 
 /**
@@ -15,19 +15,43 @@ import { useTenancyState } from './state'
  *   wrote into the `appMiddleware` rule.
  *
  * The error is worded like the one Nuxt has for a URL that no page matches,
- * so the two cannot be told apart. In the browser it is fatal: Nuxt then shows the error
- * page at the new URL, where a plain error would cancel the navigation and
- * leave the visitor on the old page.
+ * so the two are answered alike. In the browser it is fatal: Nuxt then shows
+ * the error page at the new URL, where a plain error would cancel the
+ * navigation and leave the visitor on the old page.
  */
 export function getScopeError(to: RouteLocationNormalized): NuxtError | undefined {
+  // The server answered this page with an error page, which the browser is
+  // taking over: the 404 of the scope, or an error from before the check.
+  // Either way the error page stays up, as it does for a URL that no page
+  // matches, where an error from here would be reported as a second one, a
+  // failure of the app to start. The plugin checks the route again when the
+  // app clears the error.
+  if (isHydratingError())
+    return
+  return findScopeError(to)
+}
+
+/** Whether the app is hydrating an error page that the server rendered. */
+function isHydratingError(): boolean {
+  if (!import.meta.client)
+    return false
+  const nuxtApp = useNuxtApp()
+  return Boolean(nuxtApp.isHydrating && nuxtApp.payload.serverRendered && useError().value)
+}
+
+/** {@link getScopeError}, also while an error page hydrates. */
+export function findScopeError(to: RouteLocationNormalized): NuxtError | undefined {
   const pageScope: unknown = to.meta.tenancy
   const scopes = [getRuleScope(getRouteRules({ path: to.path }).appMiddleware), pageScope]
     .filter(scope => scope !== undefined && scope !== null && scope !== 'any')
   if (!scopes.length)
     return
 
-  if (import.meta.dev && !isTenancyScope(pageScope) && scopes.includes(pageScope))
-    console.warn(`[nuxt-tenancy] The page meta "tenancy" of "${to.path}" must be one of "tenant", "apex", "any". Got ${JSON.stringify(pageScope)}, so the page is served to no host.`)
+  // The build reads a scope that is written out in the page and fails on an
+  // invalid one. A value it cannot read, such as a variable, is only known
+  // here, where the page would otherwise be a 404 that nothing explains.
+  if (!isTenancyScope(pageScope) && scopes.includes(pageScope))
+    warnInvalidScope(`The page meta "tenancy" of "${to.matched.at(-1)?.path ?? to.path}"`, pageScope)
 
   // A prerendered page is one file for every host, so its scope cannot hold
   // on the server: the browser checks it once it knows the tenant.

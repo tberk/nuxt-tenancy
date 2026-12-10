@@ -11,6 +11,12 @@ const tenant = useTenant()
     <p id="message">
       {{ error.statusText ?? error.statusMessage }}
     </p>
+    <button
+      id="clear"
+      @click="clearError()"
+    >
+      clear
+    </button>
     <p id="tenant">
       {{ tenant?.id ?? 'none' }}
     </p>
