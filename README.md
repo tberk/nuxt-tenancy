@@ -13,7 +13,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+ and Nuxt 5: resolve a tenant once pe
 - [✨ Release notes](https://github.com/tberk/nuxt-tenancy/releases)
 
 > [!NOTE]
-> Before 1.0, a minor release may change the API. Breaking changes are listed in the [release notes](https://github.com/tberk/nuxt-tenancy/releases).
+> Before 1.0, a minor release may change the API. The [upgrading guide](https://nuxt-tenancy.tberk.com/getting-started/upgrading) says what each one asks of your app.
 
 ## Features
 
@@ -70,6 +70,10 @@ Read the [documentation](https://nuxt-tenancy.tberk.com) for custom domains, dat
 ## Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) to set up the project, run the tests and preview the docs.
+
+## Security
+
+Report a security problem in private, as [SECURITY.md](./SECURITY.md) describes, and not in a public issue.
 
 ## License
 

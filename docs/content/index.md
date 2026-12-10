@@ -27,7 +27,7 @@ orientation: horizontal
 One Nuxt app. [Every tenant.]{.text-primary}
 
 #description
-Resolve a tenant once per request, from a subdomain, a custom domain or your own database, and use it on the server, in the app, in caching and in API calls.
+Resolve a tenant once per request, from a subdomain, a custom domain or your own database, and use it on the server, in the app, in routing, in caching and in API calls.
 
 #links
   :::u-button
@@ -170,6 +170,30 @@ Everything between the request and your code, and nothing that belongs to your a
 
   :::u-page-feature
   ---
+  icon: i-lucide-signpost
+  to: /guide/route-scoping
+  ---
+  #title
+  Route scoping
+
+  #description
+  `definePageMeta({ tenancy })` and a `tenancy` route rule serve a page or a server route only to tenants or only on the apex. The other side gets a 404.
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-workflow
+  to: /guide/tenant-context
+  ---
+  #title
+  Tenant lifecycle
+
+  #description
+  `tenancy:resolved` hooks set up services per tenant, and `runWithTenant()` gives tasks and queue workers a tenant outside a request.
+  :::
+
+  :::u-page-feature
+  ---
   icon: i-lucide-database-zap
   to: /guide/caching
   ---
@@ -190,6 +214,18 @@ Everything between the request and your code, and nothing that belongs to your a
 
   #description
   `tenantFetch(event, path)` calls another route of your app in-process as the same tenant, and cannot be used to switch tenants.
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-search
+  to: /guide/site-config
+  ---
+  #title
+  Nuxt SEO per tenant
+
+  #description
+  With `nuxt-site-config` installed, each tenant has its own site URL and site config, so sitemaps and `robots.txt` are per tenant.
   :::
 
   :::u-page-feature
