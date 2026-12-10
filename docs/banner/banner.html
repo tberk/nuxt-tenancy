@@ -1,0 +1,79 @@
+<!doctype html>
+<!--
+  Source of public/banner.png, the banner at the top of the README.
+  The mark is the same as app/components/AppLogoMark.vue. To render it again, with
+  any Chrome or Chromium binary as `chrome`:
+
+  chrome --headless --hide-scrollbars \
+    --window-size=1280,640 --force-device-scale-factor=2 --virtual-time-budget=5000 \
+    --screenshot=docs/public/banner.png docs/banner/banner.html
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nuxt Tenancy banner</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+  html, body { margin: 0; }
+  body {
+    position: relative; width: 1280px; height: 640px; overflow: hidden;
+    background:
+      radial-gradient(ellipse 340px 300px at 37% 30%, rgba(0, 220, 130, .22), transparent),
+      radial-gradient(ellipse 320px 280px at 68% 26%, rgba(244, 63, 94, .17), transparent),
+      radial-gradient(ellipse 320px 260px at 30% 74%, rgba(59, 130, 246, .17), transparent),
+      radial-gradient(ellipse 320px 260px at 66% 72%, rgba(245, 158, 11, .13), transparent),
+      #09090b;
+    font-family: Inter, sans-serif; color: #fafafa; text-align: center;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px);
+    background-size: 48px 48px; background-position: 16px 0;
+    mask-image: radial-gradient(ellipse 560px 320px at 50% 48%, #000 30%, transparent);
+  }
+  .tile {
+    position: absolute; top: 124px; left: 575px; width: 130px; height: 130px; box-sizing: border-box;
+    border-radius: 30px; background: #1b1b1f; border: 1px solid rgba(255, 255, 255, .08);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tile svg { width: 86px; height: 86px; }
+  h1 {
+    position: absolute; top: 293px; left: 0; right: 0; margin: 0;
+    font-size: 79px; line-height: 1; font-weight: 800; letter-spacing: -.045em;
+  }
+  h1 span { color: #a1a1aa; }
+  p {
+    position: absolute; top: 398px; left: 0; right: 0; margin: 0;
+    font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -.03em; color: #e4e4e7;
+  }
+  p span { color: #00dc82; }
+  ul {
+    position: absolute; top: 477px; left: 0; right: 0; margin: 0; padding: 0; list-style: none;
+    display: flex; justify-content: center; gap: 14px;
+    font: 500 18px/1 'JetBrains Mono', monospace;
+  }
+  li {
+    height: 40px; box-sizing: border-box; padding: 0 17px; border-radius: 20px;
+    background: rgba(24, 24, 27, .85); border: 1px solid rgba(255, 255, 255, .1);
+    display: flex; align-items: center; gap: 10px;
+  }
+  li i { width: 9px; height: 9px; border-radius: 50%; margin-right: 1px; }
+  li span { color: #71717a; }
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<div class="tile">
+  <svg viewBox="0 1.5 64 64" aria-hidden="true"><defs><mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="66"><rect width="64" height="66" fill="#fff"/><path d="M10 52 28 15l18 37z" stroke="#000" stroke-width="10" stroke-linejoin="round"/></mask><mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="66"><rect width="64" height="66" fill="#fff"/><path d="M42 52l9-16 9 16z" stroke="#000" stroke-width="10" stroke-linejoin="round"/></mask></defs><g stroke-width="5" stroke-linejoin="round"><g mask="url(#a)"><path d="M5 52l9-15 9 15z" fill="#3b82f6" stroke="#3b82f6"/><path d="M28 52l14-27 14 27z" fill="#f43f5e" stroke="#f43f5e" mask="url(#b)"/><path d="M42 52l9-16 9 16z" fill="#f59e0b" stroke="#f59e0b"/></g><path d="M10 52 28 15l18 37z" fill="#00dc82" stroke="#00dc82"/></g></svg>
+</div>
+<h1><span>Nuxt</span> Tenancy</h1>
+<p>Multi-tenancy for Nuxt: one app, <span>every tenant.</span></p>
+<ul>
+  <li><i style="background: #f43f5e"></i>acme.example.com <span>→</span> <span>acme</span></li>
+  <li><i style="background: #3b82f6"></i>globex.io <span>→</span> <span>globex</span></li>
+  <li><i style="background: #f59e0b"></i>hooli.example.com <span>→</span> <span>hooli</span></li>
+</ul>
+</body>
+</html>
