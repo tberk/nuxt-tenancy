@@ -176,8 +176,11 @@ export function resolveUnmatched(host: string, options: ResolvedTenancyOptions):
   if (options.rootDomains.includes(host))
     return { state: 'apex', tenantId: null, host, rootDomain: host }
   const { rootDomain, subdomain } = matchHost(host, options.rootDomains)
-  if (rootDomain && subdomain && isApexLabel(subdomain, options))
-    return { state: 'apex', tenantId: null, host, rootDomain, subdomain }
+  if (rootDomain && subdomain && isApexLabel(subdomain, options)) {
+    // The two lists never share a label, which the options check.
+    const reserved = options.reservedSubdomains.includes(subdomain)
+    return { state: 'apex', tenantId: null, host, rootDomain, subdomain, ...(reserved ? { reserved } : {}) }
+  }
   return { state: 'unknown', tenantId: null, host, reason: 'no-match' }
 }
 

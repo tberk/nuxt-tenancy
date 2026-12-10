@@ -1,4 +1,4 @@
-import type { ResolvedTenancyOptions, Tenancy, TenancyScope } from './types'
+import type { Tenancy, TenancyScope } from './types'
 
 /** The values of the `tenancy` route rule. */
 export const TENANCY_SCOPES: readonly TenancyScope[] = ['tenant', 'apex', 'any']
@@ -9,8 +9,8 @@ export function isTenancyScope(value: unknown): value is TenancyScope {
 }
 
 /**
- * Whether a route with the given scope is served to a request that resolved
- * this way.
+ * Whether a route or page with the given scope is served to a request that
+ * resolved this way. The server and the app both decide with it.
  *
  * - No scope and `'any'` serve every request.
  * - `'tenant'` serves requests that resolved to a tenant.
@@ -20,13 +20,13 @@ export function isTenancyScope(value: unknown): value is TenancyScope {
  *
  * Any other value serves no request, so a rule that was mistyped fails closed.
  */
-export function isInScope(scope: unknown, tenancy: Tenancy, options: Pick<ResolvedTenancyOptions, 'apexSubdomains'>): boolean {
+export function isInScope(scope: unknown, tenancy: Tenancy): boolean {
   if (scope === undefined || scope === null || scope === 'any')
     return true
   if (scope === 'tenant')
     return tenancy.state === 'tenant'
   if (scope === 'apex')
-    return tenancy.state === 'apex' && (tenancy.subdomain === undefined || options.apexSubdomains.includes(tenancy.subdomain))
+    return tenancy.state === 'apex' && !tenancy.reserved
   return false
 }
 

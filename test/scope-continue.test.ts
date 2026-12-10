@@ -30,6 +30,16 @@ describe('the tenancy route rule with unknownHost: continue', async () => {
     expect((await fetchWithHost('/pricing', 'evil.test', html)).status).toBe(404)
   })
 
+  it('renders only pages with no scope in their page meta for an unknown host', async () => {
+    expect((await fetchWithHost('/meta-any', 'evil.test', html)).status).toBe(200)
+    expect((await fetchWithHost('/account/login', 'evil.test', html)).status).toBe(200)
+    for (const path of ['/meta-tenant', '/meta-apex', '/account']) {
+      const res = await fetchWithHost(path, 'evil.test', html)
+      expect(res.status).toBe(404)
+      expect(res.body).not.toContain('Unknown Host')
+    }
+  })
+
   it('treats a malformed host like any unknown host', async () => {
     expect((await fetchWithHost('/api/both', 'acme..localhost')).status).toBe(200)
     expect((await fetchWithHost('/api/tenant', 'acme..localhost')).status).toBe(404)

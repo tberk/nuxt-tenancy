@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { setup } from '@nuxt/test-utils/e2e'
+import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from './utils'
 import type { HostResponse } from './utils'
 
@@ -11,9 +11,17 @@ function text(res: HostResponse, id: string): string | undefined {
 const html = { accept: 'text/html' }
 const rootDir = fileURLToPath(new URL('./fixtures/scope', import.meta.url))
 
+/** The URL of a path on the root domain, which the test server's own address is not. */
+function rootURL(path: string): string {
+  const target = new URL(url(path))
+  target.hostname = 'localhost'
+  return target.href
+}
+
 describe('the tenancy route rule with tenants in the path', async () => {
   await setup({
     rootDir,
+    browser: true,
     nuxtConfig: {
       tenancy: { resolvers: ['path'] },
     },
@@ -60,6 +68,47 @@ describe('the tenancy route rule with tenants in the path', async () => {
     expect((await fetchWithHost('/acme/reports', 'localhost', html)).status).toBe(200)
     expect((await fetchWithHost('/acme/reports/_payload.json', 'localhost')).status).toBe(200)
     expect((await fetchWithHost('/reports/_payload.json', 'localhost')).status).toBe(404)
+  })
+
+  it('scopes pages by their page meta', async () => {
+    const tenant = await fetchWithHost('/acme/meta-tenant', 'localhost', html)
+    expect(tenant.status).toBe(200)
+    expect(text(tenant, 'tenant')).toBe('acme')
+    expect((await fetchWithHost('/meta-tenant', 'localhost', html)).status).toBe(404)
+
+    expect((await fetchWithHost('/meta-apex', 'localhost', html)).status).toBe(200)
+    const apex = await fetchWithHost('/acme/meta-apex', 'localhost', html)
+    expect(apex.status).toBe(404)
+    expect(text(apex, 'error')).toBe('404')
+    expect(text(apex, 'tenant')).toBe('acme')
+
+    expect((await fetchWithHost('/acme/account/billing', 'localhost', html)).status).toBe(200)
+    expect((await fetchWithHost('/account/billing', 'localhost', html)).status).toBe(404)
+    expect((await fetchWithHost('/account/login', 'localhost', html)).status).toBe(200)
+  })
+
+  it('checks the page meta on navigation below a prefix', async () => {
+    const page = await createPage()
+    await page.goto(rootURL('/acme/links'), { waitUntil: 'hydration' })
+    await page.click('#to-meta-tenant')
+    await page.waitForFunction(() => document.querySelector('#page')?.textContent?.trim() === 'meta-tenant')
+    expect(new URL(page.url()).pathname).toBe('/acme/meta-tenant')
+    await page.goBack()
+    await page.waitForFunction(() => document.querySelector('#page')?.textContent?.trim() === 'links')
+    await page.click('#to-meta-apex')
+    await page.waitForSelector('#error')
+    expect((await page.textContent('#tenant'))?.trim()).toBe('acme')
+    expect(new URL(page.url()).pathname).toBe('/acme/meta-apex')
+    await page.close()
+  })
+
+  it('checks the page meta on navigation on the apex', async () => {
+    const page = await createPage()
+    await page.goto(rootURL('/links'), { waitUntil: 'hydration' })
+    await page.click('#to-meta-tenant')
+    await page.waitForSelector('#error')
+    expect(new URL(page.url()).pathname).toBe('/meta-tenant')
+    await page.close()
   })
 
   it('answers the tenancy endpoint below a prefix', async () => {
