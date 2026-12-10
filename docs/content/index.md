@@ -1,7 +1,7 @@
 ---
 seo:
   title: Multi-tenancy for Nuxt
-  description: Resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls. Works with Nuxt 4.6 and later, Nuxt 5 included.
+  description: Resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls. Works with Nuxt 4.7.1 and later, Nuxt 5 included.
 ---
 
 ::u-page-hero
@@ -20,7 +20,7 @@ orientation: horizontal
   variant: outline
   trailing-icon: i-lucide-arrow-right
   ---
-  For Nuxt 4.6+ and Nuxt 5
+  For Nuxt 4.7.1+ and Nuxt 5
   :::
 
 #title

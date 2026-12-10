@@ -7,7 +7,7 @@
 [![License][license-src]][license-href]
 [![Nuxt][nuxt-src]][nuxt-href]
 
-Request-level multi-tenancy for Nuxt 4.6+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
+Request-level multi-tenancy for Nuxt 4.7.1+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 - [📖 Documentation](https://nuxt-tenancy.tberk.com)
 - [✨ Release notes](https://github.com/tberk/nuxt-tenancy/releases)

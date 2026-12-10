@@ -21,7 +21,7 @@ export default defineNuxtModule<ModuleOptions>({
     name: 'nuxt-tenancy',
     configKey: 'tenancy',
     compatibility: {
-      nuxt: '>=4.6.0',
+      nuxt: '>=4.7.1',
     },
   },
   // Defaults are merged with defu, which concatenates arrays, so list defaults
