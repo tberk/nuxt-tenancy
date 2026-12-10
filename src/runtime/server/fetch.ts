@@ -7,6 +7,8 @@ import type { TenancyEvent } from './context'
 // `serverFetch` for one path and method, to take its typed path, options and
 // response without its event: it accepts only the `nuxt/server` event, which
 // the h3 event of an auto-imported `defineEventHandler` on Nitro v2 is not.
+// Reported in https://github.com/nuxt/nuxt/issues/37494: once Nuxt accepts
+// that event, drop the `ServerFetchEvent` casts below.
 type ServerFetch<P extends string, M extends string> = typeof serverFetch<P, M>
 type ServerFetchParameters<P extends string, M extends string> = Parameters<ServerFetch<P, M>>
 type ServerFetchEvent = Parameters<typeof serverFetch>[0]
