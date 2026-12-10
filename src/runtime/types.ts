@@ -17,6 +17,7 @@ export type {
   PublicTenant,
   Tenancy,
   TenancyCacheOptions,
+  TenancyScope,
   Tenant,
   TenantData,
   TenantDefinition,

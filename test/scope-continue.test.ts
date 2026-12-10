@@ -1,0 +1,43 @@
+import { fileURLToPath } from 'node:url'
+import { describe, it, expect } from 'vitest'
+import { setup } from '@nuxt/test-utils/e2e'
+import { fetchWithHost } from './utils'
+
+const html = { accept: 'text/html' }
+const rootDir = fileURLToPath(new URL('./fixtures/scope', import.meta.url))
+
+describe('the tenancy route rule with unknownHost: continue', async () => {
+  await setup({
+    rootDir,
+    nuxtConfig: {
+      tenancy: { unknownHost: 'continue' },
+    },
+  })
+
+  it('serves an unknown host only routes with no scope', async () => {
+    expect(JSON.parse((await fetchWithHost('/api/both', 'evil.test')).body)).toEqual({ route: 'both', tenant: null, state: 'unknown' })
+    expect((await fetchWithHost('/api/tenant/open', 'evil.test')).status).toBe(200)
+    expect((await fetchWithHost('/', 'evil.test', html)).status).toBe(200)
+  })
+
+  it('answers scoped routes with a 404 for an unknown host', async () => {
+    for (const path of ['/api/tenant', '/api/apex']) {
+      const res = await fetchWithHost(path, 'evil.test', { accept: 'application/json' })
+      expect(res.status).toBe(404)
+      expect(res.body).not.toContain('Unknown Host')
+    }
+    expect((await fetchWithHost('/dashboard', 'evil.test', html)).status).toBe(404)
+    expect((await fetchWithHost('/pricing', 'evil.test', html)).status).toBe(404)
+  })
+
+  it('treats a malformed host like any unknown host', async () => {
+    expect((await fetchWithHost('/api/both', 'acme..localhost')).status).toBe(200)
+    expect((await fetchWithHost('/api/tenant', 'acme..localhost')).status).toBe(404)
+  })
+
+  it('still scopes tenants and the apex', async () => {
+    expect((await fetchWithHost('/api/tenant', 'acme.localhost')).status).toBe(200)
+    expect((await fetchWithHost('/api/tenant', 'localhost')).status).toBe(404)
+    expect((await fetchWithHost('/api/apex', 'localhost')).status).toBe(200)
+  })
+})

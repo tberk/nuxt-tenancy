@@ -1,0 +1,46 @@
+import { fileURLToPath } from 'node:url'
+import { describe, it, expect } from 'vitest'
+import { setup } from '@nuxt/test-utils/e2e'
+import { fetchWithHost } from './utils'
+import type { HostResponse } from './utils'
+
+function text(res: HostResponse, id: string): string | undefined {
+  return res.body.match(new RegExp(`<p id="${id}">\\s*([^<]*?)\\s*</p>`))?.[1]
+}
+
+const html = { accept: 'text/html' }
+const rootDir = fileURLToPath(new URL('./fixtures/scope', import.meta.url))
+
+describe('the tenancy route rule below a base URL', async () => {
+  await setup({
+    rootDir,
+    nuxtConfig: {
+      app: { baseURL: '/app/' },
+    },
+  })
+
+  it('matches rules by the path below the base URL', async () => {
+    expect(JSON.parse((await fetchWithHost('/app/api/tenant', 'acme.localhost')).body)).toMatchObject({ route: 'tenant', tenant: 'acme' })
+    expect((await fetchWithHost('/app/api/tenant', 'localhost')).status).toBe(404)
+    expect((await fetchWithHost('/app/api/apex', 'localhost')).status).toBe(200)
+    expect((await fetchWithHost('/app/api/apex', 'acme.localhost')).status).toBe(404)
+    expect((await fetchWithHost('/app/api/both', 'localhost')).status).toBe(200)
+    expect((await fetchWithHost('/app/api/tenant/open', 'localhost')).status).toBe(200)
+  })
+
+  it('scopes pages and their payloads', async () => {
+    const res = await fetchWithHost('/app/dashboard', 'acme.localhost', html)
+    expect(res.status).toBe(200)
+    expect(text(res, 'tenant')).toBe('acme')
+    const apex = await fetchWithHost('/app/dashboard', 'localhost', html)
+    expect(apex.status).toBe(404)
+    expect(text(apex, 'error')).toBe('404')
+    expect((await fetchWithHost('/app/reports/_payload.json', 'acme.localhost')).status).toBe(200)
+    expect((await fetchWithHost('/app/reports/_payload.json', 'localhost')).status).toBe(404)
+  })
+
+  it('answers the tenancy endpoint on every host', async () => {
+    expect((await fetchWithHost('/app/__tenancy', 'localhost')).status).toBe(200)
+    expect((await fetchWithHost('/app/__tenancy', 'acme.localhost')).status).toBe(200)
+  })
+})

@@ -1,0 +1,27 @@
+import NuxtTenancy from '../../../src/module'
+
+export default defineNuxtConfig({
+  modules: [
+    NuxtTenancy,
+  ],
+  routeRules: {
+    '/dashboard/**': { tenancy: 'tenant' },
+    '/pricing': { tenancy: 'apex' },
+    // The payload of a cached page is served below the page's path, which
+    // this rule does not match.
+    '/reports': { tenancy: 'tenant', swr: 60 },
+    '/api/tenant/**': { tenancy: 'tenant' },
+    // Opens one route below a pattern that has a scope.
+    '/api/tenant/open': { tenancy: 'any' },
+    '/api/apex/**': { tenancy: 'apex' },
+    // Ignored paths are not resolved, so they have no scope to check.
+    '/healthz': { tenancy: 'tenant' },
+  },
+  compatibilityDate: 'latest',
+  tenancy: {
+    rootDomains: ['localhost'],
+    tenants: ['acme', 'globex'],
+    reservedSubdomains: ['admin'],
+    ignorePaths: ['/healthz'],
+  },
+})

@@ -1,10 +1,11 @@
-import { createError, defineEventHandler, sendRedirect } from 'nuxt/server'
+import { createError, defineEventHandler, matchRouteRules, sendRedirect } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 // How a request is handled again without a tenant's path prefix, per Nitro version.
 import dispatcher from '#nuxt-tenancy/dispatch'
 import { normalizeHost } from '../shared/host'
-import { isIgnoredPath } from '../shared/paths'
+import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getPathSegment, PATH_TENANT_HEADER, stripPathPrefix } from '../shared/resolve'
+import { getScopePath, isInScope, stripBase } from '../shared/scope'
 import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { applyTenantSiteConfig } from './site-config'
 import type { PathTenancy } from './dispatch/types'
@@ -48,6 +49,25 @@ function readHeader(event: RequestEvent, name: string): string | null {
   catch {
     return null
   }
+}
+
+/**
+ * Answer a request with a 404 when the `tenancy` route rule of its path does
+ * not serve it: a tenant asking for an apex route, or the reverse. The rule
+ * is matched by the path below the app's base URL, and without the prefix of
+ * a tenant in the path, as route rules are written. The payload of a page has
+ * the scope of the page.
+ *
+ * The error page and the tenancy endpoint are never scoped: the first renders
+ * the 404 that this check answers, and the app asks the second on every host.
+ */
+function checkScope(event: RequestEvent, options: ResolvedTenancyOptions, tenancy: Tenancy, pathname: string): void {
+  const path = stripBase(pathname, dispatcher.getAppConfig().baseURL)
+  if (path === NUXT_ERROR_PATH || path === TENANCY_ENDPOINT)
+    return
+  const { tenancy: scope } = matchRouteRules(getScopePath(path), event.req.method) as { tenancy?: unknown }
+  if (!isInScope(scope, tenancy, options))
+    throw createError({ status: 404, statusText: 'Not Found' })
 }
 
 /**
@@ -100,6 +120,10 @@ export default defineEventHandler(async (event) => {
     event.context.tenant = carried.tenant
     dispatcher.setRequestHeader(event, PATH_TENANT_HEADER, carried.tenancy.pathPrefix.slice(1))
     dispatcher.setBaseURL(event, carried)
+    // The path has no prefix here, so it is the one route rules are matched
+    // by. Checked once the header and the base URL are set, which the error
+    // page of the 404 finds the tenant by.
+    checkScope(event, options, carried.tenancy, getURL(event)?.pathname ?? '')
     if (options.siteConfig)
       applyTenantSiteConfig(event, carried.tenant, carried.tenancy, readRequestHost(event, options))
     await runHook(event, carried.tenancy, carried.tenant, false)
@@ -132,6 +156,14 @@ export default defineEventHandler(async (event) => {
       return
     throw toResolutionError(error)
   }
+
+  // A request of a tenant in the path is checked once it is dispatched
+  // without the prefix. An unknown host that gets a 404 either way keeps the
+  // one below, after its hook.
+  const dispatched = result.tenancy.state === 'tenant' && !!result.tenancy.pathPrefix && !isErrorPage
+  const rejected = result.tenancy.state === 'unknown' && options.unknownHost === '404'
+  if (!dispatched && !rejected)
+    checkScope(event, options, result.tenancy, pathname)
 
   if (options.redirectToPrimaryHost && !isErrorPage) {
     let location: string | null
