@@ -20,6 +20,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+ and Nuxt 5: resolve a tenant once pe
 - 🔌 &nbsp;**Pluggable tenant resolution**: custom-domain map, subdomain, opt-in [path prefix](https://nuxt-tenancy.tberk.com/guide/path-tenants) and header, and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
 - 🧩 &nbsp;**Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with [server-only tenant data](https://nuxt-tenancy.tberk.com/guide/tenant-data) kept out of the page
 - 🛡 &nbsp;**Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
+- 🚦 &nbsp;**[Route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping)**: a `tenancy` route rule serves a route only to tenants or only on the apex, and answers the other side with a 404
 - 🪝 &nbsp;**[Tenant lifecycle](https://nuxt-tenancy.tberk.com/guide/tenant-context)**: `tenancy:resolved` hooks to set up services per tenant, and `runWithTenant()` for tasks and queue workers
 - 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host so one tenant's page is never served to another, plus tenant-scoped storage and cached functions
 - 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` keeps the tenant on in-process API calls
