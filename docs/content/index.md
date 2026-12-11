@@ -24,7 +24,7 @@ orientation: horizontal
   :::
 
 #title
-One Nuxt app. [Every tenant.]{.text-primary}
+One Nuxt app [to serve them all.]{.text-primary}
 
 #description
 Resolve a tenant once per request, from a subdomain, a custom domain or your own database, and use it on the server, in the app, in routing, in caching and in API calls.
