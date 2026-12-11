@@ -7,7 +7,7 @@
 [![License][license-src]][license-href]
 [![Nuxt][nuxt-src]][nuxt-href]
 
-Request-level multi-tenancy for Nuxt 4.7.1+ and Nuxt 5: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
+Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
 
 - [📖 Documentation](https://nuxt-tenancy.tberk.com)
 - [✨ Release notes](https://github.com/tberk/nuxt-tenancy/releases)
@@ -25,7 +25,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+ and Nuxt 5: resolve a tenant once pe
 - 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host so one tenant's page is never served to another, plus tenant-scoped storage and cached functions
 - 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` keeps the tenant on in-process API calls
 - 🔍 &nbsp;**[Nuxt SEO per tenant](https://nuxt-tenancy.tberk.com/guide/site-config)**: with `nuxt-site-config` installed, each tenant gets its own site URL and site config, so sitemaps and `robots.txt` are per tenant
-- 🚀 &nbsp;**Nuxt 5 ready**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and Nitro v3
+- 🚀 &nbsp;**Tested on Nitro v3**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and on Nitro v3, which Nuxt 5 ships with
 
 Data isolation, authentication, proxies, theming and @nuxtjs/i18n stay in your app, and the [recipes](https://nuxt-tenancy.tberk.com/recipes/data-isolation) show how to build them on the tenant. Billing and tenant onboarding are out of scope.
 

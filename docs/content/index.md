@@ -1,7 +1,7 @@
 ---
 seo:
   title: Multi-tenancy for Nuxt
-  description: Resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls. Works with Nuxt 4.7.1 and later, Nuxt 5 included.
+  description: Resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls. Works with Nuxt 4.7.1 and later, and is tested on Nitro v3, which Nuxt 5 ships with.
 ---
 
 ::u-page-hero
@@ -20,7 +20,7 @@ orientation: horizontal
   variant: outline
   trailing-icon: i-lucide-arrow-right
   ---
-  For Nuxt 4.7.1+ and Nuxt 5
+  For Nuxt 4.7.1+
   :::
 
 #title
@@ -234,9 +234,9 @@ Everything between the request and your code, and nothing that belongs to your a
   to: /getting-started/introduction#requirements
   ---
   #title
-  Nuxt 5 ready
+  Tested on Nitro v3
 
   #description
-  Server code imports only from `nuxt/server`, and CI runs every test on both Nitro v2 and Nitro v3.
+  Server code imports only from `nuxt/server`, and CI runs every test on both Nitro v2 and Nitro v3, which Nuxt 5 ships with.
   :::
 ::
