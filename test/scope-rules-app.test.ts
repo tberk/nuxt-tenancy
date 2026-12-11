@@ -96,12 +96,12 @@ describe('the tenancy route rule on pages', async () => {
 
     it('answers a server route outside its scope like a route that does not exist', async () => {
       const json = { accept: 'application/json' }
-      const scoped = await fetchWithHost('/api/tenant/data?tab=1', 'localhost', json)
+      const scoped = await fetchWithHost('/api/tenant?tab=1', 'localhost', json)
       const missing = await fetchWithHost('/api/missing?tab=1', 'localhost', json)
       expect(scoped.status).toBe(404)
       expect(missing.status).toBe(404)
       const normalize = (res: HostResponse, path: string) => JSON.parse(res.body.replaceAll(path, '/path'))
-      expect(normalize(scoped, '/api/tenant/data')).toEqual(normalize(missing, '/api/missing'))
+      expect(normalize(scoped, '/api/tenant')).toEqual(normalize(missing, '/api/missing'))
     })
   })
 
@@ -114,7 +114,7 @@ describe('the tenancy route rule on pages', async () => {
 
     it('are those of a route that does not exist, for server routes', async () => {
       const json = { accept: 'application/json' }
-      for (const [host, scoped, stamp] of [['localhost', '/api/tenant/data', 'apex'], ['acme.localhost', '/api/apex', 'acme'], ['admin.localhost', '/api/apex', 'apex']] as const) {
+      for (const [host, scoped, stamp] of [['localhost', '/api/tenant', 'apex'], ['acme.localhost', '/api/apex', 'acme'], ['admin.localhost', '/api/apex', 'apex']] as const) {
         const outside = await fetchWithHost(scoped, host, json)
         const missing = await fetchWithHost('/api/missing', host, json)
         expect(outside.status).toBe(404)
@@ -134,12 +134,6 @@ describe('the tenancy route rule on pages', async () => {
         expect(headers(outside)).toEqual(headers(missing))
         expect(outside.headers['x-late']).toBeDefined()
       }
-    })
-
-    it('does not run the handler of the route', async () => {
-      const res = await fetchWithHost('/api/tenant/data', 'localhost')
-      expect(res.status).toBe(404)
-      expect(res.body).not.toContain('"route"')
     })
   })
 

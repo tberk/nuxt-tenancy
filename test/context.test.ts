@@ -164,6 +164,7 @@ describe('tenant context and lifecycle', async () => {
     it('shares one call per tenant among concurrent requests', async () => {
       const results = await Promise.all(['initech', 'hooli', 'initech', 'hooli'].map(id => json('/api/cached', `${id}.localhost`)))
       expect(results.map(result => result.tenant)).toEqual(['initech', 'hooli', 'initech', 'hooli'])
+      expect(results.map(result => result.run)).toEqual([1, 1, 1, 1])
     })
 
     it('fails without a tenant', async () => {

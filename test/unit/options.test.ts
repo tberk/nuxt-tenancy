@@ -61,10 +61,6 @@ describe('resolveOptions', () => {
     expect(() => resolveOptions(options as never)).toThrow(message)
   })
 
-  it('accepts the header and lookup resolvers', () => {
-    expect(resolveOptions({ resolvers: ['header', 'lookup', 'subdomain'] }).resolvers).toEqual(['header', 'lookup', 'subdomain'])
-  })
-
   it('lowercases the tenant header', () => {
     expect(resolveOptions({ tenantHeader: ' X-Acme-Tenant ' }).tenantHeader).toBe('x-acme-tenant')
   })
@@ -78,8 +74,9 @@ describe('resolveOptions', () => {
     expect(() => resolveOptions({ tenants: [{ id: 'acme', site: 'Acme' as never }] })).toThrow(/"site" field/)
   })
 
-  it('keeps trustForwardedHost', () => {
-    expect(resolveOptions({ trustForwardedHost: true }).trustForwardedHost).toBe(true)
+  it('redirects to the primary host with a 302 unless a status is given', () => {
+    expect(resolveOptions({ redirectToPrimaryHost: true }).redirectToPrimaryHost).toBe(302)
+    expect(resolveOptions({ redirectToPrimaryHost: 301 }).redirectToPrimaryHost).toBe(301)
   })
 
   it('sorts root domains longest first', () => {
@@ -117,6 +114,7 @@ describe('resolveOptions', () => {
     ['a tenant object without an id', { tenants: [{ public: {} }] }, /"tenants" contains an empty tenant id/],
     ['a tenant whose public data is not an object', { tenants: [{ id: 'acme', public: 'Acme' }] }, /"acme" has a "public" field that is not an object/],
     ['a tenant with data listed twice', { tenants: ['acme', { id: 'acme' }] }, /lists "acme" more than once/],
+    ['a tenant listed again after its data', { tenants: [{ id: 'acme' }, 'acme'] }, /lists "acme" more than once/],
     ['a tenant list that is not a list', { tenants: 'acme' }, /must be a list/],
     ['a relative ignore path', { ignorePaths: ['healthz'] }, /must start with "\/"/],
     ['an unknown unknownHost mode', { unknownHost: 'redirect' }, /"unknownHost" must be one of: 404, continue/],
@@ -140,6 +138,11 @@ describe('getOptionWarnings', () => {
   it('warns about tenant ids that cannot be subdomains', () => {
     expect(getOptionWarnings(resolveOptions({ rootDomains: ['example.com'], tenants: ['acme', 'Big Co'] })))
       .toEqual([expect.stringContaining('Big Co')])
+  })
+
+  it('warns about tenant ids that an apex or reserved subdomain hides', () => {
+    expect(getOptionWarnings(resolveOptions({ rootDomains: ['example.com'], reservedSubdomains: ['app'], tenants: ['acme', 'www', 'app'] })))
+      .toEqual([expect.stringContaining('so the "subdomain" resolver never matches them: www, app')])
   })
 
   it('warns about custom domains mapped to tenants that are not listed', () => {

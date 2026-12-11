@@ -96,7 +96,7 @@ describe('cache safety', async () => {
       expect(unknown.status).toBe(404)
       const again = await fetchWithHost('/cached', 'evil.com', { accept: 'text/html' })
       expect(again.status).toBe(404)
-      expect(again.headers['cache-control'] ?? '').not.toMatch(/max-age/)
+      expect(again.headers['cache-control'] ?? '').not.toMatch(/max-?age/)
     })
   })
 })

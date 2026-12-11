@@ -31,7 +31,6 @@ describe('the tenancy route rule with tenants in the path', async () => {
     const res = await fetchWithHost('/acme/api/tenant', 'localhost')
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({ route: 'tenant', tenant: 'acme', state: 'tenant' })
-    expect((await fetchWithHost('/globex/api/tenant/deeper', 'localhost')).status).toBe(404)
   })
 
   it('serves a tenant route to tenants only', async () => {

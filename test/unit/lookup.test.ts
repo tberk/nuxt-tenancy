@@ -75,7 +75,11 @@ describe('createTenantLookup', () => {
     ['a number', 42],
     ['an object without an id', { public: {} }],
     ['public data that is not an object', { id: 'acme', public: 'Acme' }],
+    ['public data that is null', { id: 'acme', public: null }],
+    ['public data that is a list', { id: 'acme', public: ['Acme'] }],
     ['site config that is not an object', { id: 'acme', site: 'Acme' }],
+    ['site config that is null', { id: 'acme', site: null }],
+    ['site config that is a list', { id: 'acme', site: ['Acme'] }],
     ['a list', ['acme']],
   ])('rejects %s', async (_, result) => {
     const { lookup } = createTenantLookup(() => result as TenantLookupResult)
@@ -88,6 +92,10 @@ describe('createTenantLookup', () => {
     ['a string', 'acme'],
   ])('rejects a definition that is %s', (_, input) => {
     expect(() => createTenantLookup(input)).toThrow(TenancyConfigError)
+  })
+
+  it.each([true, null, 60])('rejects the cache option %j', (cache) => {
+    expect(() => createTenantLookup({ resolve: () => null, cache } as never)).toThrow(/must be an object or false/)
   })
 
   it.each([
@@ -304,6 +312,25 @@ describe('createTenantLookup', () => {
       expect(await fresh).toBeNull()
       expect(resolve).toHaveBeenCalledTimes(2)
       // The stale answer was not cached.
+      expect(await lookup.lookup('acme.io', event)).toBeNull()
+      expect(resolve).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ['invalidating its tenant', (lookup: ReturnType<typeof createTenantLookup>) => lookup.invalidate({ id: 'acme' })],
+      ['invalidating its host', (lookup: ReturnType<typeof createTenantLookup>) => lookup.invalidate({ host: 'acme.io' })],
+      ['clearing the cache', (lookup: ReturnType<typeof createTenantLookup>) => lookup.clear()],
+    ])('does not cache an answer that was on its way when %s', async (_, invalidate) => {
+      const first = deferred<string | null>()
+      const resolve = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce(null)
+      const lookup = createTenantLookup({ resolve })
+      const stale = lookup.lookup('acme.io', event)
+      await Promise.resolve()
+      await invalidate(lookup)
+      first.resolve('acme')
+      expect(await stale).toBe('acme')
+      expect(lookup.size).toBe(0)
+      // No request came in between, so the next one asks the resolver.
       expect(await lookup.lookup('acme.io', event)).toBeNull()
       expect(resolve).toHaveBeenCalledTimes(2)
     })

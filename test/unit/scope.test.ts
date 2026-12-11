@@ -123,6 +123,12 @@ describe('checkScopeRules', () => {
     expect(warnings[2]!.message).toContain('"redirect" and "proxy"')
   })
 
+  it('reports an invalid scope next to a redirect as an error alone', () => {
+    const { errors, warnings } = checkScopeRules({ '/old': { tenancy: 'tenants', redirect: '/new' } })
+    expect(errors.map(error => error.route)).toEqual(['/old'])
+    expect(warnings).toEqual([])
+  })
+
   it('does not warn when the scope is "any" or the redirect is off', () => {
     expect(checkScopeRules({
       '/old': { tenancy: 'any', redirect: '/new' },
