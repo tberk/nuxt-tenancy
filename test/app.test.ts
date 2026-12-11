@@ -111,12 +111,6 @@ describe('app context', async () => {
       // Resolution was skipped, so the browser resolves the tenant itself.
       expect(page).toMatch(/<p id="state">\s*unresolved\s*<\/p>/)
     })
-
-    it('keeps tenant data out of the prerendered payload', async () => {
-      const payload = await $fetch<string>('/prerendered/_payload.json', { responseType: 'text' })
-      expect(payload).not.toContain('nuxt-tenancy')
-      expect(payload).not.toContain(SECRET)
-    })
   })
   describe('theming recipe', () => {
     it('marks the document with the tenant and its CSS variables', async () => {

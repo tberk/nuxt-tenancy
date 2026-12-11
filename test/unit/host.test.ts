@@ -20,6 +20,7 @@ describe('normalizeHost', () => {
     ['[::1]:3000', '[::1]'],
     ['[2001:DB8::1]:443', '[2001:db8::1]'],
     [`${'a'.repeat(63)}.example.com`, `${'a'.repeat(63)}.example.com`],
+    [`${`${'a'.repeat(63)}.`.repeat(3)}${'a'.repeat(61)}`, `${`${'a'.repeat(63)}.`.repeat(3)}${'a'.repeat(61)}`],
   ])('normalises %j to %j', (input, expected) => {
     expect(normalizeHost(input)).toBe(expected)
   })
@@ -37,6 +38,7 @@ describe('normalizeHost', () => {
     ['an underscore', 'my_tenant.example.com'],
     ['a label over 63 characters', `${'a'.repeat(64)}.example.com`],
     ['a name over 253 characters', `${'a.'.repeat(127)}com`],
+    ['a name of 254 characters', `${`${'a'.repeat(63)}.`.repeat(3)}${'a'.repeat(62)}`],
     ['non-ASCII', 'bücher.example'],
     ['a path', 'example.com/evil'],
     ['a query', 'example.com?x=1'],
@@ -50,6 +52,8 @@ describe('normalizeHost', () => {
     ['a list of hosts', 'a.example.com, b.example.com'],
     ['a port only', ':3000'],
     ['an unclosed IPv6 literal', '[::1'],
+    ['an IPv6 literal with a port above 65535', '[::1]:65536'],
+    ['an IPv6 literal with a non-numeric port', '[::1]:http'],
     ['garbage after an IPv6 literal', '[::1]x'],
     ['an empty IPv6 literal', '[]'],
     ['a bracketed hostname', '[example.com]'],

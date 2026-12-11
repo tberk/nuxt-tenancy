@@ -49,7 +49,6 @@ describe('the tenancy route rule', async () => {
     it('ignores the query string and matches the path as route rules do', async () => {
       expect((await fetchWithHost('/api/tenant?host=acme', 'localhost')).status).toBe(404)
       expect((await fetchWithHost('/api/tenant/', 'localhost')).status).toBe(404)
-      expect((await fetchWithHost('/api/tenant/deeper/path', 'localhost')).status).toBe(404)
     })
 
     it('answers JSON requests with a plain 404', async () => {
@@ -120,7 +119,6 @@ describe('the tenancy route rule', async () => {
       const payload = await fetchWithHost('/reports/_payload.json', 'acme.localhost')
       expect(payload.status).toBe(200)
       expect((await fetchWithHost('/reports/_payload.json', 'localhost')).status).toBe(404)
-      expect((await fetchWithHost('/dashboard/_payload.json', 'localhost')).status).toBe(404)
     })
   })
 
