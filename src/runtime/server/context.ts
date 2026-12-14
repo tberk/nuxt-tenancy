@@ -1,5 +1,6 @@
 import { createError } from 'nuxt/server'
 import type { RequestEvent, RequestEventContext } from 'nuxt/server'
+import { getTenantList } from '../shared/resolve'
 import type { Tenancy, Tenant } from '../shared/types'
 import { getOptions } from './options'
 import { callTenancyHook, readRequestHost, resolveHost, toResolutionError } from './resolver'
@@ -34,6 +35,26 @@ export function requireTenant(event?: TenancyEvent): Tenant {
   if (!tenant)
     throw createError({ status: 404, statusText: 'Tenant Not Found' })
   return tenant
+}
+
+/**
+ * The tenants listed in the `tenants` option, in that order, each with its
+ * server-only fields, or `null` when the option is not set. Tenants that only
+ * a lookup resolver knows are not listed: read those from where the resolver
+ * does.
+ *
+ * Every caller gets every tenant, whatever the request's own. Send only
+ * `id` and `public` to the browser.
+ *
+ * @example
+ * ```ts
+ * // server/api/tenants.get.ts
+ * export default defineEventHandler(() =>
+ *   (getTenants() ?? []).map(tenant => ({ id: tenant.id, public: tenant.public })))
+ * ```
+ */
+export function getTenants(): readonly Readonly<Tenant>[] | null {
+  return getTenantList(getOptions())
 }
 
 /**

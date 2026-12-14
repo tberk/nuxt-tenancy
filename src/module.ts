@@ -269,7 +269,7 @@ export default defineNuxtModule<ModuleOptions>({
     })))
 
     addServerImports([
-      ...['getTenant', 'requireTenant', 'getTenancy', 'resolveTenancy'].map(name => ({
+      ...['getTenant', 'requireTenant', 'getTenants', 'getTenancy', 'resolveTenancy'].map(name => ({
         name,
         from: resolver.resolve('./runtime/server/context'),
       })),

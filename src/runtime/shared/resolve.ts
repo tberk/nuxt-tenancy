@@ -305,6 +305,15 @@ export function getTenantById(id: string, options: ResolvedTenancyOptions): Read
   return (options.tenants && getTenantMap(options.tenants).get(id)) || deepFreeze({ id, public: {} } as Tenant)
 }
 
+/**
+ * The tenants of `options.tenants`, in the order they are listed, or `null`
+ * without a list. The tenants are those that requests resolve to, frozen and
+ * shared, in a frozen array of its own.
+ */
+export function getTenantList(options: Pick<ResolvedTenancyOptions, 'tenants'>): readonly Readonly<Tenant>[] | null {
+  return options.tenants ? Object.freeze([...getTenantMap(options.tenants).values()]) : null
+}
+
 /** The part of a tenant that is safe to send to the browser. */
 export function toPublicTenant(tenant: Tenant): PublicTenant {
   return { id: tenant.id, public: structuredClone(tenant.public) }

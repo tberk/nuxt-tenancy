@@ -98,6 +98,33 @@ describe('server context', async () => {
     })
   })
 
+  describe('getTenants', () => {
+    const listed = [
+      { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' }, secret: 'acme-server-only-secret' },
+      { id: 'globex', public: {} },
+    ]
+
+    it('lists the tenants of the option, in order, to every host alike', async () => {
+      for (const host of ['localhost', 'acme.localhost', 'globex.localhost']) {
+        const res = await fetchWithHost('/api/tenants', host)
+        expect(JSON.parse(res.body).tenants).toEqual(listed)
+      }
+    })
+
+    it('leaves server-only fields out of the public part', async () => {
+      const body = (await fetchWithHost('/api/tenants', 'globex.localhost')).body
+      expect(JSON.parse(body).public).toEqual(listed.map(tenant => ({ id: tenant.id, public: tenant.public })))
+      expect(JSON.stringify(JSON.parse(body).public)).not.toContain('secret')
+    })
+
+    it('cannot be changed by a request', async () => {
+      expect(JSON.parse((await fetchWithHost('/api/tenants', 'acme.localhost')).body).frozen).toBe(true)
+      // The tenant that requests resolve to is the same as before.
+      expect(JSON.parse((await fetchWithHost('/api/tenant', 'acme.localhost')).body).tenant.id).toBe('acme')
+      expect(JSON.parse((await fetchWithHost('/api/tenants', 'globex.localhost')).body).tenants).toEqual(listed)
+    })
+  })
+
   describe('requireTenant', () => {
     it('returns the tenant', async () => {
       const res = await fetchWithHost('/api/tenant-only', 'globex.localhost')
