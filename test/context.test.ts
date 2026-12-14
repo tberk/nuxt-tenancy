@@ -121,6 +121,12 @@ describe('tenant context and lifecycle', async () => {
     })
   })
 
+  describe('getTenants', () => {
+    it('is null without a tenants list', async () => {
+      expect(await json('/api/tenants', 'acme.localhost')).toEqual({ tenants: null })
+    })
+  })
+
   describe('tenant storage', () => {
     it('keeps each tenant\'s keys apart', async () => {
       await json('/api/storage?value=acme-note', 'acme.localhost')
