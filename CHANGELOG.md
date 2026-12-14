@@ -1,6 +1,44 @@
 # Changelog
 
 
+## v0.5.1
+
+[compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.5.0...v0.5.1)
+
+### 🚀 Enhancements
+
+- Name the key of a tenant's storage item with tenantStorageKey ([c02cf1d](https://github.com/tberk/nuxt-tenancy/commit/c02cf1d))
+- Name the root domain and subdomain of a tenant's host in its resolution ([d16d342](https://github.com/tberk/nuxt-tenancy/commit/d16d342))
+- List the configured tenants on the server with getTenants ([9a3d02d](https://github.com/tberk/nuxt-tenancy/commit/9a3d02d))
+
+### 🩹 Fixes
+
+- Name each scope once in the prerender warning ([a8a1c94](https://github.com/tberk/nuxt-tenancy/commit/a8a1c94))
+
+### 📖 Documentation
+
+- Claim Nitro v3 testing instead of Nuxt 5 readiness ([bcc58c0](https://github.com/tberk/nuxt-tenancy/commit/bcc58c0))
+- Change the slogan to "One Nuxt app to serve them all." ([073637e](https://github.com/tberk/nuxt-tenancy/commit/073637e))
+- Warn that tenantFetch forwards the visitor's credentials ([7e1e1b3](https://github.com/tberk/nuxt-tenancy/commit/7e1e1b3))
+- Add the testing guide ([2cce178](https://github.com/tberk/nuxt-tenancy/commit/2cce178))
+- Add an Origin check and a handoff between hosts to the authentication recipe ([0496a8b](https://github.com/tberk/nuxt-tenancy/commit/0496a8b))
+- Say what runWithTenant scopes, and how to cache with an optional event ([09a71ff](https://github.com/tberk/nuxt-tenancy/commit/09a71ff))
+
+### 🏡 Chore
+
+- Leave Nuxt out of the package description ([fef83ba](https://github.com/tberk/nuxt-tenancy/commit/fef83ba))
+- Approve the agent skill of nuxt-site-config ([dc9ca59](https://github.com/tberk/nuxt-tenancy/commit/dc9ca59))
+
+### ✅ Tests
+
+- Cover lookup races, host limits and option validation ([a1d971e](https://github.com/tberk/nuxt-tenancy/commit/a1d971e))
+- Cover the credentials tenantFetch forwards ([801669d](https://github.com/tberk/nuxt-tenancy/commit/801669d))
+- Cover runWithTenant inside a request and cache entries shared with it ([5c94cc6](https://github.com/tberk/nuxt-tenancy/commit/5c94cc6))
+
+### ❤️ Contributors
+
+- Tugberk Kilic <kilictugberk@gmail.com>
+
 ## v0.5.0
 
 [compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.4.0...v0.5.0)
