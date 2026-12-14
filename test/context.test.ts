@@ -194,6 +194,25 @@ describe('tenant context and lifecycle', async () => {
     it('fails without a tenant', async () => {
       expect((await fetchWithHost('/api/cached', 'localhost')).status).toBe(404)
     })
+
+    it('shares an entry between a call with the event and one in runWithTenant()', async () => {
+      const acme = await json('/api/cached', 'acme.localhost')
+      // The same function, called without an event as acme, from a request of globex.
+      const { context } = await json('/api/cached-as?as=acme', 'globex.localhost')
+      expect(context).toEqual(acme)
+    })
+  })
+
+  describe('runWithTenant in a request', () => {
+    it('reads the other tenant without the event, and the request\'s own with it', async () => {
+      await json('/api/storage?value=acme-note', 'acme.localhost')
+      await json('/api/storage?value=globex-note', 'globex.localhost')
+      const res = await json('/api/cached-as?as=acme', 'globex.localhost')
+      expect(res.tenant).toEqual({ context: 'acme', event: 'globex' })
+      expect(res.storage).toEqual({ context: 'acme-note', event: 'globex-note' })
+      expect(res.context.tenant).toBe('acme')
+      expect(res.event.tenant).toBe('globex')
+    })
   })
 
   describe('lookup cache invalidation', () => {
