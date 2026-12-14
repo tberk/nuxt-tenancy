@@ -22,7 +22,16 @@ describe('resolveTenant', () => {
         tenantId: 'acme',
         host: 'acme.example.com',
         resolver: 'subdomain',
+        rootDomain: 'example.com',
+        subdomain: 'acme',
       })
+    })
+
+    it('names the root domain and the label of each tenant', () => {
+      const two = resolveOptions({ rootDomains: ['example.com', 'example.co.uk', 'localhost'] })
+      expect(resolveTenant('acme.example.com', two)).toMatchObject({ tenantId: 'acme', rootDomain: 'example.com', subdomain: 'acme' })
+      expect(resolveTenant('globex.example.co.uk', two)).toMatchObject({ tenantId: 'globex', rootDomain: 'example.co.uk', subdomain: 'globex' })
+      expect(resolveTenant('acme.localhost:3000', two)).toMatchObject({ tenantId: 'acme', rootDomain: 'localhost', subdomain: 'acme' })
     })
 
     it('does not match more than one label below a root domain', () => {
@@ -107,6 +116,17 @@ describe('resolveTenant', () => {
     it('maps a root domain to a tenant, ahead of the apex', () => {
       const apexTenant = resolveOptions({ rootDomains: ['example.com'], customDomains: { 'example.com': 'main' } })
       expect(resolveTenant('example.com', apexTenant)).toMatchObject({ state: 'tenant', tenantId: 'main', resolver: 'customDomain' })
+      // The root domain itself has no label under it.
+      expect(resolveTenant('example.com', apexTenant)).toEqual({ state: 'tenant', tenantId: 'main', host: 'example.com', resolver: 'customDomain', rootDomain: 'example.com' })
+    })
+
+    it('names no root domain for a host outside the root domains', () => {
+      expect(resolveTenant('acme.io', options)).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.io', resolver: 'customDomain' })
+    })
+
+    it('names the root domain alone for a host more than one label below it', () => {
+      const deep = resolveOptions({ rootDomains: ['example.com'], customDomains: { 'eu.acme.example.com': 'acme' } })
+      expect(resolveTenant('eu.acme.example.com', deep)).toEqual({ state: 'tenant', tenantId: 'acme', host: 'eu.acme.example.com', resolver: 'customDomain', rootDomain: 'example.com' })
     })
   })
 

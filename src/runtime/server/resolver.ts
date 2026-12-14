@@ -4,7 +4,7 @@ import type { RequestEvent } from 'nuxt/server'
 import tenantResolver from '#nuxt-tenancy/resolver'
 import { normalizeHost } from '../shared/host'
 import { TenancyConfigError } from '../shared/options'
-import { getPathRoot, getRequestHost, getTenantById, isApexLabel, matchHost, resolveUnmatched, runResolver } from '../shared/resolve'
+import { getHostPlace, getPathRoot, getRequestHost, getTenantById, isApexLabel, matchHost, resolveUnmatched, runResolver } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, TenancyResolvedContext, TenancyUnknownContext, Tenant } from '../shared/types'
 import { createTenantLookup } from './lookup'
 import type { TenantCacheTarget, TenantLookup } from './lookup'
@@ -97,6 +97,8 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
   // `www` and reserved subdomains are never tenants, so neither the
   // `subdomain` resolver nor the lookup resolver is asked about them.
   const apexLabel = match.subdomain && isApexLabel(match.subdomain, options) ? match.subdomain : null
+  // Where the host sits under the root domains, for a tenant's resolution.
+  const place = getHostPlace(match)
 
   const input = {
     header: options.resolvers.includes('header') ? getHeaders(event).get(options.tenantHeader) : null,
@@ -111,7 +113,7 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
       if (found === null)
         continue
       const tenant = typeof found === 'string' ? getTenantById(found, options) : found
-      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name }, tenant, rawHost }
+      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, ...place }, tenant, rawHost }
     }
     if (name === 'path') {
       // Only on a root domain or a subdomain in `apexSubdomains`, so every
@@ -128,11 +130,11 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
       if (found === null)
         continue
       const tenant = typeof found === 'string' ? getTenantById(found, options) : found
-      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, pathPrefix }, tenant, rawHost }
+      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, ...place, pathPrefix }, tenant, rawHost }
     }
     const id = runResolver(name, host, options, input)
     if (id !== null)
-      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name }, tenant: getTenantById(id, options), rawHost }
+      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place }, tenant: getTenantById(id, options), rawHost }
   }
 
   return { tenancy: resolveUnmatched(host, options), tenant: null, rawHost }

@@ -164,6 +164,17 @@ const resolvers: Record<SyncTenantResolverName, Resolver> = {
 }
 
 /**
+ * Where a tenant's host sits under the root domains, as its resolution names
+ * it: the root domain, and the single label under it. Empty for a host that
+ * is not under a root domain, such as a custom domain.
+ */
+export function getHostPlace(match: Pick<HostMatch, 'rootDomain' | 'subdomain'>): { rootDomain?: string, subdomain?: string } {
+  if (!match.rootDomain)
+    return {}
+  return match.subdomain ? { rootDomain: match.rootDomain, subdomain: match.subdomain } : { rootDomain: match.rootDomain }
+}
+
+/**
  * Run one of the synchronous resolvers on a normalised host. Returns the
  * tenant id, or `null` when it does not match.
  */
@@ -276,8 +287,10 @@ export function resolveTenant(rawHost: string | null | undefined, options: Resol
     if (name === 'lookup')
       continue
     const tenantId = resolvers[name](host, options, input)
-    if (tenantId !== null)
-      return name === 'path' ? { state: 'tenant', tenantId, host, resolver: name, pathPrefix: `/${input.path}` } : { state: 'tenant', tenantId, host, resolver: name }
+    if (tenantId !== null) {
+      const place = getHostPlace(matchHost(host, options.rootDomains))
+      return name === 'path' ? { state: 'tenant', tenantId, host, resolver: name, ...place, pathPrefix: `/${input.path}` } : { state: 'tenant', tenantId, host, resolver: name, ...place }
+    }
   }
 
   return resolveUnmatched(host, options)

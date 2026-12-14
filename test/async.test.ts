@@ -17,8 +17,16 @@ describe('lookup resolver', async () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({
       tenant: { id: 'initech', public: { name: 'Initech' }, secret: 'initech-server-only-secret' },
-      tenancy: { state: 'tenant', tenantId: 'initech', host: 'initech.localhost', resolver: 'lookup' },
+      tenancy: { state: 'tenant', tenantId: 'initech', host: 'initech.localhost', resolver: 'lookup', rootDomain: 'localhost', subdomain: 'initech' },
     })
+  })
+
+  it('names the root domain only for a host below one', async () => {
+    const initech = JSON.parse((await fetchWithHost('/api/tenant', 'initech.localhost')).body).tenancy
+    expect(initech).toMatchObject({ rootDomain: 'localhost', subdomain: 'initech' })
+    // A custom domain, found by the same resolver, is below no root domain.
+    const hooli = JSON.parse((await fetchWithHost('/api/tenant', 'hooli.test')).body).tenancy
+    expect(hooli).toEqual({ state: 'tenant', tenantId: 'hooli', host: 'hooli.test', resolver: 'lookup' })
   })
 
   it('resolves a tenant id', async () => {
