@@ -90,7 +90,7 @@ describe('tenants in the path', async () => {
     it('answers the tenancy endpoint below the prefix', async () => {
       const body = JSON.parse((await fetchWithHost('/acme/__tenancy', 'localhost')).body)
       expect(body.tenant).toEqual({ id: 'acme', public: { name: 'Acme Corp' } })
-      expect(body.tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'path', pathPrefix: '/acme' })
+      expect(body.tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'path', rootDomain: 'localhost', pathPrefix: '/acme' })
       expect(JSON.parse((await fetchWithHost('/__tenancy', 'localhost')).body).tenant).toBeNull()
     })
   })

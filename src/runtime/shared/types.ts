@@ -297,6 +297,19 @@ export type Tenancy
     /** The resolver that found the tenant. */
     resolver: TenantResolverName
     /**
+     * The root domain the host is, or is below, such as `example.com` for
+     * `acme.example.com`. Left out for a host outside the root domains, such
+     * as a custom domain.
+     */
+    rootDomain?: string
+    /**
+     * The single label under the root domain, such as `acme` for
+     * `acme.example.com`. With the `subdomain` resolver it is the tenant id.
+     * Left out on the root domain itself, for a host more than one label
+     * below it, and for a host outside the root domains.
+     */
+    subdomain?: string
+    /**
      * The path prefix the tenant is served under, such as `/acme`. Only set
      * when the `path` resolver found the tenant. The app's routes, links and
      * requests are relative to it.

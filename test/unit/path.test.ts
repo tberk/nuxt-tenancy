@@ -111,7 +111,7 @@ describe('prefixLocation', () => {
 
 describe('path resolver', () => {
   it('resolves a tenant from the path on a root domain', () => {
-    expect(resolveTenant('example.com', options, { path: 'acme' })).toEqual({ state: 'tenant', tenantId: 'acme', host: 'example.com', resolver: 'path', pathPrefix: '/acme' })
+    expect(resolveTenant('example.com', options, { path: 'acme' })).toEqual({ state: 'tenant', tenantId: 'acme', host: 'example.com', resolver: 'path', rootDomain: 'example.com', pathPrefix: '/acme' })
     expect(resolveTenant('localhost:3000', options, { path: 'globex' })).toMatchObject({ tenantId: 'globex', pathPrefix: '/globex' })
   })
 
