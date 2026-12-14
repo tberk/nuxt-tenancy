@@ -52,11 +52,47 @@ export function useTenantStorage<T extends TenantStorageValue = TenantStorageVal
 export function useTenantStorage<T extends TenantStorageValue = TenantStorageValue>(base: string): TenantStorage<T>
 export function useTenantStorage(...args: [TenancyEvent, string] | [string]): TenantStorage {
   const [event, base] = args.length === 2 ? args : [undefined, args[0]]
-  if (typeof base !== 'string' || !base.replace(/[:/\\]/g, ''))
-    throw new TypeError('[nuxt-tenancy] useTenantStorage() needs a storage base, such as "data" or "cache".')
-  const tenant = requireStorageTenant(event, 'useTenantStorage()')
-  const storage = nitro.useStorage(`${base}:${toKeySegment(tenant.id)}`) as unknown as TenantStorage
+  const storage = nitro.useStorage(getTenantBase(event, base, 'useTenantStorage()')) as unknown as TenantStorage
   return { ...storage, clear: base => clearKeys(storage, base) }
+}
+
+/** The storage base of the tenant's keys below `base`: `<base>:<tenant id>`. */
+function getTenantBase(event: TenancyEvent | undefined, base: unknown, caller: string): string {
+  if (typeof base !== 'string' || !base.replace(/[:/\\]/g, ''))
+    throw new TypeError(`[nuxt-tenancy] ${caller} needs a storage base, such as "data" or "cache".`)
+  const tenant = requireStorageTenant(event, caller)
+  return `${base}:${toKeySegment(tenant.id)}`
+}
+
+/** A storage key as Nitro's storage (unstorage) writes it: `:` between its parts, and no query. */
+function normalizeKey(key: string): string {
+  return (key.split('?')[0] ?? '').replace(/[/\\]/g, ':').replace(/:+/g, ':').replace(/^:|:$/g, '')
+}
+
+/**
+ * The key in Nitro's storage under which `useTenantStorage(event, base)`
+ * keeps `key` for the tenant: `<base>:<tenant id>:<key>`, with the tenant id
+ * encoded when it has to be. For code that writes a tenant's item without
+ * tenant storage, such as a row written in a database transaction of the
+ * app's own, so the key is never built by hand.
+ *
+ * Takes the request event, or inside `runWithTenant()` the base and key
+ * alone. Throws when there is no tenant.
+ *
+ * @example
+ * ```ts
+ * tenantStorageKey(event, 'data', 'settings') // data:acme:settings
+ * ```
+ */
+export function tenantStorageKey(event: TenancyEvent, base: string, key: string): string
+export function tenantStorageKey(base: string, key: string): string
+export function tenantStorageKey(...args: [TenancyEvent, string, string] | [string, string]): string {
+  const [event, base, key] = args.length === 3 ? args : [undefined, args[0], args[1]]
+  const prefix = getTenantBase(event, base, 'tenantStorageKey()')
+  const rest = typeof key === 'string' ? normalizeKey(key) : ''
+  if (!rest)
+    throw new TypeError('[nuxt-tenancy] tenantStorageKey() needs a key, such as "settings".')
+  return normalizeKey(`${prefix}:${rest}`)
 }
 
 /**

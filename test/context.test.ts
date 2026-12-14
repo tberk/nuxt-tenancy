@@ -152,6 +152,30 @@ describe('tenant context and lifecycle', async () => {
     })
   })
 
+  describe('tenant storage keys', () => {
+    it('names the key that tenant storage writes, per tenant', async () => {
+      expect(await json('/api/storage-key?value=acme-row', 'acme.localhost')).toEqual({ key: 'data:acme:note', raw: 'acme-row' })
+      expect(await json('/api/storage-key?value=globex-row', 'globex.localhost')).toEqual({ key: 'data:globex:note', raw: 'globex-row' })
+      expect(await json('/api/storage-key', 'acme.localhost')).toEqual({ key: 'data:acme:note', raw: 'acme-row' })
+    })
+
+    it('writes the key as Nitro\'s storage does', async () => {
+      expect(await json(`/api/storage-key?value=nested&key=${encodeURIComponent('/a/b::c?x')}`, 'acme.localhost')).toEqual({ key: 'data:acme:a:b:c', raw: 'nested' })
+    })
+
+    it('encodes a tenant id that could reach another tenant\'s keys', async () => {
+      // As a plain id, `acme:note` with the key `x` would be `data:acme:note:x`, below acme.
+      const res = await json(`/api/storage-key?value=other-row&key=x&as=${encodeURIComponent('acme:note')}`, 'localhost')
+      expect(res).toEqual({ key: 'data:~61636d653a6e6f7465:x', raw: 'other-row' })
+      expect((await json('/api/storage', 'acme.localhost')).keys).not.toContain('note:x')
+    })
+
+    it('fails without a tenant or a key', async () => {
+      expect((await fetchWithHost('/api/storage-key', 'localhost')).status).toBe(404)
+      expect((await fetchWithHost('/api/storage-key?key=%3A', 'acme.localhost')).status).toBe(500)
+    })
+  })
+
   describe('tenant cached functions', () => {
     it('caches per tenant, even with the same key', async () => {
       const acme = await json('/api/cached', 'acme.localhost')
