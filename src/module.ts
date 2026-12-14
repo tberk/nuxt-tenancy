@@ -280,7 +280,7 @@ export default defineNuxtModule<ModuleOptions>({
         name,
         from: resolver.resolve('./runtime/server/resolver'),
       })),
-      ...['useTenantStorage', 'defineTenantCachedFunction'].map(name => ({
+      ...['useTenantStorage', 'tenantStorageKey', 'defineTenantCachedFunction'].map(name => ({
         name,
         from: resolver.resolve('./runtime/server/storage'),
       })),
