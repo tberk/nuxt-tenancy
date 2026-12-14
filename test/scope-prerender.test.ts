@@ -32,6 +32,10 @@ describe('a prerendered page with a tenancy scope', () => {
     expect(output).toContain(warning('/dashboard/static', 'tenant'))
   })
 
+  it('names a scope once when the page and a route rule both set it', () => {
+    expect(output).toContain(warning('/dashboard/both', 'tenant'))
+  })
+
   it('is not reported for a page with no scope, or with a scope that was reset', () => {
     expect(output).not.toContain('"/about" is prerendered')
     expect(output).not.toContain('"/dashboard/open" is prerendered')

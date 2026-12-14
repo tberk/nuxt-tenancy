@@ -11,6 +11,7 @@ export default defineNuxtConfig({
     '/dashboard/**': { tenancy: 'tenant' },
     '/dashboard/static': { prerender: true },
     '/dashboard/open': { tenancy: 'any', prerender: true },
+    '/dashboard/both': { prerender: true },
     '/about': { prerender: true },
   },
   compatibilityDate: 'latest',
