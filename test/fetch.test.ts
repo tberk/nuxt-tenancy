@@ -43,6 +43,21 @@ describe('internal calls', async () => {
       })
     })
 
+    it('forwards the visitor\'s credentials by default', async () => {
+      const credentials = { cookie: 'session=acme-visitor', authorization: 'Bearer acme-token' }
+      const res = await fetchWithHost('/api/internal/credentials', 'acme.localhost', credentials)
+      expect(JSON.parse(res.body)).toEqual({ tenant: 'acme', ...credentials })
+    })
+
+    it('calls a route as a stranger with forwardHeaders: false', async () => {
+      const credentials = { cookie: 'session=acme-visitor', authorization: 'Bearer acme-token' }
+      for (const tenant of ['acme', 'globex']) {
+        const res = await fetchWithHost('/api/internal/credentials?forward=false', `${tenant}.localhost`, credentials)
+        // Still the caller's tenant, without the visitor's cookie or token.
+        expect(JSON.parse(res.body)).toEqual({ tenant, cookie: null, authorization: null })
+      }
+    })
+
     it('refuses an absolute URL', async () => {
       const { error } = await getJson('/api/internal/external', 'acme.localhost')
       expect(error).toMatch(/only calls routes of this app/)
