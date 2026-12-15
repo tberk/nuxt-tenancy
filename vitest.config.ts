@@ -17,8 +17,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'node',
-          include: ['test/**/*.test.ts'],
-          exclude: ['test/nuxt/**', '**/node_modules/**'],
+          // A project-level exclude would override the CLI --exclude used to shard CI.
+          include: ['test/*.test.ts', 'test/!(nuxt)/**/*.test.ts'],
           // e2e suites build a Nuxt app, which can take a while on a cold CI runner.
           hookTimeout: 180_000,
           testTimeout: 30_000,
