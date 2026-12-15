@@ -112,6 +112,20 @@ export default defineNuxtModule<ModuleOptions>({
     // `declare module '#tenancy' { ... }`.
     nuxt.options.alias['#tenancy'] = resolver.resolve('./runtime/types')
 
+    // nuxt.config.ts takes tenant data in the `tenants` option, so the
+    // context that checks it needs the same augmentation. Nuxt gives that
+    // context neither the alias nor the declarations in shared/, where the
+    // docs put it: both are copied over from the app's context.
+    nuxt.hook('prepare:types', ({ tsConfig, nodeTsConfig }) => {
+      const paths = tsConfig.compilerOptions?.paths?.['#tenancy']
+      if (paths) {
+        nodeTsConfig.compilerOptions ||= {}
+        nodeTsConfig.compilerOptions.paths = { ...nodeTsConfig.compilerOptions.paths, '#tenancy': paths }
+      }
+      const sharedDeclarations = (tsConfig.include ?? []).filter(pattern => /(?:^|\/)shared\/\*\*\/\*\.d\.ts$/.test(pattern))
+      nodeTsConfig.include = [...new Set([...(nodeTsConfig.include ?? []), ...sharedDeclarations])]
+    })
+
     // The `tenancy` route rule is read by the server middleware. Its values
     // are checked once all modules have added their own route rules, and each
     // scope is written into the rule's `appMiddleware`, which is the part of

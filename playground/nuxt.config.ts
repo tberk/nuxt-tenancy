@@ -1,3 +1,4 @@
+import type { TenantDefinition } from 'nuxt-tenancy'
 import { tenants } from './tenants'
 
 // Server-only tenant data: everything outside `public` stays on the server.
@@ -24,7 +25,9 @@ export default defineNuxtConfig({
   },
   tenancy: {
     rootDomains: ['localhost'],
-    tenants: tenants.map(({ id, name, color }) => ({ id, public: { name, color }, plan: plans[id] })),
+    // Typed as a definition, so the data is checked against
+    // shared/types/tenancy.d.ts like a literal in the list would be.
+    tenants: tenants.map(({ id, name, color }): TenantDefinition => ({ id, public: { name, color }, plan: plans[id] })),
     // Never a tenant: admin.localhost gets only pages and routes with no scope.
     reservedSubdomains: ['admin'],
     ignorePaths: ['/healthz'],
