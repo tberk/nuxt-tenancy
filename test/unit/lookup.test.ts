@@ -613,3 +613,91 @@ describe('createTenantLookup', () => {
     })
   })
 })
+
+describe('the numbers of the cache', () => {
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
+  it('starts empty, with the limits of the cache', () => {
+    expect(createTenantLookup({ resolve: () => null, cache: { maxEntries: 5, maxAge: 300, unknownMaxAge: 2 } }).stats()).toEqual({
+      entries: { hosts: 0, unknownHosts: 0, paths: 0, unknownPaths: 0 },
+      maxEntries: 5,
+      maxAge: 300,
+      unknownMaxAge: 2,
+      lookups: { memory: 0, shared: 0, store: 0, resolver: 0, failed: 0 },
+    })
+    expect(createTenantLookup(() => null).stats()).toMatchObject({ maxEntries: 1000, maxAge: 60, unknownMaxAge: 10 })
+  })
+
+  it('counts the answers it keeps, hosts apart from paths and tenants apart from misses', async () => {
+    const lookup = createTenantLookup(defineTenantResolver((host, _event, { path }) => (path ?? host).startsWith('acme') ? 'acme' : null))
+    await lookup.lookup('acme.io', event)
+    await lookup.lookup('evil.com', event)
+    await lookup.lookup('other.com', event)
+    await lookup.lookup('example.com', event, { rootDomain: 'example.com', subdomain: null, path: 'acme' })
+    await lookup.lookup('example.com', event, { rootDomain: 'example.com', subdomain: null, path: 'nope' })
+    expect(lookup.stats().entries).toEqual({ hosts: 1, unknownHosts: 2, paths: 1, unknownPaths: 1 })
+    expect(lookup.size).toBe(5)
+  })
+
+  it('counts each lookup by where its answer came from', async () => {
+    const pending = deferred<TenantLookupResult>()
+    const lookup = createTenantLookup(defineTenantResolver(host => host === 'slow.io' ? pending.promise : 'acme'))
+    await lookup.lookup('acme.io', event)
+    await lookup.lookup('acme.io', event)
+    await lookup.lookup('acme.io', event)
+    const [first, second] = [lookup.lookup('slow.io', event), lookup.lookup('slow.io', event)]
+    pending.resolve('slow')
+    await Promise.all([first, second])
+    expect(lookup.stats().lookups).toEqual({ memory: 2, shared: 1, store: 0, resolver: 2, failed: 0 })
+  })
+
+  it('counts an answer from the store and a call that failed', async () => {
+    const data = new Map<string, unknown>()
+    const store = {
+      getItem: async (key: string) => data.get(key) ?? null,
+      setItem: async (key: string, value: unknown) => void data.set(key, value),
+      removeItem: async (key: string) => void data.delete(key),
+    }
+    const resolve = (host: string) => {
+      if (host === 'broken.io')
+        throw new Error('database down')
+      return 'acme'
+    }
+    await createTenantLookup({ resolve, cache: { store } }).lookup('acme.io', event)
+    await flush()
+    const lookup = createTenantLookup({ resolve, cache: { store } })
+    await lookup.lookup('acme.io', event)
+    await expect(lookup.lookup('broken.io', event)).rejects.toThrow('database down')
+    expect(lookup.stats().lookups).toEqual({ memory: 0, shared: 0, store: 1, resolver: 0, failed: 1 })
+  })
+
+  it('tells the caller where the answer came from', async () => {
+    const pending = deferred<TenantLookupResult>()
+    const lookup = createTenantLookup(defineTenantResolver(host => host === 'slow.io' ? pending.promise : 'acme'))
+    const sources: string[] = []
+    const report = (source: string) => void sources.push(source)
+    await lookup.lookup('acme.io', event, undefined, report)
+    await lookup.lookup('acme.io', event, undefined, report)
+    const [first, second] = [lookup.lookup('slow.io', event, undefined, report), lookup.lookup('slow.io', event, undefined, report)]
+    pending.resolve(null)
+    await Promise.all([first, second])
+    expect(sources).toEqual(['resolver', 'memory', 'shared', 'resolver'])
+  })
+
+  it('counts every lookup as a call with the cache off', async () => {
+    const lookup = createTenantLookup({ resolve: () => 'acme', cache: false })
+    await lookup.lookup('acme.io', event)
+    await lookup.lookup('acme.io', event)
+    expect(lookup.stats()).toMatchObject({ maxEntries: 0, entries: { hosts: 0 }, lookups: { memory: 0, resolver: 2 } })
+  })
+
+  it('keeps the counts of the lookups when the cache is cleared, and hands out a copy', async () => {
+    const lookup = createTenantLookup(() => 'acme')
+    await lookup.lookup('acme.io', event)
+    const before = lookup.stats()
+    before.lookups.resolver = 99
+    before.entries.hosts = 99
+    await lookup.clear()
+    expect(lookup.stats()).toMatchObject({ entries: { hosts: 0 }, lookups: { resolver: 1 } })
+  })
+})

@@ -128,12 +128,62 @@ export function defineTenantResolver(definition: TenantResolverDefinition | Tena
   return typeof definition === 'function' ? { resolve: definition } : definition
 }
 
+/**
+ * Where the answer of a lookup came from: the in-memory cache, the call of a
+ * concurrent lookup for the same host, the cache's `store`, or a call of the
+ * resolver.
+ */
+export type TenantLookupSource = 'memory' | 'shared' | 'store' | 'resolver'
+
+/**
+ * The numbers of the lookup resolver's cache on this server instance, as
+ * `getTenantCacheStats()` returns them.
+ */
+export interface TenantCacheStats {
+  /**
+   * The answers kept in memory now. An answer that has expired counts until
+   * it is asked for again or pushed out.
+   */
+  entries: {
+    /** Hosts with a tenant. */
+    hosts: number
+    /** Hosts without a tenant. */
+    unknownHosts: number
+    /** Path segments with a tenant, which the `path` resolver asked about. */
+    paths: number
+    /** Path segments without a tenant. */
+    unknownPaths: number
+  }
+  /** The most answers that each of the four groups of `entries` keeps. `0` with the cache turned off. */
+  maxEntries: number
+  /** How long a tenant is kept, in seconds. */
+  maxAge: number
+  /** How long a host or path without a tenant is kept, in seconds. */
+  unknownMaxAge: number
+  /** The lookups since the server instance started, by where their answer came from. */
+  lookups: {
+    /** Answered from the in-memory cache. */
+    memory: number
+    /** Answered by the call of a concurrent lookup for the same host or path. */
+    shared: number
+    /** Answered from the cache's `store`. */
+    store: number
+    /** Answered by a call of the resolver. */
+    resolver: number
+    /** Calls of the resolver that threw, or returned what is not a tenant. */
+    failed: number
+  }
+}
+
 /** A tenant from the resolver: an id to look up in `tenants`, or the tenant itself. */
 export type LookedUpTenant = string | Readonly<Tenant>
 
 export interface TenantLookup {
-  /** The resolver's answer for a normalised host, from the cache when there. */
-  lookup: (host: string, event: RequestEvent, match?: HostMatch) => Promise<LookedUpTenant | null>
+  /**
+   * The resolver's answer for a normalised host, from the cache when there.
+   * `report` is told where the answer came from, before the promise settles.
+   */
+  lookup: (host: string, event: RequestEvent, match?: HostMatch, report?: (source: TenantLookupSource) => void) => Promise<LookedUpTenant | null>
   /**
    * Drop cached answers, in memory and in the store. Lookups that started
    * before are not cached, and later requests do not join them.
@@ -143,6 +193,8 @@ export interface TenantLookup {
   clear: () => Promise<void>
   /** The number of hosts, and paths on hosts, in the cache. */
   readonly size: number
+  /** The cache's numbers, as a copy. */
+  stats: () => TenantCacheStats
 }
 
 export interface TenantLookupOptions {
@@ -226,6 +278,7 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   // out hosts.
   const groups = { host: createGroup(), path: createGroup() }
   const pending = new Map<string, Promise<LookedUpTenant | null>>()
+  const lookups: TenantCacheStats['lookups'] = { memory: 0, shared: 0, store: 0, resolver: 0, failed: 0 }
   // Counts invalidations. A lookup that started before one keeps its answer
   // out of the cache, as it may be stale.
   let epoch = 0
@@ -322,16 +375,25 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     return { value, stored: false }
   }
 
-  function lookup(host: string, event: RequestEvent, match: HostMatch = NO_MATCH): Promise<LookedUpTenant | null> {
+  function lookup(host: string, event: RequestEvent, match: HostMatch = NO_MATCH, report?: (source: TenantLookupSource) => void): Promise<LookedUpTenant | null> {
+    const count = (source: TenantLookupSource) => {
+      lookups[source]++
+      report?.(source)
+    }
     // A host has no slash, so a host and a path on it never share a key.
     const key = match.path ? `${host}/${match.path}` : host
     const group = match.path ? groups.path : groups.host
     const entry = read(group, key)
-    if (entry)
+    if (entry) {
+      count('memory')
       return Promise.resolve(entry.value)
+    }
 
     let promise = pending.get(key)
-    if (!promise) {
+    if (promise) {
+      count('shared')
+    }
+    else {
       const started = epoch
       const startedAt = now()
       const storeKey = match.path ? storeKeys.path(host, match.path) : storeKeys.host(host)
@@ -339,6 +401,7 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
         .then(() => resolveFresh(host, event, match, storeKey))
         .then(
           ({ value, expires, stored }) => {
+            count(stored ? 'store' : 'resolver')
             if (pending.get(key) === current)
               pending.delete(key)
             if (epoch === started) {
@@ -350,6 +413,8 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
             return value
           },
           (error: unknown) => {
+            lookups.failed++
+            report?.('resolver')
             if (pending.get(key) === current)
               pending.delete(key)
             throw error
@@ -447,6 +512,18 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     get size() {
       return groups.host.found.size + groups.host.missed.size + groups.path.found.size + groups.path.missed.size
     },
+    stats: () => ({
+      entries: {
+        hosts: groups.host.found.size,
+        unknownHosts: groups.host.missed.size,
+        paths: groups.path.found.size,
+        unknownPaths: groups.path.missed.size,
+      },
+      maxEntries: cache.maxEntries,
+      maxAge: cache.maxAge,
+      unknownMaxAge: cache.unknownMaxAge,
+      lookups: { ...lookups },
+    }),
   }
 }
 

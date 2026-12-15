@@ -10,7 +10,8 @@ import type { TenancyOverride } from '../shared/override'
 import { getHostPlace, getPathRoot, getRequestHost, getTenantById, isApexLabel, matchHost, resolveUnmatched, runResolver } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, TenancyResolvedContext, TenancyUnknownContext, Tenant } from '../shared/types'
 import { createTenantLookup } from './lookup'
-import type { TenantCacheTarget, TenantLookup } from './lookup'
+import type { LookedUpTenant, TenantCacheStats, TenantCacheTarget, TenantLookup } from './lookup'
+import type { ResolutionTrace } from './recorder'
 
 // One cache for the life of the server. Left unset when the resolver is
 // invalid, so every request fails with the same error.
@@ -53,6 +54,24 @@ export async function clearTenantCache(): Promise<void> {
     await getLookup().clear()
 }
 
+/**
+ * The numbers of the lookup resolver's cache on this server instance: the
+ * answers it keeps in memory, its limits, and the lookups since the instance
+ * started, by where their answer came from. `null` without a lookup resolver.
+ *
+ * The numbers are per server instance and start again with it. Clearing the
+ * cache empties `entries` and leaves `lookups` as they are.
+ *
+ * @example
+ * ```ts
+ * // server/api/admin/tenant-cache.get.ts
+ * export default defineEventHandler(() => getTenantCacheStats())
+ * ```
+ */
+export function getTenantCacheStats(): TenantCacheStats | null {
+  return tenantResolver ? getLookup().stats() : null
+}
+
 /** How a request resolved: its tenancy, its tenant, and its host as sent. */
 export interface Resolved {
   tenancy: Tenancy
@@ -91,9 +110,10 @@ export function getHeaders(event: RequestEvent): Headers {
  * Resolve a host with the configured resolvers. `path` is the first path
  * segment for the `path` resolver, or `null` to leave it out. `header` is the
  * value the `header` resolver reads, which by default is the request's
- * `tenantHeader`.
+ * `tenantHeader`. `trace` is told of each resolver that is asked, in `nuxt
+ * dev` with DevTools, for the Requests view of its Tenancy tab.
  */
-export async function resolveHost(event: RequestEvent, options: ResolvedTenancyOptions, rawHost: string | null, path: string | null, header?: string): Promise<Resolved> {
+export async function resolveHost(event: RequestEvent, options: ResolvedTenancyOptions, rawHost: string | null, path: string | null, header?: string, trace?: ResolutionTrace | null): Promise<Resolved> {
   const host = normalizeHost(rawHost)
   if (!host)
     return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null, rawHost: null }
@@ -112,9 +132,13 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
 
   for (const name of options.resolvers) {
     if (name === 'lookup') {
-      if (apexLabel)
+      if (apexLabel) {
+        trace?.step(name)
         continue
-      const found = await getLookup().lookup(host, event, match)
+      }
+      const found = trace
+        ? await trace.lookup(name, report => getLookup().lookup(host, event, match, report))
+        : await getLookup().lookup(host, event, match)
       if (found === null)
         continue
       const tenant = typeof found === 'string' ? getTenantById(found, options) : found
@@ -124,20 +148,31 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
       // Only on a root domain or a subdomain in `apexSubdomains`, so every
       // other host is still checked.
       const rootDomain = input.path ? getPathRoot(host, options) : null
-      if (!rootDomain || !input.path)
+      if (!rootDomain || !input.path) {
+        trace?.step(name)
         continue
+      }
       const pathPrefix = `/${input.path}`
+      const pathMatch = { rootDomain, subdomain: null, path: input.path }
       // With a `tenants` list the segment is one of them. Without one, the
       // lookup resolver says whether the segment is a tenant.
-      const found = options.tenants
-        ? runResolver(name, host, options, input)
-        : await getLookup().lookup(host, event, { rootDomain, subdomain: null, path: input.path })
+      let found: LookedUpTenant | null
+      if (options.tenants) {
+        found = runResolver(name, host, options, input)
+        trace?.step(name, found)
+      }
+      else {
+        found = trace
+          ? await trace.lookup(name, report => getLookup().lookup(host, event, pathMatch, report))
+          : await getLookup().lookup(host, event, pathMatch)
+      }
       if (found === null)
         continue
       const tenant = typeof found === 'string' ? getTenantById(found, options) : found
       return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, ...place, pathPrefix }, tenant, rawHost }
     }
     const id = runResolver(name, host, options, input)
+    trace?.step(name, id)
     if (id !== null)
       return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place }, tenant: getTenantById(id, options), rawHost }
   }
@@ -152,11 +187,11 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
  * `overridden`, and its `rawHost` stays the real one, as that is where the
  * browser is.
  */
-export async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions, path: string | null, override: TenancyOverride | null = devOverride?.read(event) ?? null): Promise<Resolved> {
+export async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions, path: string | null, override: TenancyOverride | null = devOverride?.read(event) ?? null, trace?: ResolutionTrace | null): Promise<Resolved> {
   const rawHost = readRequestHost(event, options)
   if (!override)
-    return resolveHost(event, options, rawHost, path)
-  const result = await resolveHost(event, options, override.host ?? rawHost, path, override.header)
+    return resolveHost(event, options, rawHost, path, undefined, trace)
+  const result = await resolveHost(event, options, override.host ?? rawHost, path, override.header, trace)
   return { ...result, tenancy: { ...result.tenancy, overridden: { host: normalizeHost(rawHost) } }, rawHost }
 }
 

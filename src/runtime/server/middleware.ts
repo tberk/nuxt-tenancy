@@ -4,6 +4,9 @@ import type { RequestEvent } from 'nuxt/server'
 import dispatcher from '#nuxt-tenancy/dispatch'
 // The development override in `nuxt dev`, or `null` in a production build.
 import devOverride from '#nuxt-tenancy/override'
+// The recording of the Requests view of the DevTools tab in `nuxt dev`, or
+// `null` in any other build.
+import recorder from '#nuxt-tenancy/recorder'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getPathSegment, PATH_TENANT_HEADER, stripPathPrefix } from '../shared/resolve'
@@ -13,6 +16,7 @@ import { applyTenantSiteConfig } from './site-config'
 import type { PathTenancy } from './dispatch/types'
 import { getOptions } from './options'
 import { callTenancyHook, readRequestHost, resolveHost, resolveRequest, toResolutionError } from './resolver'
+import type { RequestRecording } from './recorder'
 import type { Resolved } from './resolver'
 
 function getURL(event: { url?: URL, req: Request }): URL | null {
@@ -72,11 +76,12 @@ function readHeader(event: RequestEvent, name: string): string | null {
  *
  * Returns whether the request is outside the scope.
  */
-function checkScope(event: RequestEvent, tenancy: Tenancy, url: URL | null): boolean {
+function checkScope(event: RequestEvent, tenancy: Tenancy, url: URL | null, recording?: RequestRecording | null): boolean {
   const path = stripBase(url?.pathname ?? '', dispatcher.getAppConfig().baseURL)
   if (path === NUXT_ERROR_PATH || path === TENANCY_ENDPOINT)
     return false
   const { tenancy: scope } = matchRouteRules(getScopePath(path), event.req.method) as { tenancy?: unknown }
+  recording?.rule(scope, tenancy)
   if (isInScope(scope, tenancy))
     return false
   ;(event.context as Record<string, unknown>)[OUT_OF_SCOPE_KEY] = `${path}${url?.search ?? ''}`
@@ -139,7 +144,10 @@ export default defineEventHandler(async (event) => {
     // The path has no prefix here, so it is the one route rules are matched
     // by. Checked once the header and the base URL are set, which the error
     // page of the 404 finds the tenant by.
-    const outOfScope = checkScope(event, carried.tenancy, getURL(event))
+    const carriedURL = getURL(event)
+    const recording = recordCarried(event, options, carried.tenancy, carriedURL)
+    const outOfScope = checkScope(event, carried.tenancy, carriedURL, recording)
+    recording?.attach(event.context)
     if (options.siteConfig)
       applyTenantSiteConfig(event, carried.tenant, carried.tenancy, readRequestHost(event, options))
     // The hook is for requests that are served.
@@ -166,19 +174,27 @@ export default defineEventHandler(async (event) => {
 
   // The development override's endpoint answers on every host, also on one
   // that has no tenant, so an override that leads nowhere can be cleared.
-  if (devOverride?.isEndpoint(stripBase(pathname, dispatcher.getAppConfig().baseURL)))
+  const basePath = stripBase(pathname, dispatcher.getAppConfig().baseURL)
+  if (devOverride?.isEndpoint(basePath) || recorder?.isEndpoint(basePath))
     return
+
+  // The error page is a second request for a visit that is recorded already.
+  const recording = recorder && !isErrorPage
+    ? recorder.start({ method: event.req.method, path: basePath, host: normalizeHost(readRequestHost(event, options)) })
+    : null
 
   let result: Resolved
   try {
-    result = await resolveRequest(event, options, segment, override)
+    result = await resolveRequest(event, options, segment, override, recording)
   }
   catch (error) {
+    recording?.failed()
     // The error page of a failed resolution renders without a tenant.
     if (isErrorPage)
       return
     throw toResolutionError(error)
   }
+  recording?.resolved(result.tenancy)
 
   // An overridden request stays on the host the browser is on: the primary
   // host is rarely one that resolves on this machine.
@@ -188,6 +204,7 @@ export default defineEventHandler(async (event) => {
       location = await getPrimaryHostRedirect(event, options, result, url)
     }
     catch (error) {
+      recording?.outcome('error')
       throw toResolutionError(error)
     }
     if (location) {
@@ -198,8 +215,10 @@ export default defineEventHandler(async (event) => {
       // host the answer depends on Accept, the redirect and every other
       // answer alike: a cache must not serve one in place of the other.
       event.res.headers.append('vary', 'accept')
-      if (event.req.headers.get('accept')?.includes('text/html'))
+      if (event.req.headers.get('accept')?.includes('text/html')) {
+        recording?.outcome('redirect')
         return sendRedirect(event, location, options.redirectToPrimaryHost)
+      }
     }
   }
 
@@ -208,10 +227,14 @@ export default defineEventHandler(async (event) => {
   // one below, after its hook.
   const dispatched = result.tenancy.state === 'tenant' && !!result.tenancy.pathPrefix && !isErrorPage
   const rejected = result.tenancy.state === 'unknown' && options.unknownHost === '404'
-  const outOfScope = !dispatched && !rejected && checkScope(event, result.tenancy, url)
+  const outOfScope = !dispatched && !rejected && checkScope(event, result.tenancy, url, recording)
+  if (rejected)
+    recording?.outcome('unknown-host')
 
   event.context.tenancy = result.tenancy
   event.context.tenant = result.tenant
+  if (!dispatched)
+    recording?.attach(event.context)
 
   if (result.tenant && result.tenancy.state === 'tenant' && result.tenancy.pathPrefix) {
     const found = { tenancy: result.tenancy as PathTenancy['tenancy'], tenant: result.tenant }
@@ -237,6 +260,21 @@ export default defineEventHandler(async (event) => {
   if (result.tenancy.state === 'unknown' && options.unknownHost === '404' && !isErrorPage)
     throw createError({ status: 404, statusText: 'Unknown Host' })
 })
+
+/**
+ * The recording of a request that came from inside the server with its
+ * tenant, in `nuxt dev` with DevTools: the recording of the request it was
+ * dispatched from, or a new one for a request the server fetched from itself.
+ * The error page is a second request for a visit that is recorded already.
+ */
+function recordCarried(event: RequestEvent, options: ResolvedTenancyOptions, tenancy: Tenancy, url: URL | null): RequestRecording | null {
+  if (!recorder)
+    return null
+  const path = stripBase(url?.pathname ?? '', dispatcher.getAppConfig().baseURL)
+  if (path === NUXT_ERROR_PATH)
+    return null
+  return recorder.carried(tenancy, { method: event.req.method, path, host: normalizeHost(readRequestHost(event, options)) })
+}
 
 /**
  * Call the `tenancy:resolved` or `tenancy:unknown` server hook. On the error

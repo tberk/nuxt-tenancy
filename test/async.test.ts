@@ -108,6 +108,28 @@ describe('lookup resolver', async () => {
     expect(res.headers['content-type']).toContain('text/html')
   })
 
+  it('gives the numbers of the cache with getTenantCacheStats', async () => {
+    const stats = async () => JSON.parse((await fetchWithHost('/api/cache-stats', 'localhost')).body)
+    // A host of its own: a call of the resolver, then an answer from memory.
+    await fetchWithHost('/api/tenant', 'stats.hooli.test')
+    const before = await stats()
+    expect(before).toMatchObject({ maxEntries: 5, maxAge: 60, unknownMaxAge: 0.5 })
+    expect(Object.keys(before).sort()).toEqual(['entries', 'lookups', 'maxAge', 'maxEntries', 'unknownMaxAge'])
+    expect(Object.keys(before.lookups).sort()).toEqual(['failed', 'memory', 'resolver', 'shared', 'store'])
+    // The suite before this one filled the cache and made the resolver fail.
+    expect(before.entries.hosts).toBeGreaterThanOrEqual(1)
+    expect(before.entries.unknownHosts).toBeLessThanOrEqual(5)
+    expect(before.lookups.failed).toBeGreaterThanOrEqual(2)
+    expect(before.lookups.shared).toBeGreaterThanOrEqual(19)
+
+    await fetchWithHost('/api/tenant', 'initech.localhost')
+    await fetchWithHost('/api/tenant', 'initech.localhost')
+    const after = await stats()
+    // The requests for the numbers are on the apex, which is looked up too.
+    expect(after.lookups.memory).toBeGreaterThanOrEqual(before.lookups.memory + 1)
+    expect(JSON.stringify(after)).not.toContain('initech')
+  })
+
   it('keeps cached routes apart per tenant', async () => {
     const initech = JSON.parse((await fetchWithHost('/api/cached', 'initech.localhost')).body)
     const hooli = JSON.parse((await fetchWithHost('/api/cached', 'hooli.test')).body)
