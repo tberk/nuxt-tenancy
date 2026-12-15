@@ -123,6 +123,17 @@ describe('the DevTools tab', async () => {
       expect((await getLog()).requests.some(item => item.path === '/__nuxt_error')).toBe(false)
     })
 
+    it('records a failed primary host lookup on the original request', async () => {
+      const res = await fetchWithHost('/dashboard', 'alias.localhost', html)
+      expect(res.status).toBe(500)
+      expect(await findRequest('alias.localhost', '/dashboard')).toMatchObject({
+        tenancy: { state: 'tenant', tenantId: 'alias' },
+        outcome: 'error',
+      })
+      expect((await fetchWithHost('/dashboard', 'acme.localhost', html)).status).toBe(200)
+      expect((await findRequest('acme.localhost', '/dashboard'))?.outcome).toBe('served')
+    })
+
     it('records paths without their query strings, and no tenant data', async () => {
       await fetchWithHost('/dashboard?token=query-secret&next=%2Fprivate', 'acme.localhost', html)
       expect((await findRequest('acme.localhost', '/dashboard'))).toBeDefined()

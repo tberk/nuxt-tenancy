@@ -70,7 +70,7 @@ export interface Recorder {
    */
   carried: (tenancy: Tenancy, request: RecordedRequest) => RequestRecording
   /** The requests that are kept, newest first, and how many were recorded in all. */
-  list: () => { requests: DevtoolsRequest[], total: number, limit: number }
+  list: () => { recorderId: string, requests: DevtoolsRequest[], total: number, limit: number }
 }
 
 export interface RecorderOptions {
@@ -100,6 +100,7 @@ function toScopeText(scope: unknown): string {
 }
 
 export function createRecorder(options: RecorderOptions = {}): Recorder {
+  const recorderId = crypto.randomUUID()
   const limit = options.limit ?? DEVTOOLS_REQUESTS_LIMIT
   const now = options.now ?? Date.now
   const elapsed = options.elapsed ?? (() => performance.now())
@@ -219,7 +220,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       keep(entry)
       return recording
     },
-    list: () => ({ requests: requests.toReversed(), total, limit }),
+    list: () => ({ recorderId, requests: requests.toReversed(), total, limit }),
   }
 }
 

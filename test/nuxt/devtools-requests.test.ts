@@ -34,6 +34,7 @@ const unknown: DevtoolsRequest = {
 function response(rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
   return {
     version: 1,
+    recorderId: 'first',
     requests: [unknown, acme],
     total: 2,
     limit: 100,
@@ -124,6 +125,15 @@ describe('the Requests view', () => {
     await wrapper.get('[data-testid="requests-refresh"]').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('details.request').map(item => item.attributes('data-request'))).toEqual(['acme.localhost/settings'])
+  })
+
+  it('shows reused request IDs after clearing the previous recorder', async () => {
+    const { wrapper, server } = await open()
+    await wrapper.get('[data-testid="requests-clear"]').trigger('click')
+    server.body = response({ recorderId: 'second', requests: [unknown, { ...acme, path: '/settings' }] })
+    await wrapper.get('[data-testid="requests-refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('details.request').map(item => item.attributes('data-request'))).toEqual(['initech.localhost/', 'acme.localhost/settings'])
   })
 
   it('pauses and resumes', async () => {

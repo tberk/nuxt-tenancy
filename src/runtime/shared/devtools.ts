@@ -164,6 +164,8 @@ export interface DevtoolsRequest {
 
 /** What the endpoint of the Requests view answers. */
 export interface DevtoolsRequestsResponse {
+  /** Identifies the recorder that assigned the request IDs, which start over on restart. */
+  recorderId: string
   version: typeof DEVTOOLS_VERSION
   /** The requests the server kept, newest first. */
   requests: DevtoolsRequest[]

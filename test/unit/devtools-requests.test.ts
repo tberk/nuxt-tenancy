@@ -44,7 +44,7 @@ const cache: DevtoolsCacheStats = {
 }
 
 function response(requests: DevtoolsRequest[] = [unknown, request()], rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
-  return { version: 1, requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
+  return { version: 1, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
 }
 
 describe('formatTime and formatDuration', () => {
@@ -308,6 +308,29 @@ describe('useRequests', () => {
     expect(data.value?.requests[0]?.path).toBe('/new')
     await vi.advanceTimersByTimeAsync(REQUESTS_INTERVAL * 3)
     expect(state.calls).toBe(5)
+    scope.stop()
+  })
+
+  it.each(['answer', 'failure'])('ignores a late %s from a poll after a refresh', async (result) => {
+    const { fetch } = server()
+    const { data, problem, refresh, scope } = connect(fetch)
+    await vi.advanceTimersByTimeAsync(0)
+    let finish!: () => void
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve, reject) => {
+      finish = () => {
+        if (result === 'failure')
+          reject(new TypeError('Failed to fetch'))
+        else
+          resolve(Response.json(response([])))
+      }
+    }))
+    await vi.advanceTimersByTimeAsync(REQUESTS_INTERVAL)
+    await refresh()
+    const refreshed = data.value
+    finish()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(data.value).toBe(refreshed)
+    expect(problem.value).toBeNull()
     scope.stop()
   })
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRequests } from './poll'
 import type { RequestsOptions, RequestsProblem } from './poll'
 import { describeCache, describeRequest, filterRequests, formatTime, getSetupRows } from './requests'
@@ -23,6 +23,9 @@ const PROBLEMS: Record<RequestsProblem, string> = {
 const filter = ref('')
 /** The id of the newest request when the list was cleared. Older ones stay on the server, and hidden. */
 const clearedAt = ref(0)
+watch(() => data.value?.recorderId, () => {
+  clearedAt.value = 0
+})
 
 const rows = computed(() => (data.value?.requests ?? []).map(request => describeRequest(request, data.value!.options.resolvers)))
 const shown = computed(() => filterRequests(rows.value, filter.value, clearedAt.value))
@@ -110,6 +113,7 @@ function clear(): void {
 
         <ol
           v-if="shown.length"
+          :key="data.recorderId"
           class="request-list"
         >
           <li

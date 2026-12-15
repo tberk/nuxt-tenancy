@@ -204,6 +204,7 @@ export default defineEventHandler(async (event) => {
       location = await getPrimaryHostRedirect(event, options, result, url)
     }
     catch (error) {
+      recording?.outcome('error')
       throw toResolutionError(error)
     }
     if (location) {

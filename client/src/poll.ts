@@ -77,12 +77,15 @@ export function useRequests(options: RequestsOptions = {}): RequestsConnection {
   const paused = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
+  let latest = 0
 
   async function load(): Promise<void> {
+    // A manual refresh can finish before an earlier poll.
+    const id = ++latest
     try {
       const response = await (options.fetch ?? fetch)(options.url ?? getRequestsURL(), { headers: { accept: 'application/json' }, cache: 'no-store' })
       const body = response.ok ? await response.json() as DevtoolsRequestsResponse : null
-      if (stopped)
+      if (stopped || id !== latest)
         return
       if (!body || !Array.isArray(body.requests)) {
         problem.value = 'unreachable'
@@ -98,7 +101,7 @@ export function useRequests(options: RequestsOptions = {}): RequestsConnection {
     }
     catch {
       // The dev server is restarting, or gone.
-      if (!stopped)
+      if (!stopped && id === latest)
         problem.value = 'unreachable'
     }
   }

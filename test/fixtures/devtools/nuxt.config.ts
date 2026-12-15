@@ -21,6 +21,7 @@ export default defineNuxtConfig({
   },
   compatibilityDate: 'latest',
   tenancy: {
+    redirectToPrimaryHost: true,
     rootDomains: ['localhost'],
     tenants: [
       { id: 'acme', public: { name: 'Acme', color: '#e11d48' }, plan: 'secret-plan' },

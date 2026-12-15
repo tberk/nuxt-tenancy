@@ -19,6 +19,14 @@ function setup(limit?: number) {
 const request = (path = '/', host: string | null = 'acme.localhost') => ({ method: 'GET', path, host })
 
 describe('the recorder of the Requests view', () => {
+  it('keeps the same ID until the recorder restarts', () => {
+    const { recorder } = setup()
+    const { recorderId } = recorder.list()
+    recorder.start(request()).resolved(acme())
+    expect(recorder.list().recorderId).toBe(recorderId)
+    expect(setup().recorder.list().recorderId).not.toBe(recorderId)
+  })
+
   it('knows its endpoint', () => {
     const { recorder } = setup()
     expect(recorder.isEndpoint('/__tenancy/requests')).toBe(true)
@@ -29,7 +37,7 @@ describe('the recorder of the Requests view', () => {
   it('keeps nothing of a request until it is resolved', () => {
     const { recorder } = setup()
     recorder.start(request())
-    expect(recorder.list()).toEqual({ requests: [], total: 0, limit: DEVTOOLS_REQUESTS_LIMIT })
+    expect(recorder.list()).toEqual({ recorderId: expect.any(String), requests: [], total: 0, limit: DEVTOOLS_REQUESTS_LIMIT })
   })
 
   it('records a request with its resolution, its resolvers and how long it took', () => {
