@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup, useTestContext } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 describe('server context', async () => {
   await setup({
@@ -60,7 +60,7 @@ describe('server context', async () => {
   })
 
   it('renders the Nuxt 404 error page for an unknown host', async () => {
-    const res = await fetchWithHost('/', 'evil.com', { accept: 'text/html' })
+    const res = await fetchWithHost('/', 'evil.com', { headers: { accept: 'text/html' } })
     expect(res.status).toBe(404)
     expect(res.headers['content-type']).toContain('text/html')
     expect(res.body).toMatch(/<title>404\b/)
@@ -85,15 +85,15 @@ describe('server context', async () => {
 
   describe('spoofed headers', () => {
     it('ignores X-Forwarded-Host unless trustForwardedHost is on', async () => {
-      const res = await fetchWithHost('/api/tenant', 'acme.localhost', { 'x-forwarded-host': 'globex.localhost' })
+      const res = await fetchWithHost('/api/tenant', 'acme.localhost', { headers: { 'x-forwarded-host': 'globex.localhost' } })
       expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'acme' } })
 
-      const unknown = await fetchWithHost('/api/tenant', 'evil.com', { 'x-forwarded-host': 'globex.localhost' })
+      const unknown = await fetchWithHost('/api/tenant', 'evil.com', { headers: { 'x-forwarded-host': 'globex.localhost' } })
       expect(unknown.status).toBe(404)
     })
 
     it('ignores the tenant header unless the header resolver is on', async () => {
-      const res = await fetchWithHost('/api/tenant', 'localhost', { 'x-tenant-id': 'acme' })
+      const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { 'x-tenant-id': 'acme' } })
       expect(JSON.parse(res.body)).toMatchObject({ tenant: null, tenancy: { state: 'apex' } })
     })
   })

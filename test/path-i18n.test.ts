@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 describe('tenants in the path with @nuxtjs/i18n', async () => {
   await setup({
@@ -56,9 +56,9 @@ describe('tenants in the path with @nuxtjs/i18n', async () => {
   })
 
   it('detects the browser language below the tenant prefix', async () => {
-    const res = await fetchWithHost('/acme/', 'localhost', { 'accept-language': 'de-DE,de;q=0.9' })
+    const res = await fetchWithHost('/acme/', 'localhost', { headers: { 'accept-language': 'de-DE,de;q=0.9' } })
     expect(res.headers.location).toBe('/acme/de')
-    const cookie = await fetchWithHost('/globex', 'localhost', { cookie: 'i18n_redirected=de' })
+    const cookie = await fetchWithHost('/globex', 'localhost', { headers: { cookie: 'i18n_redirected=de' } })
     expect(cookie.headers.location).toBe('/globex/de')
   })
 

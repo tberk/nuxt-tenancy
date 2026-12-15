@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
-import type { HostResponse } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
 
 function text(res: HostResponse, id: string): string | undefined {
   return res.body.match(new RegExp(`<p id="${id}">\\s*([^<]*?)\\s*</p>`))?.[1]
@@ -24,30 +24,30 @@ describe('a tenancy route rule on every path', async () => {
   })
 
   it('serves tenants every route but those of the apex', async () => {
-    expect(text(await fetchWithHost('/', 'acme.localhost', html), 'state')).toBe('tenant')
-    expect((await fetchWithHost('/dashboard', 'acme.localhost', html)).status).toBe(200)
+    expect(text(await fetchWithHost('/', 'acme.localhost', { headers: html }), 'state')).toBe('tenant')
+    expect((await fetchWithHost('/dashboard', 'acme.localhost', { headers: html })).status).toBe(200)
     expect((await fetchWithHost('/api/tenant', 'acme.localhost')).status).toBe(200)
     // More specific rules still win over the pattern.
-    expect((await fetchWithHost('/pricing', 'acme.localhost', html)).status).toBe(404)
+    expect((await fetchWithHost('/pricing', 'acme.localhost', { headers: html })).status).toBe(404)
     expect((await fetchWithHost('/api/apex', 'acme.localhost')).status).toBe(404)
   })
 
   it('leaves the apex the routes that say so', async () => {
-    expect((await fetchWithHost('/', 'localhost', html)).status).toBe(404)
-    expect((await fetchWithHost('/dashboard', 'localhost', html)).status).toBe(404)
-    expect((await fetchWithHost('/pricing', 'localhost', html)).status).toBe(200)
+    expect((await fetchWithHost('/', 'localhost', { headers: html })).status).toBe(404)
+    expect((await fetchWithHost('/dashboard', 'localhost', { headers: html })).status).toBe(404)
+    expect((await fetchWithHost('/pricing', 'localhost', { headers: html })).status).toBe(200)
     expect((await fetchWithHost('/api/apex', 'localhost')).status).toBe(200)
     expect((await fetchWithHost('/api/both', 'localhost')).status).toBe(200)
     expect((await fetchWithHost('/api/tenant/open', 'localhost')).status).toBe(200)
   })
 
   it('answers a path with no route with a 404 either way', async () => {
-    expect((await fetchWithHost('/nope', 'localhost', html)).status).toBe(404)
-    expect((await fetchWithHost('/nope', 'acme.localhost', html)).status).toBe(404)
+    expect((await fetchWithHost('/nope', 'localhost', { headers: html })).status).toBe(404)
+    expect((await fetchWithHost('/nope', 'acme.localhost', { headers: html })).status).toBe(404)
   })
 
   it('renders the error page on the apex', async () => {
-    const res = await fetchWithHost('/', 'localhost', html)
+    const res = await fetchWithHost('/', 'localhost', { headers: html })
     expect(text(res, 'error')).toBe('404')
     expect(text(res, 'tenant')).toBe('none')
   })
@@ -60,7 +60,7 @@ describe('a tenancy route rule on every path', async () => {
   })
 
   it('serves build assets to every host', async () => {
-    const page = await fetchWithHost('/pricing', 'localhost', html)
+    const page = await fetchWithHost('/pricing', 'localhost', { headers: html })
     const asset = page.body.match(/(?:src|href)="(\/_nuxt\/[^"]+)"/)?.[1]
     expect(asset).toBeTruthy()
     expect((await fetchWithHost(asset!, 'localhost')).status).toBe(200)

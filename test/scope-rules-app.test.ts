@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
-import type { HostResponse } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
 
 function text(res: HostResponse, id: string): string | undefined {
   return res.body.match(new RegExp(`<p id="${id}">\\s*([^<]*?)\\s*</p>`))?.[1]
@@ -56,48 +56,48 @@ describe('the tenancy route rule on pages', async () => {
   describe('on a server render', () => {
     it('needs the host inside the scope of the rule and of the page', async () => {
       // The rule says 'tenant' and the page 'any': the page cannot widen it.
-      expect((await fetchWithHost('/zone/open', 'acme.localhost', html)).status).toBe(200)
-      expect((await fetchWithHost('/zone/open', 'localhost', html)).status).toBe(404)
+      expect((await fetchWithHost('/zone/open', 'acme.localhost', { headers: html })).status).toBe(200)
+      expect((await fetchWithHost('/zone/open', 'localhost', { headers: html })).status).toBe(404)
       // The rule says 'tenant' and the page 'apex': no host is inside both.
       for (const host of ['acme.localhost', 'localhost', 'admin.localhost'])
-        expect((await fetchWithHost('/zone/apex', host, html)).status).toBe(404)
+        expect((await fetchWithHost('/zone/apex', host, { headers: html })).status).toBe(404)
     })
 
     it('opens a page below a pattern with a rule that says "any"', async () => {
       for (const host of ['acme.localhost', 'localhost', 'admin.localhost']) {
-        const res = await fetchWithHost('/dashboard/public', host, html)
+        const res = await fetchWithHost('/dashboard/public', host, { headers: html })
         expect(res.status).toBe(200)
         expect(text(res, 'page')).toBe('dashboard-public')
       }
     })
 
     it('keeps the route middleware the app names in the same rule', async () => {
-      const res = await fetchWithHost('/guarded', 'acme.localhost', html)
+      const res = await fetchWithHost('/guarded', 'acme.localhost', { headers: html })
       expect(res.status).toBe(200)
       expect(text(res, 'mark')).toBe('marked')
-      expect((await fetchWithHost('/guarded', 'localhost', html)).status).toBe(404)
+      expect((await fetchWithHost('/guarded', 'localhost', { headers: html })).status).toBe(404)
     })
 
     it('reads a rule that a page sets with defineRouteRules', async () => {
-      expect(text(await fetchWithHost('/inline', 'acme.localhost', html), 'page')).toBe('inline')
-      expect((await fetchWithHost('/inline', 'localhost', html)).status).toBe(404)
+      expect(text(await fetchWithHost('/inline', 'acme.localhost', { headers: html }), 'page')).toBe('inline')
+      expect((await fetchWithHost('/inline', 'localhost', { headers: html })).status).toBe(404)
     })
 
     it('answers a page outside the scope of a rule like a page that does not exist', async () => {
-      const scoped = await fetchWithHost('/dashboard?tab=1', 'localhost', html)
-      const missing = await fetchWithHost('/missing?tab=1', 'localhost', html)
+      const scoped = await fetchWithHost('/dashboard?tab=1', 'localhost', { headers: html })
+      const missing = await fetchWithHost('/missing?tab=1', 'localhost', { headers: html })
       expect(scoped.status).toBe(404)
       expect(text(scoped, 'error')).toBe('404')
       expect(text(scoped, 'message')).toBe('Page not found: /dashboard?tab=1')
       expect(text(missing, 'message')).toBe('Page not found: /missing?tab=1')
       // A page that sets its scope itself gets the same answer.
-      expect(text(await fetchWithHost('/meta-tenant?tab=1', 'localhost', html), 'message')).toBe('Page not found: /meta-tenant?tab=1')
+      expect(text(await fetchWithHost('/meta-tenant?tab=1', 'localhost', { headers: html }), 'message')).toBe('Page not found: /meta-tenant?tab=1')
     })
 
     it('answers a server route outside its scope like a route that does not exist', async () => {
       const json = { accept: 'application/json' }
-      const scoped = await fetchWithHost('/api/tenant?tab=1', 'localhost', json)
-      const missing = await fetchWithHost('/api/missing?tab=1', 'localhost', json)
+      const scoped = await fetchWithHost('/api/tenant?tab=1', 'localhost', { headers: json })
+      const missing = await fetchWithHost('/api/missing?tab=1', 'localhost', { headers: json })
       expect(scoped.status).toBe(404)
       expect(missing.status).toBe(404)
       const normalize = (res: HostResponse, path: string) => JSON.parse(res.body.replaceAll(path, '/path'))
@@ -115,8 +115,8 @@ describe('the tenancy route rule on pages', async () => {
     it('are those of a route that does not exist, for server routes', async () => {
       const json = { accept: 'application/json' }
       for (const [host, scoped, stamp] of [['localhost', '/api/tenant', 'apex'], ['acme.localhost', '/api/apex', 'acme'], ['admin.localhost', '/api/apex', 'apex']] as const) {
-        const outside = await fetchWithHost(scoped, host, json)
-        const missing = await fetchWithHost('/api/missing', host, json)
+        const outside = await fetchWithHost(scoped, host, { headers: json })
+        const missing = await fetchWithHost('/api/missing', host, { headers: json })
         expect(outside.status).toBe(404)
         expect(headers(outside)).toEqual(headers(missing))
         // The app's own middleware and the middleware of a module that was
@@ -128,8 +128,8 @@ describe('the tenancy route rule on pages', async () => {
 
     it('are those of a page that does not exist, for pages', async () => {
       for (const [host, scoped] of [['localhost', '/dashboard'], ['acme.localhost', '/pricing'], ['localhost', '/meta-tenant']] as const) {
-        const outside = await fetchWithHost(scoped, host, html)
-        const missing = await fetchWithHost('/missing', host, html)
+        const outside = await fetchWithHost(scoped, host, { headers: html })
+        const missing = await fetchWithHost('/missing', host, { headers: html })
         expect(outside.status).toBe(404)
         expect(headers(outside)).toEqual(headers(missing))
         expect(outside.headers['x-late']).toBeDefined()
@@ -140,7 +140,7 @@ describe('the tenancy route rule on pages', async () => {
   describe('a scope that the build cannot read', () => {
     it('serves the page to no host', async () => {
       for (const host of ['acme.localhost', 'localhost', 'admin.localhost'])
-        expect((await fetchWithHost('/meta-variable', host, html)).status).toBe(404)
+        expect((await fetchWithHost('/meta-variable', host, { headers: html })).status).toBe(404)
     })
 
     it('says so in the browser, once', async () => {
@@ -182,7 +182,7 @@ describe('the tenancy route rule on pages', async () => {
   describe('as a prerendered file', () => {
     it('serves the prerendered file of a page with a rule to every host', async () => {
       for (const host of ['acme.localhost', 'localhost']) {
-        const res = await fetchWithHost('/dashboard/static', host, html)
+        const res = await fetchWithHost('/dashboard/static', host, { headers: html })
         expect(res.status).toBe(200)
         expect(text(res, 'page')).toBe('dashboard-static')
       }

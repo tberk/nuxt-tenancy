@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
-import type { HostResponse } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
 
 function text(res: HostResponse, id: string): string | undefined {
   return res.body.match(new RegExp(`<p id="${id}">\\s*([^<]*?)\\s*</p>`))?.[1]
@@ -30,10 +30,10 @@ describe('the tenancy route rule below a base URL', async () => {
   })
 
   it('scopes pages and their payloads', async () => {
-    const res = await fetchWithHost('/app/dashboard', 'acme.localhost', html)
+    const res = await fetchWithHost('/app/dashboard', 'acme.localhost', { headers: html })
     expect(res.status).toBe(200)
     expect(text(res, 'tenant')).toBe('acme')
-    const apex = await fetchWithHost('/app/dashboard', 'localhost', html)
+    const apex = await fetchWithHost('/app/dashboard', 'localhost', { headers: html })
     expect(apex.status).toBe(404)
     expect(text(apex, 'error')).toBe('404')
     expect((await fetchWithHost('/app/reports/_payload.json', 'acme.localhost')).status).toBe(200)
@@ -41,8 +41,8 @@ describe('the tenancy route rule below a base URL', async () => {
   })
 
   it('words the 404 with the path below the base URL', async () => {
-    expect(text(await fetchWithHost('/app/dashboard', 'localhost', html), 'message')).toBe('Page not found: /dashboard')
-    expect(text(await fetchWithHost('/app/missing', 'localhost', html), 'message')).toBe('Page not found: /missing')
+    expect(text(await fetchWithHost('/app/dashboard', 'localhost', { headers: html }), 'message')).toBe('Page not found: /dashboard')
+    expect(text(await fetchWithHost('/app/missing', 'localhost', { headers: html }), 'message')).toBe('Page not found: /missing')
   })
 
   it('checks the rule of a page on navigation in the browser', async () => {
