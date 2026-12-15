@@ -42,7 +42,7 @@ jobs:
         run: pnpm test:types
 
   test:
-    name: test (Nitro v${{ matrix.nitro }})
+    name: test (Nitro v${{ matrix.nitro }}, ${{ matrix.suite }})
     runs-on: ubuntu-latest
 
     strategy:
@@ -51,6 +51,9 @@ jobs:
         # Nuxt 4 builds with Nitro v2 by default. Adding the `nitro` package
         # switches the build to Nitro v3, which Nuxt 5 ships with.
         nitro: [2, 3]
+        # The inspector keeps a dev server open while the other DevTools
+        # suites start the same fixture with different module settings.
+        suite: [inspector, 1/2, 2/2]
 
     env:
       NITRO_MAJOR: ${{ matrix.nitro }}
@@ -75,14 +78,34 @@ jobs:
       - name: Prepare
         run: pnpm dev:prepare
 
+      - name: Get Playwright version
+        id: playwright
+        run: node -p "'version=' + require('playwright-core/package.json').version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+
+      # The hosted Ubuntu runner already has the system libraries. Only the
+      # headless shell is used, and Playwright skips an existing installation.
       - name: Install Chromium for browser tests
-        run: pnpm exec playwright-core install --with-deps chromium
+        timeout-minutes: 3
+        run: pnpm exec playwright-core install --only-shell chromium
 
-      - name: Test
-        run: pnpm test
+      - name: Test the DevTools inspector
+        if: matrix.suite == 'inspector'
+        run: pnpm test test/devtools.test.ts
 
+      - name: Test the remaining suites
+        if: matrix.suite != 'inspector'
+        run: pnpm test --exclude test/devtools.test.ts --shard=${{ matrix.suite }}
+
+      # Build once per Nitro version.
       - name: Build module
+        if: matrix.suite == '1/2'
         run: pnpm prepack
 
       - name: Build playground
+        if: matrix.suite == '1/2'
         run: pnpm dev:build
