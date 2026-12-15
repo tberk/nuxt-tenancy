@@ -91,7 +91,10 @@ export default defineNuxtPlugin({
           applySiteConfig(site)
       }
       catch (error) {
-        console.warn('[nuxt-tenancy] Could not resolve the tenant:', error)
+        // Vitest's `nuxt` environment of @nuxt/test-utils has no server, so
+        // every test file would warn: tests set the tenant with `mockTenant`.
+        if (!(window as { __NUXT_VITEST_ENVIRONMENT__?: boolean }).__NUXT_VITEST_ENVIRONMENT__)
+          console.warn('[nuxt-tenancy] Could not resolve the tenant:', error)
         return
       }
       await resolved()
