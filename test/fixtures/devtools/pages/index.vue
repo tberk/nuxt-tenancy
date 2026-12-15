@@ -19,5 +19,17 @@ const tenant = useTenant()
     >
       Pricing
     </NuxtLink>
+    <NuxtLink
+      id="to-settings"
+      to="/settings"
+    >
+      Settings
+    </NuxtLink>
+    <NuxtLink
+      id="to-help"
+      to="/settings/help"
+    >
+      Help
+    </NuxtLink>
   </div>
 </template>

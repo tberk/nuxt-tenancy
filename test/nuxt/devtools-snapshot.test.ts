@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import type { RouteLocationNormalized } from 'vue-router'
+import type { RouteLocationNormalized, Router } from 'vue-router'
 import { toSnapshot } from '../../src/runtime/app/devtools'
+import type { TenancyState } from '../../src/runtime/shared/types'
 
 function route(tenancy: unknown): RouteLocationNormalized {
-  return { path: '/', meta: { tenancy } } as unknown as RouteLocationNormalized
+  return { path: '/', meta: { tenancy }, matched: [{}] } as unknown as RouteLocationNormalized
+}
+
+/** A router that knows the page `/pricing`, scoped to the apex by its meta. */
+const router = {
+  resolve: (path: string) => {
+    if (path.startsWith('/bad'))
+      throw new Error('Cannot resolve')
+    const pathname = path.replace(/[?#].*$/, '')
+    return { path: pathname, meta: pathname === '/pricing' ? { tenancy: 'apex' } : {}, matched: pathname === '/pricing' ? [{}] : [] }
+  },
+} as unknown as Pick<Router, 'resolve'>
+
+const acme: TenancyState = {
+  tenant: { id: 'acme', public: {} },
+  tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
 }
 
 describe('the DevTools snapshot', () => {
@@ -21,7 +37,36 @@ describe('the DevTools snapshot', () => {
     expect(toSnapshot(null, route(() => 'tenant'), null).route?.scopes[0]?.valid).toBe(false)
   })
 
-  it('hides the route behind an error page', () => {
-    expect(toSnapshot(null, route('tenant'), { statusCode: 404 })).toEqual({ state: null, route: null, error: { status: 404 } })
+  it('says whether a page matches the route', () => {
+    expect(toSnapshot(null, route('tenant'), null).route?.matched).toBe(true)
+    expect(toSnapshot(null, { path: '/nope', meta: {}, matched: [] }, null).route?.matched).toBe(false)
+  })
+
+  it('hides the route behind an error page that names no path', () => {
+    expect(toSnapshot(null, route('tenant'), { statusCode: 404 }, router)).toEqual({ state: null, route: null, error: { status: 404 } })
+    expect(toSnapshot(null, route('tenant'), { status: 500, data: { path: '/pricing' } }, router).route).toBeNull()
+  })
+
+  it('finds the route of a 404 by the path of the error, not by the current route', () => {
+    // The router is still on the page before: the one the visitor left.
+    const snapshot = toSnapshot(acme, route(undefined), { status: 404, data: { path: '/pricing?plan=pro#top' } }, router)
+    expect(snapshot.error).toEqual({ status: 404 })
+    expect(snapshot.route).toEqual({
+      path: '/pricing',
+      matched: true,
+      scopes: [{ source: 'page', scope: 'apex', valid: true, inScope: false }],
+      inScope: false,
+    })
+  })
+
+  it('finds no page for the path of a 404 that matches none', () => {
+    expect(toSnapshot(acme, route('tenant'), { status: 404, data: { path: '/nope' } }, router).route).toEqual({ path: '/nope', matched: false, scopes: [], inScope: true })
+  })
+
+  it('hides the route of a 404 whose path the router cannot use', () => {
+    for (const path of ['/bad', 'pricing', '//evil.test/pricing', 404, null])
+      expect(toSnapshot(acme, route('tenant'), { status: 404, data: { path } }, router).route, String(path)).toBeNull()
+    expect(toSnapshot(acme, route('tenant'), { status: 404, data: null }, router).route).toBeNull()
+    expect(toSnapshot(acme, route('tenant'), { status: 404, data: { path: '/pricing' } }).route).toBeNull()
   })
 })

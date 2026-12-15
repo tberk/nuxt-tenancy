@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useHost } from './host'
+import InspectorView from './InspectorView.vue'
 import type { HostProblem } from './host'
 
 const { snapshot, problem } = useHost()
@@ -41,20 +42,18 @@ const json = computed(() => JSON.stringify(snapshot.value, null, 2))
     </p>
 
     <!-- Nothing while the app is given time to publish its snapshot. -->
-    <section
-      v-else-if="snapshot"
-      aria-labelledby="snapshot-title"
-    >
-      <h2 id="snapshot-title">
-        Snapshot
-      </h2>
-      <p class="hint">
-        What the app has in the browser for the current page, as the next views will read it.
-      </p>
-      <pre
-        class="code"
-        data-testid="snapshot"
-      >{{ json }}</pre>
-    </section>
+    <template v-else-if="snapshot">
+      <InspectorView :snapshot="snapshot" />
+      <details class="raw">
+        <summary>Raw snapshot</summary>
+        <p class="hint">
+          What the app has in the browser for this page, as this tab reads it. Worth adding to a bug report.
+        </p>
+        <pre
+          class="code"
+          data-testid="snapshot"
+        >{{ json }}</pre>
+      </details>
+    </template>
   </main>
 </template>

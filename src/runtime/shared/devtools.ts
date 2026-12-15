@@ -23,8 +23,14 @@ export const DEVTOOLS_EVENT = 'nuxt-tenancy:devtools'
 /** The version of the {@link DevtoolsHost} contract, raised on a breaking change. */
 export const DEVTOOLS_VERSION = 1
 
-/** Where a route's scope comes from. The route groups of 0.7 add a third. */
-export type DevtoolsScopeSourceName = 'rule' | 'page'
+/**
+ * The sources of a route's scope, in the order they are checked. The route
+ * groups of 0.7 add a third.
+ */
+export const DEVTOOLS_SCOPE_SOURCES = ['rule', 'page'] as const
+
+/** Where a route's scope comes from. */
+export type DevtoolsScopeSourceName = typeof DEVTOOLS_SCOPE_SOURCES[number]
 
 /** One source of a route's scope. */
 export interface DevtoolsScopeSource {
@@ -38,10 +44,15 @@ export interface DevtoolsScopeSource {
   inScope: boolean | null
 }
 
-/** The current route, as the scope check sees it. */
+/**
+ * The route of the page, as the scope check sees it: the current route, or
+ * under a 404 error page the route that the path of the error matches.
+ */
 export interface DevtoolsRoute {
   /** The path, without the query string, the fragment or a path tenant's prefix. */
   path: string
+  /** Whether a page matches the path. Route rules can scope a path that no page matches. */
+  matched: boolean
   /** The sources that set a scope, in the order they are checked. */
   scopes: DevtoolsScopeSource[]
   /** Whether the host is inside every scope, or `null` while the host is not resolved. */
@@ -56,9 +67,13 @@ export interface DevtoolsRoute {
 export interface DevtoolsSnapshot {
   /** The tenancy state, or `null` while the tenant is not known yet. */
   state: TenancyState | null
-  /** The current route, or `null` while an error page hides it. */
+  /**
+   * The current route. Under an error page it is the route that the path of
+   * a 404 matches, which the router is asked for, or `null` for any other
+   * error: the router may still be on the page before.
+   */
   route: DevtoolsRoute | null
-  /** The status of the error page on screen, which hides the route, or `null` when there is none. */
+  /** The status of the error page on screen, or `null` when there is none. */
   error: { status: number } | null
 }
 

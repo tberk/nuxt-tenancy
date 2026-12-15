@@ -1,6 +1,6 @@
 import { watch } from 'vue'
 import { defineNuxtPlugin, useError, useRouter } from '#app'
-import type { RouteLocationNormalized } from 'vue-router'
+import type { RouteLocationNormalized, Router } from 'vue-router'
 import { DEVTOOLS_EVENT, DEVTOOLS_GLOBAL, DEVTOOLS_VERSION } from '../shared/devtools'
 import type { DevtoolsHost, DevtoolsRoute, DevtoolsSnapshot } from '../shared/devtools'
 import { deepFreeze } from '../shared/resolve'
@@ -28,7 +28,7 @@ export default defineNuxtPlugin({
     const listeners = new Set<Listener>()
 
     // Synchronous: `runWithContext` only widens its type to a promise.
-    const take = () => nuxtApp.runWithContext(() => toSnapshot(state.value, router.currentRoute.value, error.value)) as DevtoolsSnapshot
+    const take = () => nuxtApp.runWithContext(() => toSnapshot(state.value, router.currentRoute.value, error.value, router)) as DevtoolsSnapshot
     let snapshot = take()
 
     const host: DevtoolsHost = {
@@ -63,19 +63,45 @@ export default defineNuxtPlugin({
   },
 })
 
-/** The snapshot of the app as it is. A copy, frozen, so the tab cannot change the app. */
-export function toSnapshot(state: TenancyState | null, route: RouteLocationNormalized | undefined, error: unknown): DevtoolsSnapshot {
+/** The part of a route that the snapshot reads, of the current route or of one the router resolved. */
+type SnapshotRoute = Pick<RouteLocationNormalized, 'path' | 'meta' | 'matched'>
+
+/**
+ * The snapshot of the app as it is. A copy, frozen, so the tab cannot change
+ * the app. `router` finds the route under a 404 error page.
+ */
+export function toSnapshot(state: TenancyState | null, route: SnapshotRoute | undefined, error: unknown, router?: Pick<Router, 'resolve'>): DevtoolsSnapshot {
   const tenancy = state?.tenancy ?? null
+  const shown = error ? findErrorRoute(error, router) : route
   return deepFreeze({
     // The state is reactive, and tenant data is JSON on its way to the browser.
     state: state ? JSON.parse(JSON.stringify({ tenant: state.tenant, tenancy: state.tenancy })) as TenancyState : null,
-    // An error page hides the route: the router may still be on the one before.
-    route: route && !error ? toRoute(route, tenancy) : null,
+    route: shown ? toRoute(shown, tenancy) : null,
     error: error ? { status: readStatus(error) } : null,
   })
 }
 
-function toRoute(route: RouteLocationNormalized, tenancy: Tenancy | null): DevtoolsRoute {
+/**
+ * The route an error page hides, when the error says which. The router may
+ * still be on the page before, so it is not asked for its current route. A
+ * 404 of a route outside its scope, from the server or the app, and Nuxt's
+ * own for a URL that no page matches both carry the path, without the base
+ * URL or the prefix of a tenant in the path, and the router resolves it as it
+ * would a navigation. Any other error hides its route.
+ */
+function findErrorRoute(error: unknown, router: Pick<Router, 'resolve'> | undefined): SnapshotRoute | undefined {
+  const path = (error as { data?: { path?: unknown } | null }).data?.path
+  if (!router || readStatus(error) !== 404 || typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//'))
+    return
+  try {
+    return router.resolve(path)
+  }
+  catch {
+    // A path the router cannot read.
+  }
+}
+
+function toRoute(route: SnapshotRoute, tenancy: Tenancy | null): DevtoolsRoute {
   const scopes = getRouteScopes(route).map(({ source, scope }) => ({
     source,
     scope: toScopeText(scope),
@@ -84,6 +110,7 @@ function toRoute(route: RouteLocationNormalized, tenancy: Tenancy | null): Devto
   }))
   return {
     path: route.path,
+    matched: route.matched.length > 0,
     scopes,
     inScope: tenancy ? scopes.every(scope => scope.inScope) : null,
   }
