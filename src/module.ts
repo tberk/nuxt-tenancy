@@ -3,6 +3,7 @@ import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
+import { setupDevtools } from './devtools'
 import { checkScopePages, checkScopeRules, getCacheHeaders, getDefaultResolvers, getOptionWarnings, isOverrideEnabled, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
@@ -287,6 +288,9 @@ export default defineNuxtModule<ModuleOptions>({
     }
 
     addPlugin(resolver.resolve('./runtime/app/plugin'))
+
+    // The Tenancy tab of Nuxt DevTools v4, in `nuxt dev` only.
+    setupDevtools(nuxt, resolver)
 
     // Checks the scope of a route, from `definePageMeta({ tenancy })` and from
     // the `tenancy` route rules of its path, on a server render and on

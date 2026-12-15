@@ -30,6 +30,12 @@ The browser tests need Chromium, installed once with `pnpm exec playwright-core 
 
 The playground has two tenants from `nuxt.config.ts`, served at `http://acme.localhost:3000` and `http://globex.localhost:3000`, a third from its `server/tenancy.ts` at `http://hooli.localhost:3000`, and `http://localhost:3000` as the apex. A fourth, on the custom domain `umbrella.test`, opens through the [development override](https://nuxt-tenancy.tberk.com/guide/local-development), linked from the home page. Its pages show [route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping): the dashboard and settings are for tenants only and the pricing page for the apex, and `http://admin.localhost:3000` is a reserved subdomain. Browsers resolve `*.localhost` to the loopback address, so no hosts-file edits are needed.
 
+## The DevTools tab
+
+The Tenancy tab of Nuxt DevTools is a small Vite and Vue app in `client/`. `pnpm prepack` builds it into `dist/client` after the module, and `pnpm client:build` builds it alone. In the playground and the tests the module runs from its source and builds the client itself, into the app's build directory, again on each change, so `pnpm dev` needs no extra step: reload the tab to see a change.
+
+DevTools turns itself off under a test runner, which sets `TEST`, `VITEST` and `NODE_ENV=test`. The tests that open the tab clear them for the dev server and set `devtools.disableAuthorization`.
+
 ## Testing on Nitro v3
 
 Nuxt 4 builds with Nitro v2 by default. To build and test with Nitro v3, the way the second CI leg does, add the `nitro` package without committing the change:
