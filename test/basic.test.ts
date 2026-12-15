@@ -125,6 +125,14 @@ describe('server context', async () => {
     })
   })
 
+  describe('getTenantCacheStats', () => {
+    it('is null without a lookup resolver', async () => {
+      const res = await fetchWithHost('/api/cache-stats', 'acme.localhost')
+      expect(res.status).toBe(200)
+      expect(JSON.parse(res.body)).toEqual({ stats: null })
+    })
+  })
+
   describe('requireTenant', () => {
     it('returns the tenant', async () => {
       const res = await fetchWithHost('/api/tenant-only', 'globex.localhost')

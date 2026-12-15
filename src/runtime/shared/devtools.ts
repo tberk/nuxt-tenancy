@@ -1,4 +1,4 @@
-import type { TenancyState } from './types'
+import type { Tenancy, TenancyState, TenantResolverName, UnknownHostMode } from './types'
 
 /**
  * The path of the Tenancy tab of Nuxt DevTools, below `app.baseURL`. The
@@ -84,4 +84,108 @@ export interface DevtoolsHost {
   snapshot: () => DevtoolsSnapshot
   /** Calls `listener` with each new snapshot. Returns a function that stops it. */
   subscribe: (listener: (snapshot: DevtoolsSnapshot) => void) => () => void
+}
+
+/**
+ * The endpoint the Requests view of the tab reads, below `app.baseURL`. It
+ * exists in `nuxt dev` with DevTools v4 only. The server middleware does not
+ * resolve requests to it, so it is answered on every host, also on one that
+ * has no tenant, is never scoped and is not recorded itself.
+ */
+export const DEVTOOLS_REQUESTS_ENDPOINT = '/__tenancy/requests'
+
+/** How many requests the dev server keeps. The oldest is dropped first. */
+export const DEVTOOLS_REQUESTS_LIMIT = 100
+
+/**
+ * Where the server leaves a function on the context of a request it records,
+ * for the app to report the scopes it checked while it rendered the page.
+ */
+export const DEVTOOLS_REPORT_KEY = '_tenancyDevtoolsReport'
+
+/** Reports the scopes of the route the app rendered for a request. */
+export type DevtoolsScopeReport = (scopes: DevtoolsScopeSource[]) => void
+
+/** Where the answer of a lookup came from. As `TenantLookupSource` of the server. */
+export type DevtoolsLookupSource = 'memory' | 'shared' | 'store' | 'resolver'
+
+/** One resolver that a request was resolved with, in the order of `resolvers`. */
+export interface DevtoolsResolverStep {
+  resolver: TenantResolverName
+  /**
+   * `'tenant'` when it found one, which ends the resolution, `'none'` when it
+   * found none, `'skipped'` when it was not asked, as the lookup resolver is
+   * not about `www`, and `'failed'` when it threw.
+   */
+  result: 'tenant' | 'none' | 'skipped' | 'failed'
+  /** The tenant it found. */
+  tenantId?: string
+  /** The call of the lookup resolver, by `lookup` and by `path` without a `tenants` list. */
+  lookup?: {
+    source: DevtoolsLookupSource
+    /** How long the request waited for the answer, in milliseconds. */
+    duration: number
+  }
+}
+
+/**
+ * What the module did with a request: let it through, answered the 404 of an
+ * unknown host or of a route outside its scope, redirected it to the tenant's
+ * primary host, or failed to resolve it.
+ */
+export type DevtoolsOutcome = 'served' | 'unknown-host' | 'out-of-scope' | 'redirect' | 'error'
+
+/**
+ * One request as the dev server resolved it. It holds no header, cookie or
+ * query string of the request, and no tenant data.
+ */
+export interface DevtoolsRequest {
+  /** Counts up from 1 for the life of the server. */
+  id: number
+  /** When it arrived, in milliseconds since the epoch. */
+  time: number
+  method: string
+  /** The path as it was requested, with the prefix of a tenant in the path and without the query string. */
+  path: string
+  /** How the host resolved, or `null` when the resolution failed. */
+  tenancy: Tenancy | null
+  /** The host the request was made to, normalised, or `null` for a malformed one. Under the development override, `tenancy.host` is the host it resolved as. */
+  host: string | null
+  /** The resolvers that were asked, in order. Empty for a request that came from inside the server with its tenant. */
+  steps: DevtoolsResolverStep[]
+  /** Whether the request came from inside the server with the tenant of the request that made it. */
+  carried: boolean
+  /** How long the resolution took, in milliseconds. */
+  duration: number
+  /** The scopes of the route: of its route rules, and of the page when the app rendered one. */
+  scopes: DevtoolsScopeSource[]
+  outcome: DevtoolsOutcome
+}
+
+/** What the endpoint of the Requests view answers. */
+export interface DevtoolsRequestsResponse {
+  version: typeof DEVTOOLS_VERSION
+  /** The requests the server kept, newest first. */
+  requests: DevtoolsRequest[]
+  /** How many requests were recorded since the server started. */
+  total: number
+  /** How many requests the server keeps. */
+  limit: number
+  /** The numbers of the lookup resolver's cache, or `null` without a lookup resolver. */
+  cache: DevtoolsCacheStats | null
+  /** The part of the module options that decides how a host resolves. */
+  options: {
+    resolvers: TenantResolverName[]
+    rootDomains: string[]
+    unknownHost: UnknownHostMode
+  }
+}
+
+/** The numbers of the lookup resolver's cache. As `TenantCacheStats` of the server. */
+export interface DevtoolsCacheStats {
+  entries: { hosts: number, unknownHosts: number, paths: number, unknownPaths: number }
+  maxEntries: number
+  maxAge: number
+  unknownMaxAge: number
+  lookups: Record<DevtoolsLookupSource | 'failed', number>
 }

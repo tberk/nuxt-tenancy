@@ -17,6 +17,7 @@ const CACHE_TEMPLATE = '#nuxt-tenancy/cache'
 const DISPATCH_TEMPLATE = '#nuxt-tenancy/dispatch'
 const NITRO_TEMPLATE = '#nuxt-tenancy/nitro'
 const OVERRIDE_TEMPLATE = '#nuxt-tenancy/override'
+const RECORDER_TEMPLATE = '#nuxt-tenancy/recorder'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -289,8 +290,17 @@ export default defineNuxtModule<ModuleOptions>({
 
     addPlugin(resolver.resolve('./runtime/app/plugin'))
 
-    // The Tenancy tab of Nuxt DevTools v4, in `nuxt dev` only.
-    setupDevtools(nuxt, resolver)
+    // The Tenancy tab of Nuxt DevTools v4, in `nuxt dev` only. Whether the
+    // app has it is known once every module is set up, and the server is
+    // built after that: it records its resolutions for the tab's Requests
+    // view only then, and no other build holds the recording's code.
+    const devtools = setupDevtools(nuxt, resolver)
+    addServerTemplate({
+      filename: RECORDER_TEMPLATE,
+      getContents: () => devtools.active
+        ? `export { default } from ${JSON.stringify(resolver.resolve('./runtime/server/recorder'))}`
+        : 'export default null',
+    })
 
     // Checks the scope of a route, from `definePageMeta({ tenancy })` and from
     // the `tenancy` route rules of its path, on a server render and on
@@ -317,7 +327,7 @@ export default defineNuxtModule<ModuleOptions>({
       { name: 'defineTenantResolver', from: resolver.resolve('./runtime/server/lookup') },
       { name: 'tenantFetch', from: resolver.resolve('./runtime/server/fetch') },
       { name: 'runWithTenant', from: resolver.resolve('./runtime/server/tenant-context') },
-      ...['invalidateTenant', 'clearTenantCache'].map(name => ({
+      ...['invalidateTenant', 'clearTenantCache', 'getTenantCacheStats'].map(name => ({
         name,
         from: resolver.resolve('./runtime/server/resolver'),
       })),
@@ -429,6 +439,12 @@ declare module '${OVERRIDE_TEMPLATE}' {
   /** The development override in \`nuxt dev\`, or \`null\` in a production build. */
   const devOverride: import(${JSON.stringify(resolver.resolve('./runtime/server/override'))}).DevOverride | null
   export default devOverride
+}
+
+declare module '${RECORDER_TEMPLATE}' {
+  /** The recording of the DevTools tab's Requests view in \`nuxt dev\`, or \`null\` in any other build. */
+  const recorder: import(${JSON.stringify(resolver.resolve('./runtime/server/recorder'))}).Recorder | null
+  export default recorder
 }
 
 declare module '${CACHE_TEMPLATE}' {

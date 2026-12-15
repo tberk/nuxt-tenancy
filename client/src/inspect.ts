@@ -162,7 +162,8 @@ function describeHost(tenancy: Tenancy): string {
   return tenancy.reserved ? 'a reserved subdomain' : 'the apex'
 }
 
-function toScopeRow(source: string, scope: DevtoolsScopeSource | undefined): ScopeRow {
+/** A source of a route's scope as a line: what it sets, and what that does to the host. */
+export function toScopeRow(source: string, scope: DevtoolsScopeSource | undefined): ScopeRow {
   const base = { source, ...describeSource(source) }
   if (!scope)
     return { ...base, scope: null, tone: 'muted', result: 'Not set' }

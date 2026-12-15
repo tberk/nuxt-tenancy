@@ -4,9 +4,8 @@ import type { RouteLocationNormalized, Router } from 'vue-router'
 import { DEVTOOLS_EVENT, DEVTOOLS_GLOBAL, DEVTOOLS_VERSION } from '../shared/devtools'
 import type { DevtoolsHost, DevtoolsRoute, DevtoolsSnapshot } from '../shared/devtools'
 import { deepFreeze } from '../shared/resolve'
-import { isInScope, isTenancyScope } from '../shared/scope'
 import type { Tenancy, TenancyState } from '../shared/types'
-import { getRouteScopes } from './scope'
+import { describeRouteScopes } from './devtools-scopes'
 import { useTenancyState } from './state'
 
 type Listener = (snapshot: DevtoolsSnapshot) => void
@@ -102,29 +101,12 @@ function findErrorRoute(error: unknown, router: Pick<Router, 'resolve'> | undefi
 }
 
 function toRoute(route: SnapshotRoute, tenancy: Tenancy | null): DevtoolsRoute {
-  const scopes = getRouteScopes(route).map(({ source, scope }) => ({
-    source,
-    scope: toScopeText(scope),
-    valid: isTenancyScope(scope),
-    inScope: tenancy ? isInScope(scope, tenancy) : null,
-  }))
+  const scopes = describeRouteScopes(route, tenancy)
   return {
     path: route.path,
     matched: route.matched.length > 0,
     scopes,
     inScope: tenancy ? scopes.every(scope => scope.inScope) : null,
-  }
-}
-
-/** Any value as text: page meta can hold what JSON cannot, such as a BigInt or a cycle. */
-function toScopeText(scope: unknown): string {
-  if (typeof scope === 'string')
-    return scope
-  try {
-    return JSON.stringify(scope) ?? String(scope)
-  }
-  catch {
-    return String(scope)
   }
 }
 

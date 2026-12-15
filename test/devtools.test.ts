@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createPage, setup } from '@nuxt/test-utils/e2e'
 import { fetchWithHost, urlWithHost } from 'nuxt-tenancy/test-utils/e2e'
-import type { DevtoolsSnapshot } from '../src/runtime/shared/devtools'
+import type { DevtoolsRequest, DevtoolsRequestsResponse, DevtoolsSnapshot } from '../src/runtime/shared/devtools'
 
 /** The client context of the DevTools v4 dock, as the page holds it. */
 interface DockEntry {
@@ -54,6 +54,200 @@ describe('the DevTools tab', async () => {
     })
   })
 
+  /** How often the lookup resolver was asked about each host. */
+  async function getLookups(): Promise<Record<string, number>> {
+    return JSON.parse((await fetchWithHost('/_lookups', 'localhost')).body)
+  }
+
+  /** What the dev server recorded, as the Requests view reads it. */
+  async function getLog(host = 'localhost'): Promise<DevtoolsRequestsResponse> {
+    return JSON.parse((await fetchWithHost('/__tenancy/requests', host)).body)
+  }
+
+  /** The newest request to a path on a host. */
+  async function findRequest(host: string, path: string): Promise<DevtoolsRequest | undefined> {
+    return (await getLog()).requests.find(request => request.host === host && request.path === path)
+  }
+
+  const html = { headers: { accept: 'text/html' } }
+
+  describe('the endpoint of the Requests view', () => {
+    it.each([
+      ['a tenant', 'acme.localhost'],
+      ['the apex, which the \'/**\' rule keeps from pages', 'localhost'],
+      ['an unknown host', 'initech.localhost'],
+      ['a reserved subdomain', 'admin.localhost'],
+    ])('answers on %s', async (_, host) => {
+      const res = await fetchWithHost('/__tenancy/requests', host)
+      expect(res.status).toBe(200)
+      expect(res.headers['content-type']).toMatch(/^application\/json/)
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect(JSON.parse(res.body)).toMatchObject({ version: 1, limit: 100 })
+    })
+
+    it('resolves no host and is not recorded itself', async () => {
+      // A host of its own, so no other test has asked the resolver about it.
+      await fetchWithHost('/__tenancy/requests', 'asks-nothing.localhost')
+      const { total } = await getLog('asks-nothing.localhost')
+      expect((await getLog('asks-nothing.localhost')).total).toBe(total)
+      expect((await getLookups())['asks-nothing.localhost']).toBeUndefined()
+      expect((await getLog()).requests.some(request => request.path.startsWith('/__tenancy/requests'))).toBe(false)
+    })
+
+    it('answers only GET', async () => {
+      expect((await fetchWithHost('/__tenancy/requests', 'acme.localhost', { method: 'POST' })).status).not.toBe(200)
+    })
+
+    it('names the resolver order, the root domains and the unknown-host mode, and no other option', async () => {
+      expect((await getLog()).options).toEqual({ resolvers: ['subdomain', 'lookup', 'path'], rootDomains: ['localhost'], unknownHost: '404' })
+    })
+
+    it('records the 404 of an unknown host, with each resolver it asked', async () => {
+      const res = await fetchWithHost('/nowhere', 'initech.localhost', html)
+      expect(res.status).toBe(404)
+      const request = await findRequest('initech.localhost', '/nowhere')
+      expect(request).toMatchObject({
+        method: 'GET',
+        tenancy: { state: 'unknown', tenantId: null, host: 'initech.localhost', reason: 'no-match' },
+        carried: false,
+        scopes: [],
+        outcome: 'unknown-host',
+      })
+      expect(request!.steps).toEqual([
+        { resolver: 'subdomain', result: 'none' },
+        { resolver: 'lookup', result: 'none', lookup: { source: expect.stringMatching(/^(?:resolver|memory)$/), duration: expect.any(Number) } },
+        { resolver: 'path', result: 'skipped' },
+      ])
+      expect(Math.abs(Date.now() - request!.time)).toBeLessThan(60_000)
+      // Its error page is a second request for the same visit.
+      expect((await getLog()).requests.some(item => item.path === '/__nuxt_error')).toBe(false)
+    })
+
+    it('records paths without their query strings, and no tenant data', async () => {
+      await fetchWithHost('/dashboard?token=query-secret&next=%2Fprivate', 'acme.localhost', html)
+      expect((await findRequest('acme.localhost', '/dashboard'))).toBeDefined()
+      const body = (await fetchWithHost('/__tenancy/requests', 'localhost')).body
+      expect(body).not.toContain('query-secret')
+      expect(body).not.toContain('private')
+      expect(body).not.toContain('token')
+      // Neither server-only nor public tenant data, and no header or cookie.
+      expect(body).not.toContain('secret-plan')
+      expect(body).not.toContain('#e11d48')
+      expect(body).not.toMatch(/cookie|user-agent|"headers"/i)
+    })
+
+    it('records the tenant, the resolver that found it and the ones before it', async () => {
+      await fetchWithHost('/', 'globex.localhost', html)
+      expect(await findRequest('globex.localhost', '/')).toMatchObject({
+        tenancy: { state: 'tenant', tenantId: 'globex', host: 'globex.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'globex' },
+        steps: [{ resolver: 'subdomain', result: 'tenant', tenantId: 'globex' }],
+        // The '/' rule is 'any', which the server sees and the app does not.
+        scopes: [{ source: 'rule', scope: 'any', valid: true, inScope: true }],
+        outcome: 'served',
+      })
+    })
+
+    it('records how a lookup was answered, and the numbers of its cache', async () => {
+      await fetchWithHost('/', 'hooli.localhost', html)
+      await fetchWithHost('/settings', 'hooli.localhost', html)
+      const request = await findRequest('hooli.localhost', '/settings')
+      expect(request!.steps).toEqual([
+        { resolver: 'subdomain', result: 'none' },
+        { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'memory', duration: expect.any(Number) } },
+      ])
+      expect(request!.tenancy).toMatchObject({ tenantId: 'hooli', resolver: 'lookup' })
+
+      const { cache } = await getLog()
+      expect(cache).toMatchObject({ maxEntries: 1000, maxAge: 60, unknownMaxAge: 10 })
+      expect(cache!.entries.hosts).toBeGreaterThanOrEqual(1)
+      expect(cache!.lookups.memory).toBeGreaterThanOrEqual(1)
+      expect(cache!.lookups.resolver).toBeGreaterThanOrEqual(1)
+    })
+
+    it('records the scope of a page from its route rule and from its page meta', async () => {
+      expect((await fetchWithHost('/dashboard', 'acme.localhost', html)).status).toBe(200)
+      expect(await findRequest('acme.localhost', '/dashboard')).toMatchObject({
+        scopes: [
+          { source: 'rule', scope: 'tenant', valid: true, inScope: true },
+          { source: 'page', scope: 'tenant', valid: true, inScope: true },
+        ],
+        outcome: 'served',
+      })
+    })
+
+    it('records the 404 of a route rule, which the server answers before the page', async () => {
+      expect((await fetchWithHost('/dashboard', 'localhost', html)).status).toBe(404)
+      expect(await findRequest('localhost', '/dashboard')).toMatchObject({
+        tenancy: { state: 'apex' },
+        scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: false }],
+        outcome: 'out-of-scope',
+      })
+    })
+
+    it('records the 404 of a page that only its page meta scopes', async () => {
+      expect((await fetchWithHost('/meta-only', 'acme.localhost', html)).status).toBe(404)
+      expect(await findRequest('acme.localhost', '/meta-only')).toMatchObject({
+        scopes: [
+          { source: 'rule', scope: 'any', valid: true, inScope: true },
+          { source: 'page', scope: 'apex', valid: true, inScope: false },
+        ],
+        outcome: 'out-of-scope',
+      })
+      expect((await fetchWithHost('/meta-only', 'localhost', html)).status).toBe(200)
+      expect(await findRequest('localhost', '/meta-only')).toMatchObject({ scopes: [{ source: 'rule' }, { source: 'page', scope: 'apex', inScope: true }], outcome: 'served' })
+    })
+
+    it('records a tenant in the path once, with its prefix and the scopes of its page', async () => {
+      const { total } = await getLog()
+      expect((await fetchWithHost('/acme/dashboard', 'localhost', html)).status).toBe(200)
+      const log = await getLog()
+      expect(log.total).toBe(total + 1)
+      expect(log.requests[0]).toMatchObject({
+        host: 'localhost',
+        path: '/acme/dashboard',
+        tenancy: { state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'path', pathPrefix: '/acme' },
+        carried: false,
+        scopes: [
+          { source: 'rule', scope: 'tenant', valid: true, inScope: true },
+          { source: 'page', scope: 'tenant', valid: true, inScope: true },
+        ],
+        outcome: 'served',
+      })
+      expect(log.requests[0]!.steps.map(step => [step.resolver, step.result])).toEqual([['subdomain', 'none'], ['lookup', 'none'], ['path', 'tenant']])
+    })
+
+    it('records the 404 of a tenant in the path outside the scope of a route', async () => {
+      expect((await fetchWithHost('/acme/pricing', 'localhost', html)).status).toBe(404)
+      expect(await findRequest('localhost', '/acme/pricing')).toMatchObject({
+        tenancy: { tenantId: 'acme', pathPrefix: '/acme' },
+        scopes: [{ source: 'rule', scope: 'apex', valid: true, inScope: false }],
+        outcome: 'out-of-scope',
+      })
+    })
+
+    it('records a request under the development override with both hosts', async () => {
+      await fetchWithHost('/settings', 'localhost', { headers: { accept: 'text/html', cookie: 'nuxt-tenancy-override=host%3Dhooli.localhost' } })
+      expect(await findRequest('localhost', '/settings')).toMatchObject({
+        host: 'localhost',
+        tenancy: { state: 'tenant', tenantId: 'hooli', host: 'hooli.localhost', resolver: 'lookup', overridden: { host: 'localhost' } },
+        outcome: 'served',
+      })
+    })
+
+    it('leaves the app a function to report the scopes of its page to', async () => {
+      // The production and the DevTools-off suites expect none.
+      expect(JSON.parse((await fetchWithHost('/_recorded', 'acme.localhost')).body)).toEqual({ recorded: true })
+    })
+
+    it('records nothing for an ignored path', async () => {
+      const { total } = await getLog()
+      await getLookups()
+      const log = await getLog()
+      expect(log.total).toBe(total)
+      expect(log.requests.some(request => request.path === '/_lookups')).toBe(false)
+    })
+  })
+
   describe('in the browser', () => {
     /** Opens a page on a host, then the Tenancy tab in DevTools. */
     async function openTab(path: string, host: string) {
@@ -98,11 +292,6 @@ describe('the DevTools tab', async () => {
         page: [await text('route', '[data-source="page"] td:nth-child(2)'), await text('route', '[data-source="page"] td:nth-child(3)')],
       })
       return { page, tab, snapshot, requests, text, row, scope }
-    }
-
-    /** How often the lookup resolver was asked about each host. */
-    async function getLookups(): Promise<Record<string, number>> {
-      return JSON.parse((await fetchWithHost('/_lookups', 'localhost')).body)
     }
 
     it('registers the tab in the Nuxt group', async () => {
@@ -335,6 +524,100 @@ describe('the DevTools tab', async () => {
         expect(await tab.locator('[data-testid="snapshot"]').isVisible()).toBe(false)
         await tab.locator('summary').click()
         await tab.locator('[data-testid="snapshot"]').waitFor({ state: 'visible' })
+        await page.close()
+      })
+    })
+
+    describe('the Requests view', () => {
+      const line = (request: string) => `details[data-request="${request}"]`
+
+      it('asks the dev server only once it is opened', async () => {
+        const { page, tab, requests } = await openTab('/', 'acme.localhost')
+        // The inspector is the view the tab opens with, and asks nothing.
+        expect(await tab.locator('[data-testid="view-inspector"]').getAttribute('aria-current')).toBe('page')
+        await page.waitForTimeout(2500)
+        expect(requests).not.toContain('/__tenancy/requests')
+
+        await tab.locator('[data-testid="view-requests"]').click()
+        await tab.locator('[data-testid="requests-status"]').waitFor()
+        expect(requests).toContain('/__tenancy/requests')
+        expect(await tab.locator('[data-testid="inspector"]').count()).toBe(0)
+        // The page itself, as the server resolved it.
+        const own = tab.locator(line('acme.localhost/')).first()
+        expect(await own.locator('[data-part="state"]').textContent()).toBe('Tenant')
+        expect((await own.locator('[data-part="tenant"]').textContent())?.trim()).toBe('acme by subdomain')
+        await page.close()
+      })
+
+      it('shows the 404 of an unknown host while the tab is open on another host', async () => {
+        const { page, tab } = await openTab('/', 'acme.localhost')
+        await tab.locator('[data-testid="view-requests"]').click()
+        await tab.locator('[data-testid="requests-status"]').waitFor()
+        expect(await tab.locator(line('pied-piper.localhost/launch')).count()).toBe(0)
+
+        // No page of this host can load DevTools: every one is this 404.
+        expect((await fetchWithHost('/launch?ref=query-secret', 'pied-piper.localhost', html)).status).toBe(404)
+        const request = tab.locator(line('pied-piper.localhost/launch'))
+        await request.waitFor({ timeout: 10_000 })
+        expect(await request.getAttribute('data-outcome')).toBe('unknown-host')
+        expect(await request.locator('[data-part="state"]').textContent()).toBe('Unknown host')
+        expect(await request.locator('[data-part="outcome"]').textContent()).toBe('404 Unknown host')
+        expect(await request.locator('[data-part="lookup"]').textContent()).toMatch(/^lookup, .+ ms$/)
+
+        await request.locator('summary').click()
+        expect((await request.locator('[data-resolver="subdomain"]').textContent())?.replace(/\s+/g, ' ')).toContain('No tenant')
+        expect((await request.locator('[data-resolver="lookup"]').textContent())?.replace(/\s+/g, ' ')).toContain('Called the resolver')
+        expect((await request.locator('[data-resolver="path"]').textContent())?.replace(/\s+/g, ' ')).toContain('Not asked')
+        expect(await tab.locator('body').textContent()).not.toContain('query-secret')
+        await page.close()
+      })
+
+      it('shows how hosts resolve and the lookup cache, and no tenant data', async () => {
+        const { page, tab } = await openTab('/', 'hooli.localhost')
+        await tab.locator('[data-testid="view-requests"]').click()
+        await tab.locator('[data-testid="setup"]').waitFor()
+        const text = async (selector: string) => (await tab.locator(selector).textContent())?.replace(/\s+/g, ' ').trim()
+        expect(await text('[data-testid="setup"] [data-row="resolvers"] dd')).toBe('subdomain, then lookup, then path')
+        expect(await text('[data-testid="setup"] [data-row="rootDomains"] dd')).toBe('localhost')
+        expect(await text('[data-testid="setup"] [data-row="unknownHost"] dd')).toBe('Answered with a 404')
+        expect(await text('[data-testid="cache-text"]')).toMatch(/^\d+ of \d+ lookups were answered without calling the resolver\.$/)
+        expect(await text('[data-testid="cache"] [data-row="found"] dd')).toMatch(/^\d+ hosts?$/)
+        const body = await tab.locator('body').textContent()
+        expect(body).not.toContain('secret-plan')
+        expect(body).not.toContain('Hooli')
+        await page.close()
+      })
+
+      it('stops asking while it is paused, and filters what it shows', async () => {
+        const { page, tab, requests } = await openTab('/', 'acme.localhost')
+        await tab.locator('[data-testid="view-requests"]').click()
+        await tab.locator('[data-testid="requests-status"]').waitFor()
+        await tab.locator('[data-testid="requests-pause"]').click()
+        // A request that was on its way when the view was paused.
+        await page.waitForTimeout(500)
+        const asked = requests.filter(path => path === '/__tenancy/requests').length
+        await page.waitForTimeout(4500)
+        expect(requests.filter(path => path === '/__tenancy/requests').length).toBe(asked)
+
+        await tab.locator('[data-testid="requests-filter"]').fill('acme.localhost')
+        const shown = await tab.locator('details.request').evaluateAll(items => items.map(item => item.getAttribute('data-request') ?? ''))
+        expect(shown.length).toBeGreaterThan(0)
+        expect(shown.every(request => request.startsWith('acme.localhost/'))).toBe(true)
+        await page.close()
+      })
+
+      it('opens on its own on a host whose pages are all a 404, and remembers the view', async () => {
+        // DevTools never loads on an unknown host, but the tab's own URL does.
+        const page = await createPage()
+        await page.goto(urlWithHost('/__tenancy/devtools/', 'initech.localhost'))
+        await page.locator('[data-testid="problem"]').waitFor()
+        await page.locator('[data-testid="view-requests"]').click()
+        await page.locator('[data-testid="requests-status"]').waitFor()
+        expect(await page.locator('[data-testid="problem"]').count()).toBe(0)
+
+        await page.reload()
+        await page.locator('[data-testid="requests-status"]').waitFor()
+        expect(await page.locator('[data-testid="view-requests"]').getAttribute('aria-current')).toBe('page')
         await page.close()
       })
     })

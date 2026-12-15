@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest'
+import { createRecorder } from '../../src/runtime/server/recorder'
+import { DEVTOOLS_REPORT_KEY, DEVTOOLS_REQUESTS_LIMIT } from '../../src/runtime/shared/devtools'
+import type { DevtoolsScopeReport } from '../../src/runtime/shared/devtools'
+import type { Tenancy } from '../../src/runtime/shared/types'
+
+const acme = (): Tenancy => ({ state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' })
+const apex = (): Tenancy => ({ state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' })
+const unknown = (): Tenancy => ({ state: 'unknown', tenantId: null, host: 'nope.localhost', reason: 'no-match' })
+const pathTenant = (): Tenancy => ({ state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'path', rootDomain: 'localhost', pathPrefix: '/acme' })
+
+/** A recorder with clocks that the test moves. */
+function setup(limit?: number) {
+  const clock = { now: 1000, elapsed: 0 }
+  const recorder = createRecorder({ limit, now: () => clock.now, elapsed: () => clock.elapsed })
+  return { recorder, clock }
+}
+
+const request = (path = '/', host: string | null = 'acme.localhost') => ({ method: 'GET', path, host })
+
+describe('the recorder of the Requests view', () => {
+  it('knows its endpoint', () => {
+    const { recorder } = setup()
+    expect(recorder.isEndpoint('/__tenancy/requests')).toBe(true)
+    expect(recorder.isEndpoint('/__tenancy')).toBe(false)
+    expect(recorder.isEndpoint('/__tenancy/requests/more')).toBe(false)
+  })
+
+  it('keeps nothing of a request until it is resolved', () => {
+    const { recorder } = setup()
+    recorder.start(request())
+    expect(recorder.list()).toEqual({ requests: [], total: 0, limit: DEVTOOLS_REQUESTS_LIMIT })
+  })
+
+  it('records a request with its resolution, its resolvers and how long it took', () => {
+    const { recorder, clock } = setup()
+    const recording = recorder.start(request('/dashboard'))
+    recording.step('customDomain', null)
+    recording.step('subdomain', 'acme')
+    clock.elapsed = 0.34
+    recording.resolved(acme())
+    expect(recorder.list().requests).toEqual([{
+      id: 1,
+      time: 1000,
+      method: 'GET',
+      path: '/dashboard',
+      host: 'acme.localhost',
+      tenancy: acme(),
+      steps: [{ resolver: 'customDomain', result: 'none' }, { resolver: 'subdomain', result: 'tenant', tenantId: 'acme' }],
+      carried: false,
+      duration: 0.3,
+      scopes: [],
+      outcome: 'served',
+    }])
+  })
+
+  it('records a resolver that was not asked', () => {
+    const { recorder } = setup()
+    const recording = recorder.start(request('/', 'www.localhost'))
+    recording.step('lookup')
+    recording.resolved(apex())
+    expect(recorder.list().requests[0]!.steps).toEqual([{ resolver: 'lookup', result: 'skipped' }])
+  })
+
+  it('times a lookup and notes where its answer came from', async () => {
+    const { recorder, clock } = setup()
+    const recording = recorder.start(request('/', 'hooli.localhost'))
+    const found = await recording.lookup('lookup', async (report) => {
+      report('store')
+      clock.elapsed += 42.26
+      return { id: 'hooli', public: {} }
+    })
+    expect(found).toEqual({ id: 'hooli', public: {} })
+    const none = await recording.lookup('path', async (report) => {
+      report('memory')
+      return null
+    })
+    expect(none).toBeNull()
+    const id = await recording.lookup('lookup', async () => 'hooli')
+    expect(id).toBe('hooli')
+    recording.resolved(acme())
+    expect(recorder.list().requests[0]!.steps).toEqual([
+      { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'store', duration: 42.3 } },
+      { resolver: 'path', result: 'none', lookup: { source: 'memory', duration: 0 } },
+      { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'resolver', duration: 0 } },
+    ])
+  })
+
+  it('records a lookup that failed, and passes the error on', async () => {
+    const { recorder, clock } = setup()
+    const recording = recorder.start(request('/', 'broken.test'))
+    await expect(recording.lookup('lookup', async () => {
+      clock.elapsed = 100
+      throw new Error('database down')
+    })).rejects.toThrow('database down')
+    recording.failed()
+    expect(recorder.list().requests[0]).toMatchObject({
+      host: 'broken.test',
+      tenancy: null,
+      steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'resolver', duration: 100 } }],
+      duration: 100,
+      outcome: 'error',
+    })
+  })
+
+  it('records the scope of a route rule, and the 404 of a host outside it', () => {
+    const { recorder } = setup()
+    const inside = recorder.start(request('/dashboard'))
+    inside.resolved(acme())
+    inside.rule('tenant', acme())
+    const outside = recorder.start(request('/dashboard', 'localhost'))
+    outside.resolved(apex())
+    outside.rule('tenant', apex())
+    const open = recorder.start(request('/'))
+    open.resolved(acme())
+    open.rule(undefined, acme())
+    const [third, second, first] = recorder.list().requests
+    expect(first).toMatchObject({ scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: true }], outcome: 'served' })
+    expect(second).toMatchObject({ scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: false }], outcome: 'out-of-scope' })
+    expect(third).toMatchObject({ scopes: [], outcome: 'served' })
+  })
+
+  it('records a rule that is not a scope as one that no host is inside', () => {
+    const { recorder } = setup()
+    const recording = recorder.start(request())
+    recording.resolved(acme())
+    recording.rule({ tenant: true }, acme())
+    expect(recorder.list().requests[0]).toMatchObject({ scopes: [{ source: 'rule', scope: '{"tenant":true}', valid: false, inScope: false }], outcome: 'out-of-scope' })
+  })
+
+  it('records what the module answered itself', () => {
+    const { recorder } = setup()
+    const rejected = recorder.start(request('/', 'nope.localhost'))
+    rejected.resolved(unknown())
+    rejected.outcome('unknown-host')
+    const redirected = recorder.start(request())
+    redirected.resolved(acme())
+    redirected.outcome('redirect')
+    expect(recorder.list().requests.map(item => item.outcome)).toEqual(['redirect', 'unknown-host'])
+  })
+
+  describe('what the app reports', () => {
+    /** The function the recording left on the context of the request. */
+    const reporter = (context: object) => (context as Record<string, DevtoolsScopeReport>)[DEVTOOLS_REPORT_KEY]!
+
+    it('adds the scope of the page to the request, after it was kept', () => {
+      const { recorder } = setup()
+      const recording = recorder.start(request('/dashboard'))
+      recording.resolved(acme())
+      recording.rule('tenant', acme())
+      const context = {}
+      recording.attach(context)
+      reporter(context)([
+        { source: 'rule', scope: 'tenant', valid: true, inScope: true },
+        { source: 'page', scope: 'tenant', valid: true, inScope: true },
+      ])
+      expect(recorder.list().requests[0]).toMatchObject({
+        scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: true }, { source: 'page', scope: 'tenant', valid: true, inScope: true }],
+        outcome: 'served',
+      })
+    })
+
+    it('turns the outcome into the 404 of a page outside its scope', () => {
+      const { recorder } = setup()
+      const recording = recorder.start(request('/pricing'))
+      recording.resolved(acme())
+      const context = {}
+      recording.attach(context)
+      reporter(context)([{ source: 'page', scope: 'apex', valid: true, inScope: false }])
+      expect(recorder.list().requests[0]).toMatchObject({ scopes: [{ source: 'page', scope: 'apex', inScope: false }], outcome: 'out-of-scope' })
+    })
+
+    it('leaves the route rule to the server, which sees an \'any\' rule that the app does not', () => {
+      const { recorder } = setup()
+      const recording = recorder.start(request('/settings/help'))
+      recording.resolved(acme())
+      recording.rule('any', acme())
+      const context = {}
+      recording.attach(context)
+      reporter(context)([{ source: 'rule', scope: 'tenant', valid: true, inScope: false }])
+      expect(recorder.list().requests[0]).toMatchObject({ scopes: [{ source: 'rule', scope: 'any', valid: true, inScope: true }], outcome: 'served' })
+    })
+
+    it('replaces the scope of a page that is reported twice', () => {
+      const { recorder } = setup()
+      const recording = recorder.start(request())
+      recording.resolved(acme())
+      const context = {}
+      recording.attach(context)
+      reporter(context)([{ source: 'page', scope: 'tenant', valid: true, inScope: true }])
+      reporter(context)([{ source: 'page', scope: 'any', valid: true, inScope: true }])
+      expect(recorder.list().requests[0]!.scopes).toEqual([{ source: 'page', scope: 'any', valid: true, inScope: true }])
+    })
+
+    it('is not copied with the context', () => {
+      const { recorder } = setup()
+      const recording = recorder.start(request())
+      recording.resolved(acme())
+      const context = { tenant: null }
+      recording.attach(context)
+      expect(Object.keys(context)).toEqual(['tenant'])
+      expect(JSON.stringify(context)).toBe('{"tenant":null}')
+    })
+  })
+
+  describe('a request from inside the server', () => {
+    it('goes on with the recording of the request it was dispatched from', () => {
+      const { recorder } = setup()
+      const tenancy = pathTenant()
+      const outer = recorder.start(request('/acme/dashboard', 'localhost'))
+      outer.step('path', 'acme')
+      outer.resolved(tenancy)
+      const inner = recorder.carried(tenancy, request('/dashboard', 'localhost'))
+      inner.rule('tenant', tenancy)
+      expect(recorder.list()).toMatchObject({
+        total: 1,
+        requests: [{ path: '/acme/dashboard', carried: false, steps: [{ resolver: 'path', result: 'tenant' }], scopes: [{ source: 'rule', scope: 'tenant', inScope: true }] }],
+      })
+    })
+
+    it('records what the page then fetches as requests of their own', () => {
+      const { recorder } = setup()
+      const tenancy = pathTenant()
+      recorder.start(request('/acme/dashboard', 'localhost')).resolved(tenancy)
+      recorder.carried(tenancy, request('/dashboard', 'localhost'))
+      recorder.carried(tenancy, request('/api/plan', 'localhost'))
+      expect(recorder.list().requests).toMatchObject([
+        { id: 2, path: '/api/plan', carried: true, tenancy, steps: [], outcome: 'served' },
+        { id: 1, path: '/acme/dashboard', carried: false },
+      ])
+    })
+  })
+
+  it('lists the newest request first and drops the oldest past the limit', () => {
+    const { recorder } = setup(3)
+    for (const path of ['/a', '/b', '/c', '/d', '/e'])
+      recorder.start(request(path)).resolved(acme())
+    const { requests, total, limit } = recorder.list()
+    expect(requests.map(item => [item.id, item.path])).toEqual([[5, '/e'], [4, '/d'], [3, '/c']])
+    expect({ total, limit }).toEqual({ total: 5, limit: 3 })
+  })
+})

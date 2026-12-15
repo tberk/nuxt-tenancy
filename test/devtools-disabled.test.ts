@@ -4,8 +4,8 @@ import { createPage, setup, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost, urlWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 /**
- * `nuxt dev` with DevTools turned off: the module adds no tab, no snapshot
- * and no warning. DevTools v3 and an app without DevTools are covered by the
+ * `nuxt dev` with DevTools turned off: the module adds no tab, no snapshot,
+ * no recording of requests and no warning. DevTools v3 and an app without DevTools are covered by the
  * unit tests of the check.
  */
 describe('the DevTools tab with DevTools turned off', async () => {
@@ -21,6 +21,13 @@ describe('the DevTools tab with DevTools turned off', async () => {
     const res = await fetchWithHost('/__tenancy/devtools/', 'acme.localhost')
     expect(res.status).toBe(404)
     expect(res.body).not.toContain('<title>Tenancy</title>')
+  })
+
+  it('has no endpoint of the Requests view, and records nothing', async () => {
+    const res = await fetchWithHost('/__tenancy/requests', 'acme.localhost')
+    expect(res.status).toBe(404)
+    expect(res.body).not.toContain('"requests"')
+    expect(JSON.parse((await fetchWithHost('/_recorded', 'acme.localhost')).body)).toEqual({ recorded: false })
   })
 
   it('publishes no snapshot', async () => {

@@ -76,6 +76,8 @@ body {
 
 .header {
   display: flex;
+  /* The views go below the name in a panel too narrow for both. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding-bottom: 12px;
@@ -369,4 +371,216 @@ dd.none {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+/* The views of the tab, next to its name. */
+.views {
+  display: flex;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.view,
+.button {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.view:hover,
+.button:hover {
+  color: var(--fg);
+  border-color: var(--muted);
+}
+
+.view[aria-current='page'],
+.button[aria-pressed='true'] {
+  background: var(--code-bg);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.requests-view {
+  margin-top: 16px;
+}
+
+.log {
+  margin-bottom: 16px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.toolbar h2 {
+  margin: 0 4px 0 0;
+}
+
+.filter {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 420px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.filter::placeholder {
+  color: var(--muted);
+}
+
+/* Its own scroll, so what is below the list stays in reach. */
+.request-list {
+  max-height: max(240px, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+}
+
+.request-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.request {
+  border-left: 3px solid transparent;
+}
+
+.request-list > li:first-child .request {
+  border-top-left-radius: 5px;
+}
+
+.request-list > li:last-child .request {
+  border-bottom-left-radius: 5px;
+}
+
+/* The requests the module answered itself stand out by their edge, and by their words. */
+.request[data-outcome='unknown-host'],
+.request[data-outcome='out-of-scope'],
+.request[data-outcome='error'] {
+  border-left-color: var(--bad);
+}
+
+.request[data-outcome='redirect'] {
+  border-left-color: var(--warn);
+}
+
+/* One line in a wide panel. In a narrow one the URL takes a line of its own. */
+.request summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 6px 12px 6px 9px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.request summary:hover {
+  background: var(--code-bg);
+}
+
+.request-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.request-url {
+  flex: 1 1 280px;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.request-method {
+  margin-right: 8px;
+  color: var(--muted);
+}
+
+.request-host {
+  font-weight: 600;
+}
+
+.request-host.none {
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 400;
+}
+
+.request-path {
+  color: var(--muted);
+}
+
+/* The development override: the host the request was resolved as. */
+.request-as {
+  margin-left: 8px;
+  color: var(--warn);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.request-result {
+  flex: 0 1 330px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.request-tenant,
+.request-lookup {
+  color: var(--muted);
+}
+
+.request-tenant code {
+  color: var(--fg);
+}
+
+.request-outcome {
+  flex: 0 1 180px;
+}
+
+.request-body {
+  padding: 4px 12px 12px 9px;
+  border-top: 1px dashed var(--border);
+  overflow-wrap: anywhere;
+}
+
+.request-body > :first-child {
+  margin-top: 8px;
+}
+
+.request-body > :last-child {
+  margin-bottom: 0;
+}
+
+.request-body .sources {
+  max-width: 720px;
+  margin-top: 12px;
+}
+
+.result[data-tone='warn'] {
+  color: var(--warn);
+}
+
+.chain {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.chain-then {
+  color: var(--muted);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
 }

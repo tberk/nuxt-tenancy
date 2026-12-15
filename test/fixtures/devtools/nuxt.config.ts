@@ -17,6 +17,7 @@ export default defineNuxtConfig({
     '/': { tenancy: 'any' },
     '/pricing': { tenancy: 'apex' },
     '/settings/help': { tenancy: 'any' },
+    '/meta-only': { tenancy: 'any' },
   },
   compatibilityDate: 'latest',
   tenancy: {

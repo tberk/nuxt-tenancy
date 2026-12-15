@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useHost } from './host'
 import InspectorView from './InspectorView.vue'
+import RequestsView from './RequestsView.vue'
 import type { HostProblem } from './host'
 
 const { snapshot, problem } = useHost()
@@ -17,6 +18,38 @@ const PROBLEMS: Record<HostProblem, string> = {
 const icon = `${import.meta.env.BASE_URL}icon.svg`
 
 const json = computed(() => JSON.stringify(snapshot.value, null, 2))
+
+/** The views of the tab: the page it is open on, and the dev server. */
+const VIEWS = [
+  { id: 'inspector', label: 'Inspector' },
+  { id: 'requests', label: 'Requests' },
+] as const
+type View = typeof VIEWS[number]['id']
+
+/** Where the view is remembered, in the storage of the app's origin: the tab is loaded again with every page. */
+const VIEW_KEY = 'nuxt-tenancy:devtools-view'
+
+function readView(): View {
+  try {
+    const stored = localStorage.getItem(VIEW_KEY)
+    return VIEWS.find(item => item.id === stored)?.id ?? 'inspector'
+  }
+  catch {
+    return 'inspector'
+  }
+}
+
+const view = ref<View>(readView())
+
+function show(id: View): void {
+  view.value = id
+  try {
+    localStorage.setItem(VIEW_KEY, id)
+  }
+  catch {
+    // Without storage the view is the inspector on the next load.
+  }
+}
 </script>
 
 <template>
@@ -30,10 +63,29 @@ const json = computed(() => JSON.stringify(snapshot.value, null, 2))
         height="20"
       >
       <h1>Tenancy</h1>
+      <nav
+        class="views"
+        aria-label="Views"
+      >
+        <button
+          v-for="item in VIEWS"
+          :key="item.id"
+          type="button"
+          class="view"
+          :aria-current="view === item.id ? 'page' : undefined"
+          :data-testid="`view-${item.id}`"
+          @click="show(item.id)"
+        >
+          {{ item.label }}
+        </button>
+      </nav>
     </header>
 
+    <!-- The dev server answers for itself, with or without the app's snapshot. -->
+    <RequestsView v-if="view === 'requests'" />
+
     <p
-      v-if="problem"
+      v-else-if="problem"
       class="notice"
       role="status"
       data-testid="problem"
