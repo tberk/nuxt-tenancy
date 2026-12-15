@@ -10,7 +10,7 @@ import type { AppLocation, SwitchRow, TenantsProblem, Way } from './switcher'
  * and those the dev server resolved, each with the ways to open it, and a
  * field for any other host. A host of this machine opens by its link; any
  * other, and a value of the tenant header, through the development override
- * on the host the tab is open on. Every way keeps the path of the page.
+ * on the host the tab is open on. Links keep the path unless it could select a path tenant.
  */
 const props = defineProps<{
   snapshot: DevtoolsSnapshot | null
@@ -156,7 +156,7 @@ function describeWay(way: Way): string {
           data-testid="tenants-path"
         >
           <template v-if="model.keepsPath">
-            Each link opens <code>{{ model.path }}</code>, the path of this page.
+            Links keep <code>{{ model.path }}</code> unless it could select a path tenant.
           </template>
           <template v-else>
             Each link opens the home page: the tab has no page to keep the path of.
@@ -207,6 +207,10 @@ function describeWay(way: Way): string {
                   @click="go($event, way.href)"
                 >
                   <span class="way-label">{{ way.label }}</span>
+                  <span
+                    v-if="way.opensHome"
+                    class="way-via"
+                  >home page</span>
                   <span
                     v-if="way.via === 'override'"
                     class="way-via"

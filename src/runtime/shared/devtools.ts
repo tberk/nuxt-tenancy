@@ -227,6 +227,8 @@ export interface DevtoolsTenantsResponse {
   options: {
     resolvers: TenantResolverName[]
     rootDomains: string[]
+    apexSubdomains: string[]
+    reservedSubdomains: string[]
     tenantHeader: string
   }
   /** The ids of `tenants`, in order, or `null` when the option is not set. */

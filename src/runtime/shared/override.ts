@@ -1,5 +1,6 @@
 import { normalizeHost } from './host'
 import { TenancyConfigError } from './options'
+import { HEADER_TENANT_RE } from './resolve'
 
 /**
  * The development override: in `nuxt dev`, a request can be resolved as if it
@@ -36,9 +37,6 @@ export const OVERRIDE_COOKIE = 'nuxt-tenancy-override'
  */
 export const OVERRIDE_HEADER = 'x-nuxt-tenancy-override'
 
-// A tenant id taken from the tenant header, as the `header` resolver accepts it.
-const HEADER_VALUE_RE = /^[a-z0-9][\w.-]{0,127}$/i
-
 /**
  * Whether the development override is on: in `nuxt dev`, unless the
  * `devOverride` option turns it off. Throws on a value that is not a boolean.
@@ -65,7 +63,7 @@ export function parseOverride(input: { host?: unknown, header?: unknown }, { hea
   }
   if (input.header !== undefined && input.header !== '') {
     const header = typeof input.header === 'string' ? input.header.trim() : ''
-    if (!HEADER_VALUE_RE.test(header))
+    if (!HEADER_TENANT_RE.test(header))
       return `"header" must be a tenant id of letters, digits, "_", "-" and ".". Got "${String(input.header)}".`
     if (!headerResolver)
       return '"header" is read only by the "header" resolver, which "resolvers" does not list.'

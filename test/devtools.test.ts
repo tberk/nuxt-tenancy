@@ -282,7 +282,7 @@ describe('the DevTools tab', async () => {
     it('names the tenants and custom domains of the options, and the options that place them', async () => {
       expect(await getTenants()).toMatchObject({
         baseURL: '/',
-        options: { resolvers: ['customDomain', 'subdomain', 'lookup', 'path'], rootDomains: ['localhost'], tenantHeader: 'x-tenant-id' },
+        options: { resolvers: ['customDomain', 'subdomain', 'lookup', 'path'], rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'], tenantHeader: 'x-tenant-id' },
         tenants: ['acme', 'globex'],
         customDomains: [{ host: 'acme.test', tenantId: 'acme' }],
         override: { enabled: true, current: null },
@@ -670,6 +670,17 @@ describe('the DevTools tab', async () => {
         await page.waitForURL(url => url.hostname === 'globex.localhost' && url.pathname === '/')
         expect(await shownTenant(page)).toBe('globex:Globex')
         expect((await page.context().cookies()).some(cookie => cookie.name === 'nuxt-tenancy-override')).toBe(false)
+        await page.close()
+      })
+
+      it('opens the apex home page when keeping the path would switch Acme to Globex', async () => {
+        const { page, tab } = await openTenants('/globex/settings', 'acme.localhost')
+        expect(await tab.locator('[data-testid="tenants-path"]').textContent()).toContain('/globex/settings')
+        const apex = way(tab, '', 'localhost')
+        expect(await apex.textContent()).toContain('home page')
+        await apex.click()
+        await page.waitForURL(url => url.hostname === 'localhost' && url.pathname === '/')
+        expect(await shownTenant(page)).toBe('none')
         await page.close()
       })
 

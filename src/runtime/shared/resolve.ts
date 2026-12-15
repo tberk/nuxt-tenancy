@@ -94,7 +94,7 @@ type Resolver = (host: string, options: ResolvedTenancyOptions, input: ResolveIn
 
 // A tenant id taken from a request header: letters, digits, `_`, `-` and `.`,
 // starting with a letter or digit.
-const HEADER_TENANT_RE = /^[a-z0-9][\w.-]{0,127}$/i
+export const HEADER_TENANT_RE = /^[a-z0-9][\w.-]{0,127}$/i
 
 /** Where a host sits under the root domains. */
 export interface HostMatch {
