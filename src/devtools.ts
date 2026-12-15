@@ -46,11 +46,14 @@ interface ViteDevServer {
 /**
  * Whether the app runs Nuxt DevTools v4, which the tab is made for. With
  * DevTools v3, turned off or not installed, the module adds nothing.
- * `started` tells whether DevTools set itself up, which it does not under a
- * test runner, for one.
+ *
+ * DevTools sets `nuxt.devtools` when it sets itself up, which it does not
+ * under a test runner, for one. The property is read once every module is
+ * set up, so DevTools may come before or after this module in `modules`. Its
+ * nightly build registers under the same name.
  */
-export async function usesDevtoolsV4(nuxt: Nuxt, started: boolean): Promise<boolean> {
-  if (!started || !hasNuxtModule('@nuxt/devtools', nuxt))
+export async function usesDevtoolsV4(nuxt: Nuxt): Promise<boolean> {
+  if (!(nuxt as { devtools?: unknown }).devtools || !hasNuxtModule('@nuxt/devtools', nuxt))
     return false
   const version = await getNuxtModuleVersion('@nuxt/devtools', nuxt)
   return typeof version === 'string' && Number.parseInt(version, 10) >= 4
@@ -88,13 +91,8 @@ export function getDevtoolsBase(baseURL: string): string {
 export function setupDevtools(nuxt: Nuxt, resolver: Resolver): void {
   if (!nuxt.options.dev)
     return
-  // DevTools calls this hook when it sets itself up, after this module.
-  let started = false
-  ;(nuxt.hook as (name: string, handler: () => void) => void)('devtools:before', () => {
-    started = true
-  })
   nuxt.hook('modules:done', async () => {
-    if (!await usesDevtoolsV4(nuxt, started))
+    if (!await usesDevtoolsV4(nuxt))
       return
 
     addPlugin({ src: resolver.resolve('./runtime/app/devtools'), mode: 'client' })
@@ -105,15 +103,23 @@ export function setupDevtools(nuxt: Nuxt, resolver: Resolver): void {
       context.docks.register(getDockEntry(nuxt.options.app.baseURL))
     })
 
+    const logger = useLogger('nuxt-tenancy')
     const built = resolver.resolve('./client')
     const source = resolver.resolve('../client')
     let handler: Middleware | Promise<Middleware>
-    if (existsSync(join(built, 'index.html')))
+    if (existsSync(join(built, 'index.html'))) {
       handler = createStaticHandler(built, base)
-    else if (existsSync(join(source, 'index.html')))
-      handler = createSourceHandler(nuxt, source, base)
+    }
+    else if (existsSync(join(source, 'index.html'))) {
+      // Caught here, before any request: a rejection nobody waits for would
+      // stop the dev server.
+      handler = createSourceHandler(nuxt, source, base).catch((error) => {
+        logger.warn('The client of the Tenancy tab of Nuxt DevTools could not be built, so the tab stays empty.', error)
+        return createFailedHandler()
+      })
+    }
     else {
-      useLogger('nuxt-tenancy').warn('The client of the Tenancy tab of Nuxt DevTools is missing, so the tab stays empty.')
+      logger.warn('The client of the Tenancy tab of Nuxt DevTools is missing, so the tab stays empty.')
       return
     }
 
@@ -139,7 +145,8 @@ const CONTENT_TYPES: Record<string, string> = {
 
 /**
  * Serves the built client from `dir`, mounted at `base`. Paths that are no
- * file get the client's page, and nothing outside `dir` is served.
+ * file get the client's page, unless they name a file by its extension, and
+ * nothing outside `dir` is served.
  */
 export function createStaticHandler(dir: string, base: string): Middleware {
   const root = resolve(dir)
@@ -166,9 +173,15 @@ export function createStaticHandler(dir: string, base: string): Middleware {
       res.writeHead(404)
       return res.end()
     }
-    const info = await stat(file).catch(() => null)
-    if (!info?.isFile())
-      file = join(root, 'index.html')
+    if (!await isFile(file)) {
+      // A missing asset is a 404: the page under its name would fail on its
+      // type in the browser, with nothing to see in the network panel.
+      file = extname(pathname) ? '' : join(root, 'index.html')
+      if (!file || !await isFile(file)) {
+        res.writeHead(404)
+        return res.end()
+      }
+    }
 
     res.writeHead(200, {
       'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
@@ -177,7 +190,21 @@ export function createStaticHandler(dir: string, base: string): Middleware {
     })
     if (req.method === 'HEAD')
       return res.end()
-    createReadStream(file).on('error', next).pipe(res)
+    // The headers are sent, so a failed read can only cut the response short.
+    createReadStream(file).on('error', () => res.destroy()).pipe(res)
+  }
+}
+
+async function isFile(path: string): Promise<boolean> {
+  const info = await stat(path).catch(() => null)
+  return info?.isFile() ?? false
+}
+
+/** Answers every request of the tab while its client has no build to serve. */
+export function createFailedHandler(): Middleware {
+  return (_req, res) => {
+    res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+    res.end('The client of the Tenancy tab failed to build. The terminal of nuxt dev has the error.')
   }
 }
 
@@ -189,19 +216,31 @@ export function createStaticHandler(dir: string, base: string): Middleware {
 async function createSourceHandler(nuxt: Nuxt, root: string, base: string): Promise<Middleware> {
   const { build } = await import('vite')
   const outDir = join(nuxt.options.buildDir, 'nuxt-tenancy', 'client')
-  let ready!: () => void
-  const built = new Promise<void>((resolve) => {
-    ready = resolve
-  })
   const watcher = await build({
     root,
     configFile: join(root, 'vite.config.ts'),
     logLevel: 'warn',
     build: { outDir, emptyOutDir: true, watch: {} },
-    plugins: [{ name: 'nuxt-tenancy:client-built', closeBundle: () => ready() }],
   })
-  if ('close' in watcher)
-    nuxt.hook('close', () => watcher.close())
-  await built
-  return createStaticHandler(outDir, base)
+  const serve = createStaticHandler(outDir, base)
+  // Vite returns a watcher for a build with `watch`, and its output otherwise.
+  if (!('on' in watcher))
+    return serve
+  nuxt.hook('close', () => watcher.close())
+
+  // A failed build leaves no client, or a stale one, until the next one works.
+  let failed = false
+  const failedHandler = createFailedHandler()
+  await new Promise<void>((resolve) => {
+    watcher.on('event', (event) => {
+      if (event.code === 'ERROR')
+        failed = true
+      else if (event.code === 'BUNDLE_END')
+        failed = false
+      // The end of each build, failed or not, so the first request never hangs.
+      else if (event.code === 'END')
+        resolve()
+    })
+  })
+  return (req, res, next) => failed ? failedHandler(req, res, next) : serve(req, res, next)
 }

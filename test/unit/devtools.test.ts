@@ -5,31 +5,41 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
 import type { Nuxt } from '@nuxt/schema'
-import { createStaticHandler, getDevtoolsBase, getDockEntry, usesDevtoolsV4 } from '../../src/devtools'
-import { findHost } from '../../client/src/host'
-import { DEVTOOLS_GLOBAL, DEVTOOLS_VERSION } from '../../src/runtime/shared/devtools'
+import { createFailedHandler, createStaticHandler, getDevtoolsBase, getDockEntry, usesDevtoolsV4 } from '../../src/devtools'
+import { findHost, HOST_GRACE, useHost } from '../../client/src/host'
+import { DEVTOOLS_EVENT, DEVTOOLS_GLOBAL, DEVTOOLS_VERSION } from '../../src/runtime/shared/devtools'
+import type { DevtoolsSnapshot } from '../../src/runtime/shared/devtools'
 
-function fakeNuxt(modules: { name: string, version?: string }[]): Nuxt {
-  return { options: { _installedModules: modules.map(meta => ({ meta })), modules: [] } } as unknown as Nuxt
+/** A Nuxt with these modules installed. DevTools sets `nuxt.devtools` when it sets itself up. */
+function fakeNuxt(modules: { name: string, version?: string }[], started = true): Nuxt {
+  return {
+    options: { _installedModules: modules.map(meta => ({ meta })), modules: [] },
+    ...(started ? { devtools: {} } : {}),
+  } as unknown as Nuxt
 }
 
 describe('usesDevtoolsV4', () => {
   it('is true with DevTools v4', async () => {
-    expect(await usesDevtoolsV4(fakeNuxt([{ name: '@nuxt/devtools', version: '4.3.0' }]), true)).toBe(true)
+    expect(await usesDevtoolsV4(fakeNuxt([{ name: '@nuxt/devtools', version: '4.3.0' }]))).toBe(true)
+  })
+
+  it('is true with a nightly build of DevTools v4, which keeps the name', async () => {
+    expect(await usesDevtoolsV4(fakeNuxt([{ name: '@nuxt/devtools', version: '4.3.0-29936263.ee09f7d' }]))).toBe(true)
   })
 
   it('is false with DevTools v3', async () => {
-    expect(await usesDevtoolsV4(fakeNuxt([{ name: '@nuxt/devtools', version: '3.4.4' }]), true)).toBe(false)
+    expect(await usesDevtoolsV4(fakeNuxt([{ name: '@nuxt/devtools', version: '3.4.4' }]))).toBe(false)
   })
 
   it('is false when DevTools v4 did not set itself up', async () => {
-    expect(await usesDevtoolsV4(fakeNuxt([{ name: '@nuxt/devtools', version: '4.3.0' }]), false)).toBe(false)
+    expect(await usesDevtoolsV4(fakeNuxt([{ name: '@nuxt/devtools', version: '4.3.0' }], false))).toBe(false)
   })
 
   it('is false without DevTools', async () => {
-    expect(await usesDevtoolsV4(fakeNuxt([]), true)).toBe(false)
+    expect(await usesDevtoolsV4(fakeNuxt([]))).toBe(false)
   })
 })
 
@@ -123,6 +133,20 @@ describe('the static handler of the built client', () => {
     expect(res.body).toBe('<!doctype html>client')
   })
 
+  it('answers a missing asset with a 404, not the page', async () => {
+    for (const url of ['/__tenancy/devtools/assets/gone.js', '/__tenancy/devtools/gone.css']) {
+      const res = await serve(handler, url)
+      expect(res.status, url).toBe(404)
+      expect(res.body, url).toBe('')
+    }
+  })
+
+  it('answers with a 404 while the directory has no page', async () => {
+    const empty = createStaticHandler(join(dir, 'assets'), '/__tenancy/devtools/')
+    expect((await serve(empty, '/__tenancy/devtools/')).status).toBe(404)
+    expect((await serve(empty, '/__tenancy/devtools/requests')).status).toBe(404)
+  })
+
   it('redirects the URL without a trailing slash, keeping the query', async () => {
     const res = await serve(handler, '/__tenancy/devtools?x=1')
     expect(res.status).toBe(308)
@@ -153,6 +177,17 @@ describe('the static handler of the built client', () => {
   })
 })
 
+describe('the handler of a client that failed to build', () => {
+  it('answers every request with the reason', async () => {
+    for (const url of ['/__tenancy/devtools/', '/__tenancy/devtools/assets/app.js']) {
+      const res = await serve(createFailedHandler(), url)
+      expect(res.status, url).toBe(500)
+      expect(res.headers['content-type'], url).toBe('text/plain; charset=utf-8')
+      expect(res.body, url).toContain('failed to build')
+    }
+  })
+})
+
 describe('findHost', () => {
   const host = { version: DEVTOOLS_VERSION, snapshot: vi.fn(), subscribe: vi.fn() }
 
@@ -179,5 +214,124 @@ describe('findHost', () => {
 
   it('reports another version of the snapshot', () => {
     expect(findHost({ [DEVTOOLS_GLOBAL]: { ...host, version: 2 } } as unknown as Window)).toBe('version')
+  })
+
+  it('reads the window that opened DevTools in a window of its own', () => {
+    expect(findHost({ opener: { [DEVTOOLS_GLOBAL]: host } } as unknown as Window)).toBe(host)
+  })
+
+  it('reports the parent when its opener has no snapshot either', () => {
+    expect(findHost({ opener: {} } as unknown as Window)).toBe('no-host')
+    const opener = new Proxy({}, {
+      get() {
+        throw new DOMException('Blocked a frame', 'SecurityError')
+      },
+    })
+    expect(findHost({ opener } as unknown as Window)).toBe('no-host')
+  })
+})
+
+describe('useHost', () => {
+  const first = { state: null, route: null, error: null } as DevtoolsSnapshot
+  const second = { state: null, route: null, error: { status: 404 } } as DevtoolsSnapshot
+
+  /** An app window, and what publishes its snapshot as the app's plugin does. */
+  function fakeApp() {
+    const app = new EventTarget() as Window
+    const listeners = new Set<(snapshot: DevtoolsSnapshot) => void>()
+    const publish = (version = DEVTOOLS_VERSION) => {
+      Object.assign(app, {
+        [DEVTOOLS_GLOBAL]: {
+          version,
+          snapshot: () => first,
+          subscribe(listener: (snapshot: DevtoolsSnapshot) => void) {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+          },
+        },
+      })
+      app.dispatchEvent(new Event(DEVTOOLS_EVENT))
+    }
+    return { app, listeners, publish }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('follows the snapshot of an app that has published it', () => {
+    const { app, listeners, publish } = fakeApp()
+    publish()
+    const scope = effectScope()
+    const { snapshot, problem } = scope.run(() => useHost(app))!
+    expect(snapshot.value).toBe(first)
+    expect(problem.value).toBeNull()
+    for (const listener of listeners)
+      listener(second)
+    expect(snapshot.value).toBe(second)
+    // The app keeps no listener of a tab that is gone.
+    scope.stop()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('takes the snapshot of an app that publishes after the tab loaded', () => {
+    const { app, listeners, publish } = fakeApp()
+    const scope = effectScope()
+    const { snapshot, problem } = scope.run(() => useHost(app))!
+    expect(snapshot.value).toBeNull()
+    // The app is given time before the tab reports a problem.
+    vi.advanceTimersByTime(HOST_GRACE - 1)
+    expect(problem.value).toBeNull()
+    publish()
+    expect(snapshot.value).toBe(first)
+    vi.advanceTimersByTime(HOST_GRACE)
+    expect(problem.value).toBeNull()
+    expect(listeners.size).toBe(1)
+    scope.stop()
+  })
+
+  it('reports an app that publishes nothing, and still takes a late snapshot', () => {
+    const { app, publish } = fakeApp()
+    const scope = effectScope()
+    const { snapshot, problem } = scope.run(() => useHost(app))!
+    vi.advanceTimersByTime(HOST_GRACE)
+    expect(problem.value).toBe('no-host')
+    expect(snapshot.value).toBeNull()
+    publish()
+    expect(problem.value).toBeNull()
+    expect(snapshot.value).toBe(first)
+    scope.stop()
+  })
+
+  it('reports an app that publishes another version', () => {
+    const { app, publish } = fakeApp()
+    const scope = effectScope()
+    const { snapshot, problem } = scope.run(() => useHost(app))!
+    publish(2 as typeof DEVTOOLS_VERSION)
+    expect(problem.value).toBe('version')
+    expect(snapshot.value).toBeNull()
+    scope.stop()
+  })
+
+  it('stops waiting when the tab is gone', () => {
+    const { app, listeners, publish } = fakeApp()
+    const scope = effectScope()
+    const { snapshot, problem } = scope.run(() => useHost(app))!
+    scope.stop()
+    publish()
+    vi.advanceTimersByTime(HOST_GRACE)
+    expect(snapshot.value).toBeNull()
+    expect(problem.value).toBeNull()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('reports a tab opened outside DevTools at once', () => {
+    const scope = effectScope()
+    expect(scope.run(() => useHost(null))!.problem.value).toBe('no-parent')
+    scope.stop()
   })
 })

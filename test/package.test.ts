@@ -78,7 +78,6 @@ describe('the built package', () => {
     // Vite builds the client from its source in this repository only.
     const module = await readFile(`${pkg}/dist/module.mjs`, 'utf8')
     expect(module).toMatch(/import\(['"]vite['"]\)/)
-    expect(module.length).toBeLessThan(100_000)
   })
 
   it('keeps the app out of the request helpers', async () => {

@@ -1,7 +1,7 @@
 import { watch } from 'vue'
 import { defineNuxtPlugin, useError, useRouter } from '#app'
 import type { RouteLocationNormalized } from 'vue-router'
-import { DEVTOOLS_GLOBAL, DEVTOOLS_VERSION } from '../shared/devtools'
+import { DEVTOOLS_EVENT, DEVTOOLS_GLOBAL, DEVTOOLS_VERSION } from '../shared/devtools'
 import type { DevtoolsHost, DevtoolsRoute, DevtoolsSnapshot } from '../shared/devtools'
 import { deepFreeze } from '../shared/resolve'
 import { isInScope, isTenancyScope } from '../shared/scope'
@@ -42,9 +42,13 @@ export default defineNuxtPlugin({
       },
     }
     Object.defineProperty(window, DEVTOOLS_GLOBAL, { value: Object.freeze(host), configurable: true })
+    // For a tab that loaded before this plugin ran.
+    window.dispatchEvent(new Event(DEVTOOLS_EVENT))
 
-    watch([state, () => router.currentRoute.value, error], () => {
-      snapshot = take()
+    // The getter tracks what the snapshot reads and no more: a deep watch of
+    // the route would walk the components of every matched record.
+    watch(take, (value) => {
+      snapshot = value
       for (const listener of listeners) {
         // A listener of a tab that was closed without unsubscribing belongs
         // to a page that is gone, and calling it can throw.
@@ -55,7 +59,7 @@ export default defineNuxtPlugin({
           listeners.delete(listener)
         }
       }
-    }, { deep: true, flush: 'post' })
+    }, { flush: 'post' })
   },
 })
 
@@ -74,7 +78,7 @@ export function toSnapshot(state: TenancyState | null, route: RouteLocationNorma
 function toRoute(route: RouteLocationNormalized, tenancy: Tenancy | null): DevtoolsRoute {
   const scopes = getRouteScopes(route).map(({ source, scope }) => ({
     source,
-    scope: typeof scope === 'string' ? scope : JSON.stringify(scope) ?? String(scope),
+    scope: toScopeText(scope),
     valid: isTenancyScope(scope),
     inScope: tenancy ? isInScope(scope, tenancy) : null,
   }))
@@ -82,6 +86,18 @@ function toRoute(route: RouteLocationNormalized, tenancy: Tenancy | null): Devto
     path: route.path,
     scopes,
     inScope: tenancy ? scopes.every(scope => scope.inScope) : null,
+  }
+}
+
+/** Any value as text: page meta can hold what JSON cannot, such as a BigInt or a cycle. */
+function toScopeText(scope: unknown): string {
+  if (typeof scope === 'string')
+    return scope
+  try {
+    return JSON.stringify(scope) ?? String(scope)
+  }
+  catch {
+    return String(scope)
   }
 }
 

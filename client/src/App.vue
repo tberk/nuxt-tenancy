@@ -9,7 +9,7 @@ const PROBLEMS: Record<HostProblem, string> = {
   'no-parent': 'Open this page from the Tenancy tab of Nuxt DevTools, in the app.',
   'cross-origin': 'The app is on another origin, so the tab cannot read it.',
   'no-host': 'The app has not published its tenancy. Reload the page, and check that it runs with nuxt dev.',
-  'version': 'The app runs another version of nuxt-tenancy than this tab. Reload the page.',
+  'version': 'The app runs another version of Nuxt Tenancy than this tab. Reload the page.',
 }
 
 // Relative to the page in the build, absolute below the tab's URL from source.
@@ -40,8 +40,9 @@ const json = computed(() => JSON.stringify(snapshot.value, null, 2))
       {{ PROBLEMS[problem] }}
     </p>
 
+    <!-- Nothing while the app is given time to publish its snapshot. -->
     <section
-      v-else
+      v-else-if="snapshot"
       aria-labelledby="snapshot-title"
     >
       <h2 id="snapshot-title">

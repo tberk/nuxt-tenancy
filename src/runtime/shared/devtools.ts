@@ -14,6 +14,12 @@ export const DEVTOOLS_PATH = '/__tenancy/devtools'
  */
 export const DEVTOOLS_GLOBAL = '__NUXT_TENANCY_DEVTOOLS__'
 
+/**
+ * The event the app's window gets once it holds the {@link DevtoolsHost}, for
+ * a tab that loaded before the app's plugins ran.
+ */
+export const DEVTOOLS_EVENT = 'nuxt-tenancy:devtools'
+
 /** The version of the {@link DevtoolsHost} contract, raised on a breaking change. */
 export const DEVTOOLS_VERSION = 1
 

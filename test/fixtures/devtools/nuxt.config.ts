@@ -4,7 +4,9 @@ import NuxtTenancy from '../../../src/module'
 // subdomains and in the path, and every page scoped to tenants by a '/**'
 // rule, which the tab's URLs must pass.
 export default defineNuxtConfig({
-  modules: [NuxtTenancy],
+  // Nuxt adds DevTools after the modules of the app, unless the app lists it.
+  // The suite of that order sets the variable, to have DevTools set up first.
+  modules: process.env.NUXT_TENANCY_TEST_DEVTOOLS_FIRST ? ['@nuxt/devtools', NuxtTenancy] : [NuxtTenancy],
   // The authorization code is printed to the terminal, which a test cannot read.
   devtools: { enabled: true, disableAuthorization: true },
   routeRules: {
