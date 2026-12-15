@@ -11,6 +11,7 @@ const tenant = useTenant()
 <template>
   <main>
     <h1>{{ error.status }}</h1>
+    <OverrideBanner />
     <p>
       <code>{{ error.statusText }}</code><br>
       Tenant: <code>{{ tenant?.id ?? 'none' }}</code>

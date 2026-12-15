@@ -51,10 +51,12 @@ export function applyTenantSiteConfig(event: SiteConfigEvent, tenant: Readonly<T
   // not the tenant's own and the site's URL stays.
   // A tenant in the path is served below its prefix, so the prefix is part of
   // its URL: `https://example.com/acme`.
+  // Under the development override, the origin is the one the browser is
+  // on, so the tenant's links lead back to the dev server.
   if (url)
     entry.url = url
   else if (tenancy.resolver !== 'header')
-    entry.url = getOrigin(event, context, tenancy.host, rawHost) + (tenancy.pathPrefix ?? '')
+    entry.url = getOrigin(event, context, tenancy.overridden?.host ?? tenancy.host, rawHost) + (tenancy.pathPrefix ?? '')
 
   stack.push(entry)
 }

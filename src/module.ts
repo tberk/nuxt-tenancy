@@ -3,7 +3,7 @@ import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
-import { checkScopePages, checkScopeRules, getCacheHeaders, getDefaultResolvers, getOptionWarnings, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
+import { checkScopePages, checkScopeRules, getCacheHeaders, getDefaultResolvers, getOptionWarnings, isOverrideEnabled, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type * from './runtime/types'
@@ -15,6 +15,7 @@ const RESOLVER_TEMPLATE = '#nuxt-tenancy/resolver'
 const CACHE_TEMPLATE = '#nuxt-tenancy/cache'
 const DISPATCH_TEMPLATE = '#nuxt-tenancy/dispatch'
 const NITRO_TEMPLATE = '#nuxt-tenancy/nitro'
+const OVERRIDE_TEMPLATE = '#nuxt-tenancy/override'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -35,10 +36,13 @@ export default defineNuxtModule<ModuleOptions>({
     const serverDirs = getLayerDirectories(nuxt).map(dirs => dirs.server)
     const resolverFile = await findResolverFile(serverDirs)
 
-    // Fails the build on invalid options. The cache options apply at build
-    // time only, so they stay out of runtime config.
-    const { cache, ...requestOptions } = options
+    // Fails the build on invalid options. The cache and override options
+    // apply at build time only, so they stay out of runtime config.
+    const { cache, devOverride, ...requestOptions } = options
     const cacheOptions = resolveCacheOptions(cache)
+    // The development override exists in `nuxt dev` only: a production build
+    // holds none of its code.
+    const overrideEnabled = isOverrideEnabled(devOverride, nuxt.options.dev)
     const resolved = resolveOptions({
       ...requestOptions,
       resolvers: requestOptions.resolvers ?? getDefaultResolvers({ lookup: !!resolverFile, tenants: requestOptions.tenants }),
@@ -68,6 +72,13 @@ export default defineNuxtModule<ModuleOptions>({
     addServerTemplate({
       filename: NITRO_TEMPLATE,
       getContents: () => `export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitro/v${nitroVersion === 2 ? 2 : 3}`))}`,
+    })
+
+    addServerTemplate({
+      filename: OVERRIDE_TEMPLATE,
+      getContents: () => overrideEnabled
+        ? `export { default } from ${JSON.stringify(resolver.resolve('./runtime/server/override'))}`
+        : 'export default null',
     })
 
     if (resolved.resolvers.includes('path')) {
@@ -183,12 +194,15 @@ export default defineNuxtModule<ModuleOptions>({
           if (!nitroConfig.routeRules)
             return
           const headers = getCacheHeaders(resolved)
+          // An overridden request has the real host, so its cache entry is
+          // kept apart by the override, which the server sets as a header.
+          const cacheHeaders = overrideEnabled ? [...headers, OVERRIDE_HEADER] : headers
           const { varied, isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
-            headers,
+            headers: cacheHeaders,
             varyHeader: getNitroVersion(nuxt) === 2,
             // Set by the server, so no cache in front of it can vary by it.
             // The URLs of tenants in the path differ there instead.
-            internalHeaders: [PATH_TENANT_HEADER],
+            internalHeaders: [PATH_TENANT_HEADER, OVERRIDE_HEADER],
           })
           variedHeaders = varied.length ? headers : null
           if (isr.length)
@@ -262,6 +276,15 @@ export default defineNuxtModule<ModuleOptions>({
       method: 'get',
       handler: resolver.resolve('./runtime/server/routes/tenancy'),
     })
+
+    // Sets and clears the development override, in `nuxt dev` only.
+    if (overrideEnabled) {
+      addServerHandler({
+        route: OVERRIDE_ENDPOINT,
+        method: 'get',
+        handler: resolver.resolve('./runtime/server/routes/override'),
+      })
+    }
 
     addPlugin(resolver.resolve('./runtime/app/plugin'))
 
@@ -396,6 +419,12 @@ declare module '${DISPATCH_TEMPLATE}' {
 declare module '${NITRO_TEMPLATE}' {
   const runtime: import(${JSON.stringify(resolver.resolve('./runtime/server/nitro/types'))}).NitroRuntime
   export default runtime
+}
+
+declare module '${OVERRIDE_TEMPLATE}' {
+  /** The development override in \`nuxt dev\`, or \`null\` in a production build. */
+  const devOverride: import(${JSON.stringify(resolver.resolve('./runtime/server/override'))}).DevOverride | null
+  export default devOverride
 }
 
 declare module '${CACHE_TEMPLATE}' {
