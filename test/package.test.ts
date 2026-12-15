@@ -1,0 +1,68 @@
+import { execFile } from 'node:child_process'
+import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+const exec = promisify(execFile)
+const root = fileURLToPath(new URL('..', import.meta.url))
+const tmp = fileURLToPath(new URL('./.tmp/', import.meta.url))
+// The module builder treats files below a node_modules directory as external,
+// so the package is built apart and linked into an app.
+const pkg = `${tmp}package`
+const app = `${tmp}app`
+
+/** Runs a module script in the app, as an app's own code would run. */
+async function runInApp(code: string): Promise<string> {
+  const { stdout } = await exec(process.execPath, ['--input-type=module', '-e', code], { cwd: app })
+  return stdout.trim()
+}
+
+describe('the built package', () => {
+  beforeAll(async () => {
+    await rm(tmp, { recursive: true, force: true })
+    await mkdir(`${app}/node_modules`, { recursive: true })
+    for (const file of ['src', 'package.json', 'README.md', 'LICENSE'])
+      await cp(`${root}${file}`, `${pkg}/${file}`, { recursive: true })
+    // Fails on an export that the build does not produce.
+    await exec(process.execPath, [fileURLToPath(new URL('./dist/cli.mjs', import.meta.resolve('@nuxt/module-builder/package.json'))), 'build'], { cwd: pkg })
+    await symlink('../../package', `${app}/node_modules/nuxt-tenancy`, 'dir')
+    await writeFile(`${app}/package.json`, JSON.stringify({ private: true, type: 'module' }))
+  }, 120_000)
+
+  afterAll(async () => {
+    await rm(tmp, { recursive: true, force: true })
+  })
+
+  it('publishes the test helpers', async () => {
+    const { stdout } = await exec('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: pkg })
+    const files = (JSON.parse(stdout) as { files: { path: string }[] }[])[0]!.files.map(file => file.path)
+    for (const entry of ['e2e', 'runtime', 'state'])
+      expect(files).toEqual(expect.arrayContaining([`dist/runtime/test-utils/${entry}.js`, `dist/runtime/test-utils/${entry}.d.ts`]))
+  })
+
+  it('resolves nuxt-tenancy/test-utils/e2e and loads it in Node', async () => {
+    const out = await runInApp(`
+      const url = import.meta.resolve('nuxt-tenancy/test-utils/e2e')
+      const helpers = await import(url)
+      console.log(JSON.stringify({ url, exports: Object.keys(helpers).sort() }))
+    `)
+    const { url, exports } = JSON.parse(out)
+    expect(url).toMatch(/\/\.tmp\/package\/dist\/runtime\/test-utils\/e2e\.js$/)
+    expect(exports).toEqual(['fetchWithHost', 'urlWithHost'])
+  })
+
+  it('resolves nuxt-tenancy/test-utils/runtime with its types', async () => {
+    const url = await runInApp(`console.log(import.meta.resolve('nuxt-tenancy/test-utils/runtime'))`)
+    expect(url).toMatch(/\/\.tmp\/package\/dist\/runtime\/test-utils\/runtime\.js$/)
+    const types = await readFile(fileURLToPath(url).replace(/\.js$/, '.d.ts'), 'utf8')
+    expect(types).toContain('export declare function mockTenant(')
+    expect(types).toMatch(/export type \{ MockTenancyOptions, MockTenantInput \}/)
+  })
+
+  it('keeps the app out of the request helpers', async () => {
+    // The request helpers run in Node, where the app's aliases do not resolve.
+    const e2e = await readFile(`${pkg}/dist/runtime/test-utils/e2e.js`, 'utf8')
+    expect(e2e).not.toMatch(/from ["']#/)
+  })
+})

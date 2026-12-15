@@ -24,6 +24,14 @@
     ".": {
       "types": "./dist/types.d.mts",
       "import": "./dist/module.mjs"
+    },
+    "./test-utils/e2e": {
+      "types": "./dist/runtime/test-utils/e2e.d.ts",
+      "import": "./dist/runtime/test-utils/e2e.js"
+    },
+    "./test-utils/runtime": {
+      "types": "./dist/runtime/test-utils/runtime.d.ts",
+      "import": "./dist/runtime/test-utils/runtime.js"
     }
   },
   "main": "./dist/module.mjs",
@@ -51,6 +59,14 @@
     "@nuxt/kit": "^4.7.1",
     "ohash": "^2.0.12"
   },
+  "peerDependencies": {
+    "@nuxt/test-utils": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@nuxt/test-utils": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@nuxt/devtools": "^3.4.2",
     "@nuxt/eslint-config": "^1.17.0",
@@ -59,8 +75,10 @@
     "@nuxt/test-utils": "^4.3.3",
     "@nuxtjs/i18n": "^10.8.0",
     "@types/node": "^24.0.0",
+    "@vue/test-utils": "^2.6.0",
     "changelogen": "^0.6.2",
     "eslint": "^10.12.0",
+    "happy-dom": "^21.0.4",
     "nuxt": "^4.7.1",
     "nuxt-site-config": "^5.1.1",
     "playwright-core": "^1.65.2",

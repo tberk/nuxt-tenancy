@@ -6,7 +6,8 @@ See [README.md](README.md) for what the module does and [CONTRIBUTING.md](CONTRI
 
 - `src/module.ts`: the module, at build time.
 - `src/runtime/`: runtime code for the server, the app, and shared between both. Code that differs between Nitro v2 and v3 is in `v2.ts`/`v3.ts` files.
-- `test/`: integration tests, each building an app from `test/fixtures/`; unit tests in `test/unit/`.
+- `src/runtime/test-utils/`: the public test helpers, published as `nuxt-tenancy/test-utils/e2e` (Node) and `nuxt-tenancy/test-utils/runtime` (Vitest's `nuxt` environment).
+- `test/`: integration tests, each building an app from `test/fixtures/`; unit tests in `test/unit/`; component tests in Vitest's `nuxt` environment in `test/nuxt/`, with the app in `test/fixtures/runtime/`. Tests import the helpers by their package name, which `vitest.config.ts` maps to the source.
 - `playground/`: an app for trying the module by hand.
 - `docs/`: the docs site, a separate pnpm project.
 
