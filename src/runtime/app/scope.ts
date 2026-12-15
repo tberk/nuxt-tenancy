@@ -51,7 +51,7 @@ export interface RouteScope {
  * `tenancy` route rules give it, then the one its page sets. Sources that set
  * none are left out. The check and the DevTools tab both read them here.
  */
-export function getRouteScopes(to: RouteLocationNormalized): RouteScope[] {
+export function getRouteScopes(to: Pick<RouteLocationNormalized, 'path' | 'meta'>): RouteScope[] {
   const scopes: RouteScope[] = [
     { source: 'rule', scope: getRuleScope(getRouteRules({ path: to.path }).appMiddleware) },
     { source: 'page', scope: to.meta.tenancy },

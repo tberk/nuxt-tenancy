@@ -5,6 +5,13 @@
   --border: #e4e4e9;
   --code-bg: #f6f6f8;
   --accent: #00a862;
+  --card-bg: #fbfbfc;
+  --ok: #0a7a4a;
+  --ok-bg: #e3f6ec;
+  --warn: #8a5a00;
+  --warn-bg: #fdf0cf;
+  --bad: #b3261e;
+  --bad-bg: #fde7e5;
   color-scheme: light dark;
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
@@ -20,6 +27,13 @@
     --border: #2c2c33;
     --code-bg: #1d1d22;
     --accent: #00dc82;
+    --card-bg: #1a1a1e;
+    --ok: #4ade9b;
+    --ok-bg: #12301f;
+    --warn: #f2c14e;
+    --warn-bg: #352a0c;
+    --bad: #ff8a80;
+    --bad-bg: #3a1614;
     color-scheme: dark;
   }
 }
@@ -31,6 +45,13 @@
   --border: #2c2c33;
   --code-bg: #1d1d22;
   --accent: #00dc82;
+  --card-bg: #1a1a1e;
+  --ok: #4ade9b;
+  --ok-bg: #12301f;
+  --warn: #f2c14e;
+  --warn-bg: #352a0c;
+  --bad: #ff8a80;
+  --bad-bg: #3a1614;
   color-scheme: dark;
 }
 
@@ -50,7 +71,7 @@ body {
 
 .tab {
   padding: 12px 16px 24px;
-  max-width: 960px;
+  max-width: 1200px;
 }
 
 .header {
@@ -68,7 +89,7 @@ h1 {
 }
 
 h2 {
-  margin: 16px 0 4px;
+  margin: 0 0 8px;
   font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
@@ -102,4 +123,250 @@ h2 {
   /* Wrapped rather than scrolled: DevTools panels can be narrow. */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+p {
+  margin: 0 0 8px;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.none,
+.empty {
+  color: var(--muted);
+}
+
+.empty {
+  margin: 0 0 8px;
+}
+
+/* The state of the page, in a sentence. */
+.summary {
+  margin: 16px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: 6px;
+  background: var(--card-bg);
+  overflow-wrap: anywhere;
+}
+
+.summary[data-tone='ok'] {
+  border-left-color: var(--ok);
+}
+
+.summary[data-tone='warn'] {
+  border-left-color: var(--warn);
+}
+
+.summary[data-tone='bad'] {
+  border-left-color: var(--bad);
+}
+
+.summary-line {
+  margin: 0;
+}
+
+.summary-line .badge {
+  margin-right: 8px;
+}
+
+.summary-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+/* Told apart by their words, with the colour on top. */
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--code-bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge[data-tone='ok'] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.badge[data-tone='warn'] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.badge[data-tone='bad'] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+/* One column in a narrow panel, as DevTools docked to a side is. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  overflow-wrap: anywhere;
+}
+
+.card > :last-child {
+  margin-bottom: 0;
+}
+
+.rows {
+  margin: 0 0 8px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(84px, 34%) 1fr;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+.row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 21px;
+  /* Tenant data keeps its line breaks and spaces. */
+  white-space: pre-wrap;
+}
+
+dd.none {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.path {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sources {
+  width: 100%;
+  margin: 0 0 8px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.sources th,
+.sources td {
+  padding: 4px 8px 4px 0;
+  border-top: 1px solid var(--border);
+  font-weight: 400;
+  vertical-align: top;
+}
+
+.sources th,
+.sources td {
+  overflow-wrap: break-word;
+}
+
+/* A scope is one word. A value that is none can be long, and wraps. */
+.sources td:nth-child(2) {
+  min-width: 48px;
+}
+
+.sources tbody th {
+  min-width: 84px;
+}
+
+.sources thead th:nth-child(2) {
+  white-space: nowrap;
+}
+
+.sources thead th {
+  border-top: 0;
+  padding-top: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sources th:last-child,
+.sources td:last-child {
+  padding-right: 0;
+}
+
+.source-hint {
+  display: block;
+  /* The one long word of the table, which a narrow panel has to break. */
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.result[data-tone='ok'] {
+  color: var(--ok);
+}
+
+.result[data-tone='bad'] {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.result[data-tone='muted'] {
+  color: var(--muted);
+}
+
+.raw {
+  margin-top: 16px;
+}
+
+.raw summary {
+  width: fit-content;
+  padding: 2px 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.raw[open] summary {
+  margin-bottom: 8px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
