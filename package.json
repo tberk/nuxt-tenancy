@@ -44,7 +44,8 @@
   },
   "packageManager": "pnpm@12.26.0",
   "scripts": {
-    "prepack": "nuxt-module-build build",
+    "prepack": "nuxt-module-build build && pnpm client:build",
+    "client:build": "vite build client",
     "dev": "pnpm dev:prepare && nuxt dev playground",
     "dev:build": "nuxt build playground",
     "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxt prepare playground",
@@ -53,7 +54,7 @@
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:watch": "vitest watch",
-    "test:types": "vue-tsc --noEmit && nuxt typecheck playground"
+    "test:types": "vue-tsc --noEmit && vue-tsc --noEmit -p client && nuxt typecheck playground"
   },
   "dependencies": {
     "@nuxt/kit": "^4.7.1",
@@ -68,13 +69,14 @@
     }
   },
   "devDependencies": {
-    "@nuxt/devtools": "^3.4.2",
+    "@nuxt/devtools": "^4.3.0",
     "@nuxt/eslint-config": "^1.17.0",
     "@nuxt/module-builder": "^1.0.4",
     "@nuxt/schema": "^4.7.1",
     "@nuxt/test-utils": "^4.3.3",
     "@nuxtjs/i18n": "^10.8.0",
     "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.6.0",
     "changelogen": "^0.6.2",
     "eslint": "^10.12.0",
@@ -84,7 +86,9 @@
     "playwright-core": "^1.65.2",
     "typescript": "~5.9.3",
     "unstorage": "^1.17.6",
+    "vite": "^8.4.1",
     "vitest": "^5.0.3",
+    "vue": "^3.5.47",
     "vue-tsc": "^3.3.12"
   }
 }

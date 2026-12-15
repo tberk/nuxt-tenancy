@@ -1,6 +1,7 @@
 import { createError, getRouteRules, useError, useNuxtApp } from '#app'
 import type { NuxtError } from '#app'
 import type { RouteLocationNormalized } from 'vue-router'
+import type { DevtoolsScopeSourceName } from '../shared/devtools'
 import { getRuleScope, isInScope, isTenancyScope, warnInvalidScope } from '../shared/scope'
 import { useTenancyState } from './state'
 
@@ -39,11 +40,31 @@ function isHydratingError(): boolean {
   return Boolean(nuxtApp.isHydrating && nuxtApp.payload.serverRendered && useError().value)
 }
 
+/** A source of a route's scope and the scope it sets, which may be invalid. */
+export interface RouteScope {
+  source: DevtoolsScopeSourceName
+  scope: unknown
+}
+
+/**
+ * The scopes a route has, in the order they are checked: the one its
+ * `tenancy` route rules give it, then the one its page sets. Sources that set
+ * none are left out. The check and the DevTools tab both read them here.
+ */
+export function getRouteScopes(to: RouteLocationNormalized): RouteScope[] {
+  const scopes: RouteScope[] = [
+    { source: 'rule', scope: getRuleScope(getRouteRules({ path: to.path }).appMiddleware) },
+    { source: 'page', scope: to.meta.tenancy },
+  ]
+  return scopes.filter(({ scope }) => scope !== undefined && scope !== null)
+}
+
 /** {@link getScopeError}, also while an error page hydrates. */
 export function findScopeError(to: RouteLocationNormalized): NuxtError | undefined {
   const pageScope: unknown = to.meta.tenancy
-  const scopes = [getRuleScope(getRouteRules({ path: to.path }).appMiddleware), pageScope]
-    .filter(scope => scope !== undefined && scope !== null && scope !== 'any')
+  const scopes = getRouteScopes(to)
+    .map(({ scope }) => scope)
+    .filter(scope => scope !== 'any')
   if (!scopes.length)
     return
 

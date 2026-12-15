@@ -22,10 +22,12 @@ describe('the built package', () => {
   beforeAll(async () => {
     await rm(tmp, { recursive: true, force: true })
     await mkdir(`${app}/node_modules`, { recursive: true })
-    for (const file of ['src', 'package.json', 'README.md', 'LICENSE'])
+    for (const file of ['src', 'client', 'build.config.ts', 'package.json', 'README.md', 'LICENSE'])
       await cp(`${root}${file}`, `${pkg}/${file}`, { recursive: true })
     // Fails on an export that the build does not produce.
     await exec(process.execPath, [fileURLToPath(new URL('./dist/cli.mjs', import.meta.resolve('@nuxt/module-builder/package.json'))), 'build'], { cwd: pkg })
+    // The client of the DevTools tab, as `prepack` builds it after the module.
+    await exec(process.execPath, [fileURLToPath(new URL('./bin/vite.js', import.meta.resolve('vite/package.json'))), 'build', 'client', '--logLevel', 'warn'], { cwd: pkg })
     await symlink('../../package', `${app}/node_modules/nuxt-tenancy`, 'dir')
     await writeFile(`${app}/package.json`, JSON.stringify({ private: true, type: 'module' }))
   }, 120_000)
@@ -58,6 +60,25 @@ describe('the built package', () => {
     const types = await readFile(fileURLToPath(url).replace(/\.js$/, '.d.ts'), 'utf8')
     expect(types).toContain('export declare function mockTenant(')
     expect(types).toMatch(/export type \{ MockTenancyOptions, MockTenantInput \}/)
+  })
+
+  it('publishes the client of the DevTools tab', async () => {
+    const { stdout } = await exec('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: pkg })
+    const files = (JSON.parse(stdout) as { files: { path: string }[] }[])[0]!.files.map(file => file.path)
+    expect(files).toEqual(expect.arrayContaining(['dist/client/index.html', 'dist/client/icon.svg']))
+    expect(files.some(file => /^dist\/client\/assets\/.+\.js$/.test(file))).toBe(true)
+    // Its source stays out of the package.
+    expect(files.filter(file => file.startsWith('client/'))).toEqual([])
+    // The page loads its assets relative to the URL it is served at.
+    const page = await readFile(`${pkg}/dist/client/index.html`, 'utf8')
+    expect(page).toMatch(/src="\.\/assets\//)
+  })
+
+  it('does not bundle Vite into the module', async () => {
+    // Vite builds the client from its source in this repository only.
+    const module = await readFile(`${pkg}/dist/module.mjs`, 'utf8')
+    expect(module).toMatch(/import\(['"]vite['"]\)/)
+    expect(module.length).toBeLessThan(100_000)
   })
 
   it('keeps the app out of the request helpers', async () => {

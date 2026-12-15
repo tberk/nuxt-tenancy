@@ -1,0 +1,40 @@
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { createPage, setup, useTestContext } from '@nuxt/test-utils/e2e'
+import { fetchWithHost, urlWithHost } from 'nuxt-tenancy/test-utils/e2e'
+
+/**
+ * `nuxt dev` with DevTools turned off: the module adds no tab, no snapshot
+ * and no warning. DevTools v3 and an app without DevTools are covered by the
+ * unit tests of the check.
+ */
+describe('the DevTools tab with DevTools turned off', async () => {
+  await setup({
+    rootDir: fileURLToPath(new URL('./fixtures/devtools', import.meta.url)),
+    dev: true,
+    browser: true,
+    env: { TEST: '', VITEST: '', NODE_ENV: 'development' },
+    nuxtConfig: { devtools: { enabled: false } },
+  })
+
+  it('serves no tab', async () => {
+    const res = await fetchWithHost('/__tenancy/devtools/', 'acme.localhost')
+    expect(res.status).toBe(404)
+    expect(res.body).not.toContain('<title>Tenancy</title>')
+  })
+
+  it('publishes no snapshot', async () => {
+    const page = await createPage()
+    await page.goto(urlWithHost('/', 'acme.localhost'), { waitUntil: 'hydration' })
+    expect(await page.textContent('#tenant')).toContain('acme:Acme')
+    expect(await page.evaluate(() => '__NUXT_TENANCY_DEVTOOLS__' in window)).toBe(false)
+    await page.close()
+  })
+
+  it('logs no warning', () => {
+    const logs = useTestContext().serverLogs ?? []
+    // The dev server's own output is there, so a warning would be too.
+    expect(logs.length).toBeGreaterThan(0)
+    expect(logs.map(String).filter(line => line.includes('[nuxt-tenancy]'))).toEqual([])
+  })
+})
