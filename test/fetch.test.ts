@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 async function getJson(path: string, host: string) {
   const res = await fetchWithHost(path, host)
@@ -45,14 +45,14 @@ describe('internal calls', async () => {
 
     it('forwards the visitor\'s credentials by default', async () => {
       const credentials = { cookie: 'session=acme-visitor', authorization: 'Bearer acme-token' }
-      const res = await fetchWithHost('/api/internal/credentials', 'acme.localhost', credentials)
+      const res = await fetchWithHost('/api/internal/credentials', 'acme.localhost', { headers: credentials })
       expect(JSON.parse(res.body)).toEqual({ tenant: 'acme', ...credentials })
     })
 
     it('calls a route as a stranger with forwardHeaders: false', async () => {
       const credentials = { cookie: 'session=acme-visitor', authorization: 'Bearer acme-token' }
       for (const tenant of ['acme', 'globex']) {
-        const res = await fetchWithHost('/api/internal/credentials?forward=false', `${tenant}.localhost`, credentials)
+        const res = await fetchWithHost('/api/internal/credentials?forward=false', `${tenant}.localhost`, { headers: credentials })
         // Still the caller's tenant, without the visitor's cookie or token.
         expect(JSON.parse(res.body)).toEqual({ tenant, cookie: null, authorization: null })
       }

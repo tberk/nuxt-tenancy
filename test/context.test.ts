@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { $fetch, createPage, setup, url } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 const json = async (path: string, host: string, headers: Record<string, string> = {}) =>
-  JSON.parse((await fetchWithHost(path, host, headers)).body)
+  JSON.parse((await fetchWithHost(path, host, { headers: headers })).body)
 
 const html = { accept: 'text/html,application/xhtml+xml' }
 
@@ -69,7 +69,7 @@ describe('tenant context and lifecycle', async () => {
     })
 
     it('calls tenancy:resolved for a page, and the app hook on the server', async () => {
-      const res = await fetchWithHost('/', 'globex.localhost', html)
+      const res = await fetchWithHost('/', 'globex.localhost', { headers: html })
       expect(res.body).toMatch(/<p id="hook">\s*server:tenant:globex\s*<\/p>/)
     })
   })
@@ -240,14 +240,14 @@ describe('tenant context and lifecycle', async () => {
 
   describe('primary-host redirects', () => {
     it('redirects a page request to the tenant\'s primary host', async () => {
-      const res = await fetchWithHost('/about?tab=1', 'acme.localhost', html)
+      const res = await fetchWithHost('/about?tab=1', 'acme.localhost', { headers: html })
       expect(res.status).toBe(302)
       expect(res.headers.location).toBe('http://acme.test/about?tab=1')
       expect(String(res.headers.vary).toLowerCase()).toContain('accept')
     })
 
     it('serves the primary host', async () => {
-      const res = await fetchWithHost('/about', 'acme.test', html)
+      const res = await fetchWithHost('/about', 'acme.test', { headers: html })
       expect(res.status).toBe(200)
       expect(res.body).toMatch(/<p id="tenant">\s*acme\s*<\/p>/)
     })
@@ -255,38 +255,38 @@ describe('tenant context and lifecycle', async () => {
     it('varies every answer of a host that redirects page requests by Accept', async () => {
       const vary = (res: { headers: Record<string, unknown> }) => String(res.headers.vary ?? '').toLowerCase()
       for (const path of ['/about', '/api/whoami', '/api/swr', '/api/swr']) {
-        const res = await fetchWithHost(path, 'acme.localhost', { accept: 'application/json' })
+        const res = await fetchWithHost(path, 'acme.localhost', { headers: { accept: 'application/json' } })
         expect(res.status).toBe(200)
         expect(vary(res)).toContain('accept')
       }
       // Hosts that redirect nothing do not vary by it.
-      expect(vary(await fetchWithHost('/api/swr', 'acme.test', { accept: 'application/json' }))).not.toContain('accept')
-      expect(vary(await fetchWithHost('/api/swr', 'globex.localhost', { accept: 'application/json' }))).not.toContain('accept')
-      expect(vary(await fetchWithHost('/about', 'acme.localhost', html, 'POST'))).not.toContain('accept')
+      expect(vary(await fetchWithHost('/api/swr', 'acme.test', { headers: { accept: 'application/json' } }))).not.toContain('accept')
+      expect(vary(await fetchWithHost('/api/swr', 'globex.localhost', { headers: { accept: 'application/json' } }))).not.toContain('accept')
+      expect(vary(await fetchWithHost('/about', 'acme.localhost', { headers: html, method: 'POST' }))).not.toContain('accept')
     })
 
     it('does not redirect API calls, other methods or requests without HTML', async () => {
       expect((await fetchWithHost('/api/whoami', 'acme.localhost')).status).toBe(200)
-      expect((await fetchWithHost('/about', 'acme.localhost', { accept: 'application/json' })).status).toBe(200)
-      expect((await fetchWithHost('/about', 'acme.localhost', html, 'POST')).status).not.toBe(302)
-      expect((await fetchWithHost('/about', 'acme.localhost', html, 'HEAD')).status).toBe(302)
+      expect((await fetchWithHost('/about', 'acme.localhost', { headers: { accept: 'application/json' } })).status).toBe(200)
+      expect((await fetchWithHost('/about', 'acme.localhost', { headers: html, method: 'POST' })).status).not.toBe(302)
+      expect((await fetchWithHost('/about', 'acme.localhost', { headers: html, method: 'HEAD' })).status).toBe(302)
     })
 
     it('redirects before the scope of a route rule, so the primary host answers', async () => {
       // On the secondary host a route outside its scope and a path that does
       // not exist get the same answer, with and without HTML.
       for (const path of ['/api/apex-only', '/api/missing']) {
-        const page = await fetchWithHost(path, 'acme.localhost', html)
+        const page = await fetchWithHost(path, 'acme.localhost', { headers: html })
         expect(page.status).toBe(302)
         expect(page.headers.location).toBe(`http://acme.test${path}`)
-        expect((await fetchWithHost(path, 'acme.localhost', { accept: 'application/json' })).status).toBe(404)
-        expect((await fetchWithHost(path, 'acme.test', html)).status).toBe(404)
+        expect((await fetchWithHost(path, 'acme.localhost', { headers: { accept: 'application/json' } })).status).toBe(404)
+        expect((await fetchWithHost(path, 'acme.test', { headers: html })).status).toBe(404)
       }
-      expect((await fetchWithHost('/api/apex-only', 'localhost', html)).status).toBe(200)
+      expect((await fetchWithHost('/api/apex-only', 'localhost', { headers: html })).status).toBe(200)
     })
 
     it('does not redirect to a host that is another tenant\'s', async () => {
-      const res = await fetchWithHost('/about', 'hooli.localhost', html)
+      const res = await fetchWithHost('/about', 'hooli.localhost', { headers: html })
       expect(res.status).toBe(200)
       expect(res.body).toMatch(/<p id="tenant">\s*hooli\s*<\/p>/)
     })

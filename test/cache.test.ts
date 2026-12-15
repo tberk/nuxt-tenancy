@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
-import type { HostResponse } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
 
 function text(res: HostResponse, id: string): string | undefined {
   return res.body.match(new RegExp(`<p id="${id}">\\s*([^<]*?)\\s*</p>`))?.[1]
@@ -75,26 +75,26 @@ describe('cache safety', async () => {
 
   describe('error responses', () => {
     it('never serves a tenant page to a host without a tenant', async () => {
-      const tenant = await fetchWithHost('/cached-tenant-only', 'acme.localhost', { accept: 'text/html' })
+      const tenant = await fetchWithHost('/cached-tenant-only', 'acme.localhost', { headers: { accept: 'text/html' } })
       expect(tenant.status).toBe(200)
       expect(text(tenant, 'tenant')).toBe('acme')
 
-      const apex = await fetchWithHost('/cached-tenant-only', 'localhost', { accept: 'text/html' })
+      const apex = await fetchWithHost('/cached-tenant-only', 'localhost', { headers: { accept: 'text/html' } })
       expect(apex.status).toBe(404)
     })
 
     it('does not cache a 404 for a host without a tenant', async () => {
-      const apex = await fetchWithHost('/cached-tenant-only', 'localhost', { accept: 'text/html' })
+      const apex = await fetchWithHost('/cached-tenant-only', 'localhost', { headers: { accept: 'text/html' } })
       expect(apex.status).toBe(404)
-      const tenant = await fetchWithHost('/cached-tenant-only', 'globex.localhost', { accept: 'text/html' })
+      const tenant = await fetchWithHost('/cached-tenant-only', 'globex.localhost', { headers: { accept: 'text/html' } })
       expect(tenant.status).toBe(200)
       expect(text(tenant, 'tenant')).toBe('globex')
     })
 
     it('does not cache the 404 for an unknown host', async () => {
-      const unknown = await fetchWithHost('/cached', 'evil.com', { accept: 'text/html' })
+      const unknown = await fetchWithHost('/cached', 'evil.com', { headers: { accept: 'text/html' } })
       expect(unknown.status).toBe(404)
-      const again = await fetchWithHost('/cached', 'evil.com', { accept: 'text/html' })
+      const again = await fetchWithHost('/cached', 'evil.com', { headers: { accept: 'text/html' } })
       expect(again.status).toBe(404)
       expect(again.headers['cache-control'] ?? '').not.toMatch(/max-?age/)
     })

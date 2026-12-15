@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 async function calls(): Promise<Record<string, number>> {
   return JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body)
@@ -103,7 +103,7 @@ describe('lookup resolver', async () => {
   })
 
   it('renders the error page when the resolver fails', async () => {
-    const res = await fetchWithHost('/', 'broken.test', { accept: 'text/html' })
+    const res = await fetchWithHost('/', 'broken.test', { headers: { accept: 'text/html' } })
     expect(res.status).toBe(500)
     expect(res.headers['content-type']).toContain('text/html')
   })

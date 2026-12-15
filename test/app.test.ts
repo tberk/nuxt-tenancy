@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { $fetch, setup } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 const SECRET = 'acme-server-only-secret'
 
@@ -55,13 +55,13 @@ describe('app context', async () => {
 
   describe('useRequiredTenant', () => {
     it('renders a tenant-only page for a tenant', async () => {
-      const res = await fetchWithHost('/tenant-only', 'globex.localhost', { accept: 'text/html' })
+      const res = await fetchWithHost('/tenant-only', 'globex.localhost', { headers: { accept: 'text/html' } })
       expect(res.status).toBe(200)
       expect(res.body).toMatch(/<p id="tenant">\s*globex\s*<\/p>/)
     })
 
     it('renders the 404 page on the apex', async () => {
-      const res = await fetchWithHost('/tenant-only', 'localhost', { accept: 'text/html' })
+      const res = await fetchWithHost('/tenant-only', 'localhost', { headers: { accept: 'text/html' } })
       expect(res.status).toBe(404)
       expect(res.body).toMatch(/<title>404\b/)
     })

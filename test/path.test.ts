@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
-import type { HostResponse } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
 
 function text(res: HostResponse, id: string): string | undefined {
   return res.body.match(new RegExp(`<p id="${id}">\\s*([^<]*?)\\s*</p>`))?.[1]
@@ -72,9 +72,9 @@ describe('tenants in the path', async () => {
     })
 
     it('ignores the internal header from a client', async () => {
-      expect(JSON.parse((await fetchWithHost('/api/tenant', 'localhost', forged)).body).tenant).toBeNull()
-      expect(JSON.parse((await fetchWithHost('/globex/api/tenant', 'localhost', forged)).body).tenant).toBe('globex')
-      expect(text(await fetchWithHost('/', 'localhost', forged), 'tenant')).toBe('none')
+      expect(JSON.parse((await fetchWithHost('/api/tenant', 'localhost', { headers: forged })).body).tenant).toBeNull()
+      expect(JSON.parse((await fetchWithHost('/globex/api/tenant', 'localhost', { headers: forged })).body).tenant).toBe('globex')
+      expect(text(await fetchWithHost('/', 'localhost', { headers: forged }), 'tenant')).toBe('none')
     })
 
     it('resolves the tenant on ignored paths below a prefix only', async () => {
@@ -146,7 +146,7 @@ describe('tenants in the path', async () => {
     })
 
     it('renders the error page as the tenant', async () => {
-      const res = await fetchWithHost('/acme/missing', 'localhost', html)
+      const res = await fetchWithHost('/acme/missing', 'localhost', { headers: html })
       expect(res.status).toBe(404)
       expect(text(res, 'error')).toBe('404')
       expect(text(res, 'tenant')).toBe('acme')
@@ -155,15 +155,15 @@ describe('tenants in the path', async () => {
     })
 
     it('renders the error page of the apex without a tenant', async () => {
-      const res = await fetchWithHost('/missing', 'localhost', { ...html, ...forged })
+      const res = await fetchWithHost('/missing', 'localhost', { headers: { ...html, ...forged } })
       expect(res.status).toBe(404)
       expect(text(res, 'tenant')).toBe('none')
       expect(href(res, 'home')).toBe('/')
     })
 
     it('answers a 404 for a tenant-only page on the apex', async () => {
-      expect((await fetchWithHost('/tenant-only', 'localhost', html)).status).toBe(404)
-      expect(text(await fetchWithHost('/acme/tenant-only', 'localhost', html), 'tenant')).toBe('acme')
+      expect((await fetchWithHost('/tenant-only', 'localhost', { headers: html })).status).toBe(404)
+      expect(text(await fetchWithHost('/acme/tenant-only', 'localhost', { headers: html }), 'tenant')).toBe('acme')
     })
   })
 
@@ -181,10 +181,10 @@ describe('tenants in the path', async () => {
     })
 
     it('adds the prefix to a redirect of the app', async () => {
-      const res = await fetchWithHost('/acme/guarded', 'localhost', html)
+      const res = await fetchWithHost('/acme/guarded', 'localhost', { headers: html })
       expect(res.status).toBe(302)
       expect(res.headers.location).toBe('/acme/about')
-      expect((await fetchWithHost('/guarded', 'localhost', html)).headers.location).toBe('/about')
+      expect((await fetchWithHost('/guarded', 'localhost', { headers: html })).headers.location).toBe('/about')
     })
 
     it('leaves a redirect to another origin as it is', async () => {
@@ -229,17 +229,17 @@ describe('tenants in the path', async () => {
 
     it('does not serve a tenant\'s cached page for the internal header', async () => {
       const acme = await fetchWithHost('/acme/cached', 'localhost')
-      const apex = await fetchWithHost('/cached', 'localhost', forged)
+      const apex = await fetchWithHost('/cached', 'localhost', { headers: forged })
       expect(text(apex, 'tenant')).toBe('none')
       expect(text(apex, 'render')).not.toBe(text(acme, 'render'))
-      const globex = await fetchWithHost('/globex/cached', 'localhost', forged)
+      const globex = await fetchWithHost('/globex/cached', 'localhost', { headers: forged })
       expect(text(globex, 'tenant')).toBe('globex')
     })
 
     it('serves each tenant its own cached API response', async () => {
       const acme = JSON.parse((await fetchWithHost('/acme/api/cached', 'localhost')).body)
       const globex = JSON.parse((await fetchWithHost('/globex/api/cached', 'localhost')).body)
-      const apex = JSON.parse((await fetchWithHost('/api/cached', 'localhost', forged)).body)
+      const apex = JSON.parse((await fetchWithHost('/api/cached', 'localhost', { headers: forged })).body)
       expect([acme.tenant, globex.tenant, apex.tenant]).toEqual(['acme', 'globex', null])
       expect(new Set([acme.render, globex.render, apex.render]).size).toBe(3)
       expect(JSON.parse((await fetchWithHost('/acme/api/cached', 'localhost')).body)).toEqual(acme)

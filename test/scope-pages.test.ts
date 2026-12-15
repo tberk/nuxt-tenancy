@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
-import type { HostResponse } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
 
 function text(res: HostResponse, id: string): string | undefined {
   return res.body.match(new RegExp(`<p id="${id}">\\s*([^<]*?)\\s*</p>`))?.[1]
@@ -23,34 +23,34 @@ describe('the tenancy page meta', async () => {
 
   describe('on a server render', () => {
     it('renders a tenant page for tenants only', async () => {
-      const res = await fetchWithHost('/meta-tenant', 'acme.localhost', html)
+      const res = await fetchWithHost('/meta-tenant', 'acme.localhost', { headers: html })
       expect(res.status).toBe(200)
       expect(text(res, 'page')).toBe('meta-tenant')
       expect(text(res, 'tenant')).toBe('acme')
       for (const host of ['localhost', 'www.localhost', 'admin.localhost'])
-        expect((await fetchWithHost('/meta-tenant', host, html)).status).toBe(404)
+        expect((await fetchWithHost('/meta-tenant', host, { headers: html })).status).toBe(404)
     })
 
     it('renders an apex page for the apex only', async () => {
       for (const host of ['localhost', 'www.localhost']) {
-        const res = await fetchWithHost('/meta-apex', host, html)
+        const res = await fetchWithHost('/meta-apex', host, { headers: html })
         expect(res.status).toBe(200)
         expect(text(res, 'page')).toBe('meta-apex')
       }
       for (const host of ['acme.localhost', 'globex.localhost', 'admin.localhost'])
-        expect((await fetchWithHost('/meta-apex', host, html)).status).toBe(404)
+        expect((await fetchWithHost('/meta-apex', host, { headers: html })).status).toBe(404)
     })
 
     it('renders a page with the scope "any" for every host', async () => {
       for (const host of ['localhost', 'acme.localhost', 'admin.localhost']) {
-        const res = await fetchWithHost('/meta-any', host, html)
+        const res = await fetchWithHost('/meta-any', host, { headers: html })
         expect(res.status).toBe(200)
         expect(text(res, 'page')).toBe('meta-any')
       }
     })
 
     it('renders the app\'s error page, as for a page that does not exist', async () => {
-      const res = await fetchWithHost('/meta-apex', 'acme.localhost', html)
+      const res = await fetchWithHost('/meta-apex', 'acme.localhost', { headers: html })
       expect(res.status).toBe(404)
       expect(text(res, 'error')).toBe('404')
       expect(text(res, 'message')).toBe('Page not found: /meta-apex')
@@ -58,42 +58,42 @@ describe('the tenancy page meta', async () => {
       expect(text(res, 'tenant')).toBe('acme')
       expect(res.body).not.toContain('<p id="page">')
 
-      const missing = await fetchWithHost('/no-such-page', 'acme.localhost', html)
+      const missing = await fetchWithHost('/no-such-page', 'acme.localhost', { headers: html })
       expect(missing.status).toBe(404)
       expect(text(missing, 'message')).toBe('Page not found: /no-such-page')
     })
 
     it('gives child pages the scope of their parent', async () => {
       for (const path of ['/account', '/account/billing']) {
-        const res = await fetchWithHost(path, 'acme.localhost', html)
+        const res = await fetchWithHost(path, 'acme.localhost', { headers: html })
         expect(res.status).toBe(200)
         expect(text(res, 'parent')).toBe('account')
-        expect((await fetchWithHost(path, 'localhost', html)).status).toBe(404)
+        expect((await fetchWithHost(path, 'localhost', { headers: html })).status).toBe(404)
       }
     })
 
     it('lets a child page override the scope of its parent', async () => {
       for (const host of ['localhost', 'acme.localhost', 'admin.localhost']) {
-        const res = await fetchWithHost('/account/login', host, html)
+        const res = await fetchWithHost('/account/login', host, { headers: html })
         expect(res.status).toBe(200)
         expect(text(res, 'page')).toBe('account-login')
       }
     })
 
     it('keeps a cached page and its payload to the scope', async () => {
-      expect((await fetchWithHost('/cached', 'acme.localhost', html)).status).toBe(200)
+      expect((await fetchWithHost('/cached', 'acme.localhost', { headers: html })).status).toBe(200)
       expect((await fetchWithHost('/cached/_payload.json', 'acme.localhost')).status).toBe(200)
-      expect((await fetchWithHost('/cached', 'localhost', html)).status).toBe(404)
+      expect((await fetchWithHost('/cached', 'localhost', { headers: html })).status).toBe(404)
       expect((await fetchWithHost('/cached/_payload.json', 'localhost')).status).toBe(404)
       // The cached answers of one side are not served to the other.
-      expect((await fetchWithHost('/cached', 'acme.localhost', html)).status).toBe(200)
+      expect((await fetchWithHost('/cached', 'acme.localhost', { headers: html })).status).toBe(200)
       expect((await fetchWithHost('/cached/_payload.json', 'acme.localhost')).status).toBe(200)
     })
   })
 
   describe('pages rendered without a resolution', () => {
     it('renders a page on an ignored path whatever its scope', async () => {
-      const res = await fetchWithHost('/ignored', 'localhost', html)
+      const res = await fetchWithHost('/ignored', 'localhost', { headers: html })
       expect(res.status).toBe(200)
       expect(text(res, 'page')).toBe('ignored')
       expect(text(res, 'state')).toBe('unresolved')
@@ -101,7 +101,7 @@ describe('the tenancy page meta', async () => {
 
     it('prerenders a page with a scope, and serves the file to every host', async () => {
       for (const host of ['acme.localhost', 'localhost']) {
-        const res = await fetchWithHost('/static', host, html)
+        const res = await fetchWithHost('/static', host, { headers: html })
         expect(res.status).toBe(200)
         expect(text(res, 'page')).toBe('static')
       }

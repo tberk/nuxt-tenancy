@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { createPage, setup, url } from '@nuxt/test-utils/e2e'
+import { createPage, setup } from '@nuxt/test-utils/e2e'
+import { urlWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 /**
  * Browser tests: hydration and the tenant on pages without server rendering.
@@ -21,9 +22,7 @@ describe('app context in the browser', async () => {
         messages.push(message.text())
     })
     page.on('pageerror', error => messages.push(error.message))
-    const target = new URL(url(path))
-    target.hostname = host
-    await page.goto(target.href, { waitUntil: 'hydration' })
+    await page.goto(urlWithHost(path, host), { waitUntil: 'hydration' })
     return { page, messages }
   }
 

@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from './utils'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 async function getSite(host: string, headers?: Record<string, string>, path = '/api/site') {
-  const res = await fetchWithHost(path, host, headers)
+  const res = await fetchWithHost(path, host, { headers: headers })
   expect(res.status).toBe(200)
   return JSON.parse(res.body)
 }
