@@ -3,7 +3,7 @@ import type { RequestEvent, RequestEventContext } from 'nuxt/server'
 import { getTenantList } from '../shared/resolve'
 import type { Tenancy, Tenant } from '../shared/types'
 import { getOptions } from './options'
-import { callTenancyHook, readRequestHost, resolveHost, toResolutionError } from './resolver'
+import { callTenancyHook, resolveRequest, toResolutionError } from './resolver'
 import { getContextTenant } from './tenant-context'
 
 /** Any server event: the `nuxt/server` event, or an h3 event on Nitro v2. */
@@ -95,7 +95,7 @@ export async function resolveTenancy(event: TenancyEvent): Promise<Tenancy> {
   let tenancy: Tenancy
   let tenant: Readonly<Tenant> | null
   try {
-    ({ tenancy, tenant } = await resolveHost(requestEvent, options, readRequestHost(requestEvent, options), null))
+    ({ tenancy, tenant } = await resolveRequest(requestEvent, options, null))
   }
   catch (error) {
     throw toResolutionError(error)

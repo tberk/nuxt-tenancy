@@ -1,7 +1,10 @@
 // Tenants that are not in nuxt.config.ts are looked up here, as an app would
 // look them up in a database. Open http://hooli.localhost:3000 to see one.
+// Umbrella is on a custom domain that does not resolve on this machine: in
+// `nuxt dev`, open it through the development override, from the home page.
 const database = new Map([
   ['hooli.localhost', { id: 'hooli', public: { name: 'Hooli', color: '#16a34a' }, plan: 'pro' as const }],
+  ['umbrella.test', { id: 'umbrella', public: { name: 'Umbrella', color: '#9333ea' }, plan: 'free' as const }],
 ])
 
 export default defineTenantResolver(async (host) => {

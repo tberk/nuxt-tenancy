@@ -5,5 +5,7 @@ export { deepFreeze, getCacheHeaders, getPathRoot, isApexLabel, getPathSegment, 
 export type { HeaderReader, HostMatch, ResolveInput, SyncTenantResolverName } from './resolve'
 export type { ModuleOptions, PublicTenant, TenancyResponse, TenancyState, ResolvedTenancyOptions, Tenant, TenantData, TenantDefinition, TenantPublicData, TenancyCacheOptions, TenantResolverName, TenantSiteConfig, Tenancy, TenancyScope, UnknownHostMode } from './types'
 export { toKeySegment } from './keys'
+export { deserializeOverride, getReturnPath, isOverrideEnabled, OVERRIDE_COOKIE, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, parseOverride, serializeOverride } from './override'
+export type { TenancyOverride } from './override'
 export { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope, isTenancyScope, OUT_OF_SCOPE_KEY, SCOPE_MIDDLEWARE, stripBase, TENANCY_SCOPES, warnInvalidScope, withScopeMiddleware } from './scope'
 export type { ScopedPage, ScopeRuleIssue } from './scope'

@@ -148,6 +148,18 @@ export interface ModuleOptions {
    * cannot be overridden by environment variables.
    */
   cache?: TenancyCacheOptions
+
+  /**
+   * In `nuxt dev`, let the browser resolve requests as if they came from
+   * another host, or with another value of the tenant header, through the
+   * `/__tenancy/override` endpoint. Tenants on custom domains, tenants only
+   * the lookup resolver knows and tenants of the `header` resolver then open
+   * on `localhost`. A production build never has the override. Applied at
+   * build time, so it cannot be overridden by environment variables.
+   *
+   * @default true
+   */
+  devOverride?: boolean
 }
 
 /** Cache options for `nuxt-tenancy`. */
@@ -315,6 +327,8 @@ export type Tenancy
      * requests are relative to it.
      */
     pathPrefix?: string
+    /** Set in `nuxt dev` when the development override resolved the request. */
+    overridden?: TenancyOverridden
   }
   | {
     state: 'apex'
@@ -334,6 +348,8 @@ export type Tenancy
      * that are scoped to `'apex'`.
      */
     reserved?: true
+    /** Set in `nuxt dev` when the development override resolved the request. */
+    overridden?: TenancyOverridden
   }
   | {
     state: 'unknown'
@@ -342,7 +358,19 @@ export type Tenancy
     host: string | null
     /** Why the host has no tenant: it is malformed, or no resolver matched it. */
     reason: 'malformed-host' | 'no-match'
+    /** Set in `nuxt dev` when the development override resolved the request. */
+    overridden?: TenancyOverridden
   }
+
+/**
+ * The mark of a resolution made by the development override, in `nuxt dev`:
+ * the resolvers ran on the overridden host or tenant header, and `host` is
+ * the one the request was made to.
+ */
+export interface TenancyOverridden {
+  /** The host the request was made to, or `null` when it was malformed. */
+  host: string | null
+}
 
 /**
  * Which requests a route is served to, as the `tenancy` route rule sets it:

@@ -4,6 +4,15 @@ import { tenants } from './tenants'
 const url = useRequestURL()
 const tenant = useTenant()
 const port = url.port ? `:${url.port}` : ''
+const route = useRoute()
+
+// Hosts that do not resolve on this machine open through the development
+// override, in `nuxt dev` only: the resolvers run on the host named here.
+const overrides = [
+  { host: 'umbrella.test', label: 'Umbrella, a custom domain from server/tenancy.ts' },
+  { host: 'nowhere.test', label: 'Unknown host' },
+]
+const overrideLink = (host: string) => `/__tenancy/override?host=${host}&to=${encodeURIComponent(route.fullPath)}`
 
 // Theming: the tenant's color as a CSS variable, and its id as an attribute
 // for tenant-specific CSS. Both are on <html>, so the whole page can use them.
@@ -25,6 +34,7 @@ const pages = [
 <template>
   <main>
     <h1>{{ tenant?.public.name ?? 'nuxt-tenancy playground' }}</h1>
+    <OverrideBanner />
     <nav>
       <NuxtLink
         v-for="page in pages"
@@ -56,10 +66,30 @@ const pages = [
         <a :href="`${url.protocol}//initech.localhost${port}${url.pathname}`">Unknown tenant (initech.localhost)</a>
       </li>
     </ul>
+    <h2>Through the development override</h2>
+    <ul>
+      <li
+        v-for="item in overrides"
+        :key="item.host"
+      >
+        <a :href="overrideLink(item.host)">{{ item.label }} ({{ item.host }})</a>
+      </li>
+    </ul>
   </main>
 </template>
 
 <style>
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
 h1 {
   color: var(--brand, #00dc82);
 }

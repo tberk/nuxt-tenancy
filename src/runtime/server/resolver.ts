@@ -2,8 +2,11 @@ import { createError, useServerHooks } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 // The default export of the app's `server/tenancy.ts`, or `null` without one.
 import tenantResolver from '#nuxt-tenancy/resolver'
+// The development override in `nuxt dev`, or `null` in a production build.
+import devOverride from '#nuxt-tenancy/override'
 import { normalizeHost } from '../shared/host'
 import { TenancyConfigError } from '../shared/options'
+import type { TenancyOverride } from '../shared/override'
 import { getHostPlace, getPathRoot, getRequestHost, getTenantById, isApexLabel, matchHost, resolveUnmatched, runResolver } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, TenancyResolvedContext, TenancyUnknownContext, Tenant } from '../shared/types'
 import { createTenantLookup } from './lookup'
@@ -86,9 +89,11 @@ export function getHeaders(event: RequestEvent): Headers {
 
 /**
  * Resolve a host with the configured resolvers. `path` is the first path
- * segment for the `path` resolver, or `null` to leave it out.
+ * segment for the `path` resolver, or `null` to leave it out. `header` is the
+ * value the `header` resolver reads, which by default is the request's
+ * `tenantHeader`.
  */
-export async function resolveHost(event: RequestEvent, options: ResolvedTenancyOptions, rawHost: string | null, path: string | null): Promise<Resolved> {
+export async function resolveHost(event: RequestEvent, options: ResolvedTenancyOptions, rawHost: string | null, path: string | null, header?: string): Promise<Resolved> {
   const host = normalizeHost(rawHost)
   if (!host)
     return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null, rawHost: null }
@@ -101,7 +106,7 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
   const place = getHostPlace(match)
 
   const input = {
-    header: options.resolvers.includes('header') ? getHeaders(event).get(options.tenantHeader) : null,
+    header: options.resolvers.includes('header') ? header ?? getHeaders(event).get(options.tenantHeader) : null,
     path,
   }
 
@@ -138,6 +143,21 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
   }
 
   return { tenancy: resolveUnmatched(host, options), tenant: null, rawHost }
+}
+
+/**
+ * Resolve a request: its host, or in `nuxt dev` the host and tenant header of
+ * the development override, which the resolvers then run on as they would
+ * in production. An overridden resolution is marked with the real host in
+ * `overridden`, and its `rawHost` stays the real one, as that is where the
+ * browser is.
+ */
+export async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions, path: string | null, override: TenancyOverride | null = devOverride?.read(event) ?? null): Promise<Resolved> {
+  const rawHost = readRequestHost(event, options)
+  if (!override)
+    return resolveHost(event, options, rawHost, path)
+  const result = await resolveHost(event, options, override.host ?? rawHost, path, override.header)
+  return { ...result, tenancy: { ...result.tenancy, overridden: { host: normalizeHost(rawHost) } }, rawHost }
 }
 
 type HookCaller = (name: string, context: TenancyResolvedContext | TenancyUnknownContext) => void | Promise<void>

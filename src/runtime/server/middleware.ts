@@ -2,6 +2,8 @@ import { createError, defineEventHandler, matchRouteRules, sendRedirect } from '
 import type { RequestEvent } from 'nuxt/server'
 // How a request is handled again without a tenant's path prefix, per Nitro version.
 import dispatcher from '#nuxt-tenancy/dispatch'
+// The development override in `nuxt dev`, or `null` in a production build.
+import devOverride from '#nuxt-tenancy/override'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getPathSegment, PATH_TENANT_HEADER, stripPathPrefix } from '../shared/resolve'
@@ -10,7 +12,7 @@ import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { applyTenantSiteConfig } from './site-config'
 import type { PathTenancy } from './dispatch/types'
 import { getOptions } from './options'
-import { callTenancyHook, readRequestHost, resolveHost, toResolutionError } from './resolver'
+import { callTenancyHook, readRequestHost, resolveHost, resolveRequest, toResolutionError } from './resolver'
 import type { Resolved } from './resolver'
 
 function getURL(event: { url?: URL, req: Request }): URL | null {
@@ -121,6 +123,9 @@ export default defineEventHandler(async (event) => {
 
   const options = getOptions()
   const usesPath = options.resolvers.includes('path')
+  // Read on every request, as it also sets or removes the header that cached
+  // routes vary by.
+  const override = devOverride?.read(event) ?? null
 
   // A request of a tenant in the path that comes from inside the server: it
   // was dispatched below without the prefix, or the tenant's page fetched it
@@ -159,9 +164,14 @@ export default defineEventHandler(async (event) => {
 
   const isErrorPage = pathname === NUXT_ERROR_PATH
 
+  // The development override's endpoint answers on every host, also on one
+  // that has no tenant, so an override that leads nowhere can be cleared.
+  if (devOverride?.isEndpoint(stripBase(pathname, dispatcher.getAppConfig().baseURL)))
+    return
+
   let result: Resolved
   try {
-    result = await resolveHost(event, options, readRequestHost(event, options), segment)
+    result = await resolveRequest(event, options, segment, override)
   }
   catch (error) {
     // The error page of a failed resolution renders without a tenant.
@@ -170,7 +180,9 @@ export default defineEventHandler(async (event) => {
     throw toResolutionError(error)
   }
 
-  if (options.redirectToPrimaryHost && !isErrorPage) {
+  // An overridden request stays on the host the browser is on: the primary
+  // host is rarely one that resolves on this machine.
+  if (options.redirectToPrimaryHost && !isErrorPage && !result.tenancy.overridden) {
     let location: string | null
     try {
       location = await getPrimaryHostRedirect(event, options, result, url)
