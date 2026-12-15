@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createPage, setup } from '@nuxt/test-utils/e2e'
 import { fetchWithHost, urlWithHost } from 'nuxt-tenancy/test-utils/e2e'
-import type { DevtoolsRequest, DevtoolsRequestsResponse, DevtoolsSnapshot } from '../src/runtime/shared/devtools'
+import type { DevtoolsRequest, DevtoolsRequestsResponse, DevtoolsSnapshot, DevtoolsTenantsResponse } from '../src/runtime/shared/devtools'
 
 /** The client context of the DevTools v4 dock, as the page holds it. */
 interface DockEntry {
@@ -99,7 +99,7 @@ describe('the DevTools tab', async () => {
     })
 
     it('names the resolver order, the root domains and the unknown-host mode, and no other option', async () => {
-      expect((await getLog()).options).toEqual({ resolvers: ['subdomain', 'lookup', 'path'], rootDomains: ['localhost'], unknownHost: '404' })
+      expect((await getLog()).options).toEqual({ resolvers: ['customDomain', 'subdomain', 'lookup', 'path'], rootDomains: ['localhost'], unknownHost: '404' })
     })
 
     it('records the 404 of an unknown host, with each resolver it asked', async () => {
@@ -114,6 +114,7 @@ describe('the DevTools tab', async () => {
         outcome: 'unknown-host',
       })
       expect(request!.steps).toEqual([
+        { resolver: 'customDomain', result: 'none' },
         { resolver: 'subdomain', result: 'none' },
         { resolver: 'lookup', result: 'none', lookup: { source: expect.stringMatching(/^(?:resolver|memory)$/), duration: expect.any(Number) } },
         { resolver: 'path', result: 'skipped' },
@@ -151,7 +152,7 @@ describe('the DevTools tab', async () => {
       await fetchWithHost('/', 'globex.localhost', html)
       expect(await findRequest('globex.localhost', '/')).toMatchObject({
         tenancy: { state: 'tenant', tenantId: 'globex', host: 'globex.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'globex' },
-        steps: [{ resolver: 'subdomain', result: 'tenant', tenantId: 'globex' }],
+        steps: [{ resolver: 'customDomain', result: 'none' }, { resolver: 'subdomain', result: 'tenant', tenantId: 'globex' }],
         // The '/' rule is 'any', which the server sees and the app does not.
         scopes: [{ source: 'rule', scope: 'any', valid: true, inScope: true }],
         outcome: 'served',
@@ -163,6 +164,7 @@ describe('the DevTools tab', async () => {
       await fetchWithHost('/settings', 'hooli.localhost', html)
       const request = await findRequest('hooli.localhost', '/settings')
       expect(request!.steps).toEqual([
+        { resolver: 'customDomain', result: 'none' },
         { resolver: 'subdomain', result: 'none' },
         { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'memory', duration: expect.any(Number) } },
       ])
@@ -224,7 +226,7 @@ describe('the DevTools tab', async () => {
         ],
         outcome: 'served',
       })
-      expect(log.requests[0]!.steps.map(step => [step.resolver, step.result])).toEqual([['subdomain', 'none'], ['lookup', 'none'], ['path', 'tenant']])
+      expect(log.requests[0]!.steps.map(step => [step.resolver, step.result])).toEqual([['customDomain', 'none'], ['subdomain', 'none'], ['lookup', 'none'], ['path', 'tenant']])
     })
 
     it('records the 404 of a tenant in the path outside the scope of a route', async () => {
@@ -259,24 +261,77 @@ describe('the DevTools tab', async () => {
     })
   })
 
-  describe('in the browser', () => {
-    /** Opens a page on a host, then the Tenancy tab in DevTools. */
-    async function openTab(path: string, host: string) {
-      const page = await createPage()
-      const requests: string[] = []
-      await page.goto(urlWithHost(path, host), { waitUntil: 'hydration' })
-      await page.waitForFunction(() => (window as HubWindow).__DEVFRAME_HUB_CLIENT_CONTEXT__?.docks.entries.some(entry => entry.id === 'nuxt-tenancy'))
-      // Requests to the app's origin. DevTools also loads icons from elsewhere.
-      const origin = new URL(urlWithHost('/', host)).origin
-      page.on('request', (request) => {
-        const url = new URL(request.url())
-        if (url.origin === origin)
-          requests.push(url.pathname)
+  describe('the endpoint of the Tenants view', () => {
+    async function getTenants(host = 'localhost', cookie?: string): Promise<DevtoolsTenantsResponse> {
+      return JSON.parse((await fetchWithHost('/__tenancy/tenants', host, cookie ? { headers: { cookie } } : {})).body)
+    }
+
+    it.each([
+      ['a tenant', 'acme.localhost'],
+      ['the apex, which the \'/**\' rule keeps from pages', 'localhost'],
+      ['an unknown host', 'initech.localhost'],
+      ['a reserved subdomain', 'admin.localhost'],
+    ])('answers on %s', async (_, host) => {
+      const res = await fetchWithHost('/__tenancy/tenants', host)
+      expect(res.status).toBe(200)
+      expect(res.headers['content-type']).toMatch(/^application\/json/)
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect(JSON.parse(res.body)).toMatchObject({ version: 1, host })
+    })
+
+    it('names the tenants and custom domains of the options, and the options that place them', async () => {
+      expect(await getTenants()).toMatchObject({
+        baseURL: '/',
+        options: { resolvers: ['customDomain', 'subdomain', 'lookup', 'path'], rootDomains: ['localhost'], tenantHeader: 'x-tenant-id' },
+        tenants: ['acme', 'globex'],
+        customDomains: [{ host: 'acme.test', tenantId: 'acme' }],
+        override: { enabled: true, current: null },
       })
-      // The dock takes the switch once its connection is up. Its first one
-      // opens the panel with the tab loaded behind the overview of DevTools,
-      // whose own client can take the panel back while it loads. So the dock
-      // is asked until the tab is on screen, and still is a moment later.
+    })
+
+    it('lists a tenant of the lookup resolver once the dev server resolved it, and asks no resolver', async () => {
+      await fetchWithHost('/', 'hooli.localhost', html)
+      const lookups = await getLookups()
+      const { seen } = await getTenants()
+      expect(seen).toContainEqual({ tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost', pathPrefix: null })
+      // The tenants of the options are listed by them.
+      expect(seen.some(tenant => tenant.tenantId === 'acme' || tenant.tenantId === 'globex')).toBe(false)
+      expect(await getLookups()).toEqual(lookups)
+    })
+
+    it('resolves no host and is not recorded itself', async () => {
+      await fetchWithHost('/__tenancy/tenants', 'asks-nothing-either.localhost')
+      expect((await getLookups())['asks-nothing-either.localhost']).toBeUndefined()
+      expect((await getLog()).requests.some(request => request.path.startsWith('/__tenancy/tenants'))).toBe(false)
+    })
+
+    it('answers the override of the host it is asked on', async () => {
+      expect((await getTenants('globex.localhost', 'nuxt-tenancy-override=host%3Dacme.test')).override).toEqual({ enabled: true, current: { host: 'acme.test' } })
+      expect((await getTenants('globex.localhost', 'nuxt-tenancy-override=host%3D%2F%2Fbad')).override.current).toBeNull()
+    })
+
+    it('holds no tenant data', async () => {
+      await fetchWithHost('/', 'hooli.localhost', html)
+      const body = (await fetchWithHost('/__tenancy/tenants', 'acme.localhost')).body
+      for (const value of ['secret-plan', '#e11d48', 'Acme', 'Hooli', 'public'])
+        expect(body).not.toContain(value)
+    })
+
+    it('answers only GET', async () => {
+      expect((await fetchWithHost('/__tenancy/tenants', 'acme.localhost', { method: 'POST' })).status).not.toBe(200)
+    })
+  })
+
+  describe('in the browser', () => {
+    /**
+     * Opens the Tenancy tab in DevTools on the page that is loaded. The dock
+     * takes the switch once its connection is up. Its first one opens the
+     * panel with the tab loaded behind the overview of DevTools, whose own
+     * client can take the panel back while it loads. So the dock is asked
+     * until the tab is on screen, and still is a moment later.
+     */
+    async function openTabOn(page: Awaited<ReturnType<typeof createPage>>) {
+      await page.waitForFunction(() => (window as HubWindow).__DEVFRAME_HUB_CLIENT_CONTEXT__?.docks.entries.some(entry => entry.id === 'nuxt-tenancy'))
       const onScreen = async () => await page.locator(TAB).count() === 1
         && await page.locator(TAB).evaluate(frame => getComputedStyle(frame).pointerEvents !== 'none')
       await expect.poll(async () => {
@@ -288,6 +343,23 @@ describe('the DevTools tab', async () => {
         return onScreen()
       }, { timeout: 20_000, interval: 250 }).toBe(true)
       const tab = page.frameLocator(TAB)
+      await tab.locator('header nav').waitFor()
+      return tab
+    }
+
+    /** Opens a page on a host, then the Tenancy tab in DevTools. */
+    async function openTab(path: string, host: string) {
+      const page = await createPage()
+      const requests: string[] = []
+      await page.goto(urlWithHost(path, host), { waitUntil: 'hydration' })
+      // Requests to the app's origin. DevTools also loads icons from elsewhere.
+      const origin = new URL(urlWithHost('/', host)).origin
+      page.on('request', (request) => {
+        const url = new URL(request.url())
+        if (url.origin === origin)
+          requests.push(url.pathname)
+      })
+      const tab = await openTabOn(page)
       await tab.locator('[data-testid="inspector"]').waitFor()
       // The raw snapshot is in a closed disclosure, which still holds its text.
       const snapshot = async (): Promise<DevtoolsSnapshot> => JSON.parse(await tab.locator('[data-testid="snapshot"]').textContent() ?? 'null')
@@ -539,6 +611,97 @@ describe('the DevTools tab', async () => {
       })
     })
 
+    describe('the Tenants view', () => {
+      /** Opens the Tenants view of the tab on a page. */
+      async function openTenants(path: string, host: string) {
+        const opened = await openTab(path, host)
+        await opened.tab.locator('[data-testid="view-tenants"]').click()
+        await opened.tab.locator('[data-testid="tenants-path"]').waitFor()
+        return opened
+      }
+
+      /** A way of a tenant's row, by its label. */
+      const way = (tab: Awaited<ReturnType<typeof openTenants>>['tab'], tenant: string, label: string) =>
+        tab.locator(`li.tenant[data-tenant="${tenant}"] .way`, { hasText: label })
+
+      /** The tenant the app shows once it is on another page. */
+      async function shownTenant(page: Awaited<ReturnType<typeof openTenants>>['page']): Promise<string | null> {
+        await page.locator('#tenant').waitFor()
+        return (await page.locator('#tenant').textContent())?.trim() ?? null
+      }
+
+      it('lists the apex, the tenants and the one the dev server looked up, and marks the page', async () => {
+        await fetchWithHost('/', 'hooli.localhost', html)
+        const { page, tab } = await openTenants('/', 'acme.localhost')
+        const rows = await tab.locator('li.tenant').evaluateAll(items => items.map(item => [item.getAttribute('data-tenant'), item.getAttribute('data-source')]))
+        expect(rows.slice(0, 3)).toEqual([['', 'apex'], ['acme', 'tenants'], ['globex', 'tenants']])
+        expect(rows).toContainEqual(['hooli', 'seen'])
+        expect(await tab.locator('li.tenant[data-current]').getAttribute('data-tenant')).toBe('acme')
+        expect(await way(tab, 'acme', 'acme.localhost').getAttribute('aria-current')).toBe('page')
+        expect(await way(tab, 'acme', 'acme.test').getAttribute('data-via')).toBe('override')
+        expect(await way(tab, 'acme', 'localhost/acme').getAttribute('data-via')).toBe('link')
+        expect(await tab.locator('body').textContent()).not.toContain('secret-plan')
+        await page.close()
+      })
+
+      it('switches to a subdomain tenant and keeps the path of the page', async () => {
+        const { page, tab } = await openTenants('/settings/help', 'acme.localhost')
+        expect((await tab.locator('[data-testid="tenants-path"]').textContent())).toContain('/settings/help')
+        await way(tab, 'globex', 'globex.localhost').click()
+        await page.waitForURL(url => url.hostname === 'globex.localhost' && url.pathname === '/settings/help')
+        const host = await page.waitForFunction(() => (window as unknown as { __NUXT_TENANCY_DEVTOOLS__?: { snapshot: () => DevtoolsSnapshot } }).__NUXT_TENANCY_DEVTOOLS__?.snapshot().state?.tenancy?.tenantId)
+        expect(await host.jsonValue()).toBe('globex')
+        await page.close()
+      })
+
+      it('switches to a custom domain through the override on this host, and clears it', async () => {
+        const { page, tab } = await openTenants('/', 'globex.localhost')
+        await way(tab, 'acme', 'acme.test').click()
+        await page.waitForURL(url => url.hostname === 'globex.localhost' && url.pathname === '/')
+        expect(await shownTenant(page)).toBe('acme:Acme')
+        expect((await page.context().cookies()).find(cookie => cookie.name === 'nuxt-tenancy-override')).toMatchObject({ domain: 'globex.localhost', value: 'host%3Dacme.test' })
+
+        const again = await openTabOn(page)
+        await again.locator('[data-testid="view-tenants"]').click()
+        const banner = again.locator('[data-testid="override"]')
+        expect((await banner.textContent())?.replace(/\s+/g, ' ')).toContain('resolves globex.localhost as acme.test')
+        expect(await again.locator('li.tenant[data-tenant="acme"] .way', { hasText: 'acme.test' }).getAttribute('aria-current')).toBe('page')
+        await again.locator('[data-testid="override-clear"]').click()
+        await page.waitForURL(url => url.hostname === 'globex.localhost' && url.pathname === '/')
+        expect(await shownTenant(page)).toBe('globex:Globex')
+        expect((await page.context().cookies()).some(cookie => cookie.name === 'nuxt-tenancy-override')).toBe(false)
+        await page.close()
+      })
+
+      it('switches to a tenant in the path, and back to the apex', async () => {
+        const { page, tab } = await openTenants('/', 'localhost')
+        expect(await tab.locator('li.tenant[data-current]').getAttribute('data-tenant')).toBe('')
+        await way(tab, 'globex', 'localhost/globex').click()
+        await page.waitForURL(url => url.hostname === 'localhost' && url.pathname === '/globex')
+        expect(await shownTenant(page)).toBe('globex:Globex')
+
+        const again = await openTabOn(page)
+        await again.locator('[data-testid="view-tenants"]').click()
+        await again.locator('li.tenant[data-tenant=""] .way', { hasText: 'localhost' }).click()
+        await page.waitForURL(url => url.hostname === 'localhost' && url.pathname === '/')
+        expect(await shownTenant(page)).toBe('none')
+        await page.close()
+      })
+
+      it('opens a host typed in the field, and says what is not one', async () => {
+        const { page, tab } = await openTenants('/', 'acme.localhost')
+        await tab.locator('[data-testid="open-host-input"]').fill('https://hooli.localhost')
+        await tab.locator('[data-testid="open-host"] button[type="submit"]').click()
+        expect(await tab.locator('[data-testid="open-host-error"]').textContent()).toContain('is not a host name')
+
+        await tab.locator('[data-testid="open-host-input"]').fill('hooli.localhost')
+        await tab.locator('[data-testid="open-host"] button[type="submit"]').click()
+        await page.waitForURL(url => url.hostname === 'hooli.localhost')
+        expect(await shownTenant(page)).toBe('hooli:Hooli')
+        await page.close()
+      })
+    })
+
     describe('the Requests view', () => {
       const line = (request: string) => `details[data-request="${request}"]`
 
@@ -588,7 +751,7 @@ describe('the DevTools tab', async () => {
         await tab.locator('[data-testid="view-requests"]').click()
         await tab.locator('[data-testid="setup"]').waitFor()
         const text = async (selector: string) => (await tab.locator(selector).textContent())?.replace(/\s+/g, ' ').trim()
-        expect(await text('[data-testid="setup"] [data-row="resolvers"] dd')).toBe('subdomain, then lookup, then path')
+        expect(await text('[data-testid="setup"] [data-row="resolvers"] dd')).toBe('customDomain, then subdomain, then lookup, then path')
         expect(await text('[data-testid="setup"] [data-row="rootDomains"] dd')).toBe('localhost')
         expect(await text('[data-testid="setup"] [data-row="unknownHost"] dd')).toBe('Answered with a 404')
         expect(await text('[data-testid="cache-text"]')).toMatch(/^\d+ of \d+ lookups were answered without calling the resolver\.$/)

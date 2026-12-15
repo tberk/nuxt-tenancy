@@ -5,7 +5,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
 import { addPlugin, addServerHandler, getNuxtModuleVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import type { Resolver } from '@nuxt/kit'
-import { DEVTOOLS_PATH, DEVTOOLS_REQUESTS_ENDPOINT } from './runtime/shared/devtools'
+import { DEVTOOLS_PATH, DEVTOOLS_REQUESTS_ENDPOINT, DEVTOOLS_TENANTS_ENDPOINT } from './runtime/shared/devtools'
 
 /** The id of the Tenancy tab, unique among the docks of DevTools. */
 const DOCK_ID = 'nuxt-tenancy'
@@ -64,7 +64,7 @@ export function getDockEntry(baseURL: string): DevtoolsDockEntry {
   return {
     id: DOCK_ID,
     title: 'Tenancy',
-    description: 'The tenant of the page, how its host resolved and the scope of its route, and the requests the dev server resolved on every host',
+    description: 'The tenant of the page, how its host resolved and the scope of its route, the requests the dev server resolved on every host, and a switch to another tenant',
     icon: `${getDevtoolsBase(baseURL)}icon.svg`,
     type: 'iframe',
     url: getDevtoolsBase(baseURL),
@@ -80,8 +80,8 @@ export function getDevtoolsBase(baseURL: string): string {
 
 /**
  * Adds the Tenancy tab to Nuxt DevTools v4, in `nuxt dev` only: the dock, the
- * app plugin that publishes the snapshot the tab reads, the endpoint of its
- * Requests view, and the tab's client, served by the Vite dev server.
+ * app plugin that publishes the snapshot the tab reads, the endpoints of its
+ * Requests and Tenants views, and the tab's client, served by the Vite dev server.
  *
  * Returns whether the tab is there, which is known once every module is set
  * up: `active` is `false` until then, and stays so without DevTools v4.
@@ -106,6 +106,12 @@ export function setupDevtools(nuxt: Nuxt, resolver: Resolver): { active: boolean
       route: DEVTOOLS_REQUESTS_ENDPOINT,
       method: 'get',
       handler: resolver.resolve('./runtime/server/routes/requests'),
+    })
+    // The tenants to switch to, and the development override, for the Tenants view.
+    addServerHandler({
+      route: DEVTOOLS_TENANTS_ENDPOINT,
+      method: 'get',
+      handler: resolver.resolve('./runtime/server/routes/tenants'),
     })
 
     const base = getDevtoolsBase(nuxt.options.app.baseURL)

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useHost } from './host'
 import InspectorView from './InspectorView.vue'
 import RequestsView from './RequestsView.vue'
+import TenantsView from './TenantsView.vue'
 import type { HostProblem } from './host'
 
 const { snapshot, problem } = useHost()
@@ -19,10 +20,11 @@ const icon = `${import.meta.env.BASE_URL}icon.svg`
 
 const json = computed(() => JSON.stringify(snapshot.value, null, 2))
 
-/** The views of the tab: the page it is open on, and the dev server. */
+/** The views of the tab: the page it is open on, the dev server, and a switch to another tenant. */
 const VIEWS = [
   { id: 'inspector', label: 'Inspector' },
   { id: 'requests', label: 'Requests' },
+  { id: 'tenants', label: 'Tenants' },
 ] as const
 type View = typeof VIEWS[number]['id']
 
@@ -83,6 +85,12 @@ function show(id: View): void {
 
     <!-- The dev server answers for itself, with or without the app's snapshot. -->
     <RequestsView v-if="view === 'requests'" />
+
+    <!-- Keeps the page's path when the app has published a snapshot, and opens the home page without one. -->
+    <TenantsView
+      v-else-if="view === 'tenants'"
+      :snapshot="snapshot"
+    />
 
     <p
       v-else-if="problem"

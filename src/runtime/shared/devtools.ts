@@ -191,3 +191,59 @@ export interface DevtoolsCacheStats {
   unknownMaxAge: number
   lookups: Record<DevtoolsLookupSource | 'failed', number>
 }
+
+/**
+ * The endpoint the Tenants view of the tab reads, below `app.baseURL`. It
+ * exists in `nuxt dev` with DevTools v4 only, and like the endpoint of the
+ * Requests view it is answered on every host, is never scoped and is not
+ * recorded itself.
+ */
+export const DEVTOOLS_TENANTS_ENDPOINT = '/__tenancy/tenants'
+
+/** A tenant the dev server resolved that the module options do not list. */
+export interface DevtoolsSeenTenant {
+  tenantId: string
+  /** The resolver that found it. */
+  resolver: TenantResolverName
+  /** The host it resolved on, which is the overridden host under the development override. */
+  host: string
+  /** The prefix of a tenant in the path, such as `/hooli`, or `null`. */
+  pathPrefix: string | null
+}
+
+/**
+ * What the endpoint of the Tenants view answers: the tenants the module
+ * options name, those the dev server resolved without them, and the
+ * development override of the host it was asked on. It holds tenant ids and
+ * hosts, and no tenant data.
+ */
+export interface DevtoolsTenantsResponse {
+  version: typeof DEVTOOLS_VERSION
+  /** The app's base URL, with a trailing slash. */
+  baseURL: string
+  /** The host the endpoint was asked on, normalised, or `null` for a malformed one. */
+  host: string | null
+  /** The part of the module options that decides which hosts a tenant opens on. */
+  options: {
+    resolvers: TenantResolverName[]
+    rootDomains: string[]
+    tenantHeader: string
+  }
+  /** The ids of `tenants`, in order, or `null` when the option is not set. */
+  tenants: string[] | null
+  /** The entries of `customDomains`, in order. */
+  customDomains: { host: string, tenantId: string }[]
+  /**
+   * Tenants that are not in `tenants` or `customDomains`, newest first, as
+   * the dev server resolved them in the requests it keeps for the Requests
+   * view: tenants of the lookup resolver, for one. No resolver is asked.
+   */
+  seen: DevtoolsSeenTenant[]
+  /** The development override of this browser on this host. */
+  override: {
+    /** Whether the override is on, which `devOverride: false` turns off. */
+    enabled: boolean
+    /** The override, or `null` without one. */
+    current: { host?: string, header?: string } | null
+  }
+}

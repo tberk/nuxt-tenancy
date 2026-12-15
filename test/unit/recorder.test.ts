@@ -27,9 +27,11 @@ describe('the recorder of the Requests view', () => {
     expect(setup().recorder.list().recorderId).not.toBe(recorderId)
   })
 
-  it('knows its endpoint', () => {
+  it('knows the endpoints of the tab', () => {
     const { recorder } = setup()
     expect(recorder.isEndpoint('/__tenancy/requests')).toBe(true)
+    expect(recorder.isEndpoint('/__tenancy/tenants')).toBe(true)
+    expect(recorder.isEndpoint('/__tenancy/tenants/more')).toBe(false)
     expect(recorder.isEndpoint('/__tenancy')).toBe(false)
     expect(recorder.isEndpoint('/__tenancy/requests/more')).toBe(false)
   })
@@ -246,5 +248,36 @@ describe('the recorder of the Requests view', () => {
     const { requests, total, limit } = recorder.list()
     expect(requests.map(item => [item.id, item.path])).toEqual([[5, '/e'], [4, '/d'], [3, '/c']])
     expect({ total, limit }).toEqual({ total: 5, limit: 3 })
+  })
+
+  describe('the tenants it saw', () => {
+    it('lists each tenant of the kept requests once, newest first', () => {
+      const { recorder } = setup()
+      const hooli: Tenancy = { state: 'tenant', tenantId: 'hooli', host: 'hooli.localhost', resolver: 'lookup', rootDomain: 'localhost', subdomain: 'hooli' }
+      recorder.start(request('/a')).resolved(acme())
+      recorder.start(request('/b', 'hooli.localhost')).resolved(hooli)
+      recorder.start(request('/c')).resolved(acme())
+      recorder.start(request('/acme/d', 'localhost')).resolved(pathTenant())
+      expect(recorder.tenants()).toEqual([
+        { tenantId: 'acme', resolver: 'path', host: 'localhost', pathPrefix: '/acme' },
+        { tenantId: 'acme', resolver: 'subdomain', host: 'acme.localhost', pathPrefix: null },
+        { tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost', pathPrefix: null },
+      ])
+    })
+
+    it('leaves out the apex, unknown hosts, failed resolutions and dropped requests', () => {
+      const { recorder } = setup(2)
+      recorder.start(request('/a')).resolved(acme())
+      recorder.start(request('/b', 'localhost')).resolved(apex())
+      recorder.start(request('/c', 'nope.localhost')).resolved(unknown())
+      recorder.start(request('/d')).failed()
+      expect(recorder.tenants()).toEqual([])
+    })
+
+    it('names the host a request resolved as under the development override', () => {
+      const { recorder } = setup()
+      recorder.start(request('/', 'localhost')).resolved({ state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', resolver: 'lookup', overridden: { host: 'localhost' } })
+      expect(recorder.tenants()).toEqual([{ tenantId: 'umbrella', resolver: 'lookup', host: 'umbrella.test', pathPrefix: null }])
+    })
   })
 })
