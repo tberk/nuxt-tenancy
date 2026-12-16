@@ -70,6 +70,8 @@ Pages are Markdown files in `docs/content/`. A change to the module's behaviour 
 
 ## Releasing
 
+Run `pnpm test:release` to check the release test suite without cutting a release. Both the local release command and the tag workflow run the DevTools inspector first, so its dev server stops before other suites start the same fixture with different settings.
+
 Releases are cut from an up-to-date `main` with:
 
 ```bash

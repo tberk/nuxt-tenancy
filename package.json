@@ -49,10 +49,11 @@
     "dev": "pnpm dev:prepare && nuxt dev playground",
     "dev:build": "nuxt build playground",
     "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxt prepare playground",
-    "release": "pnpm lint && pnpm test && pnpm prepack && changelogen --release --no-github --push",
+    "release": "pnpm lint && pnpm test:release && pnpm prepack && changelogen --release --no-github --push",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
+    "test:release": "pnpm test test/devtools.test.ts && pnpm test --exclude test/devtools.test.ts",
     "test:watch": "vitest watch",
     "test:types": "vue-tsc --noEmit && vue-tsc --noEmit -p client && nuxt typecheck playground"
   },
