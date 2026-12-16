@@ -84,7 +84,7 @@ function checkScope(event: RequestEvent, tenancy: Tenancy, url: URL | null, reco
   recording?.rule(scope, tenancy)
   if (isInScope(scope, tenancy))
     return false
-  ;(event.context as Record<string, unknown>)[OUT_OF_SCOPE_KEY] = `${path}${url?.search ?? ''}`
+  ;(event.context as Record<string, unknown>)[OUT_OF_SCOPE_KEY] = path
   return true
 }
 

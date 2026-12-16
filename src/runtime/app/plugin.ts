@@ -5,7 +5,7 @@ import { PRERENDER_PREFIX_GLOBAL, TENANCY_ENDPOINT } from '../shared/paths'
 import { toPublicTenant } from '../shared/resolve'
 import type { TenancyResponse, TenancyState } from '../shared/types'
 import { syncLinks } from './links'
-import { findScopeError, getScopeError } from './scope'
+import { cleanErrorPayload, findScopeError, getScopeError, pageNotFound, pageNotFoundPath } from './scope'
 import { useTenancyState } from './state'
 
 /** The part of the site config stack of `nuxt-site-config` that is used here. */
@@ -36,6 +36,16 @@ export default defineNuxtPlugin({
       nuxtApp.hooks.hookOnce('app:created', call)
     }
 
+    // Nuxt's router puts the full URL in its default missing-page error.
+    // Keep that 404 and a scope denial alike, without changing the route
+    // itself or errors raised by a page or a server handler.
+    useRouter().afterEach((to, _from, failure) => {
+      if (failure || to.matched.length || to.fullPath === to.path)
+        return
+      if (pageNotFoundPath(nuxtApp.payload.error) === to.fullPath)
+        nuxtApp.payload.error = pageNotFound(to.path, false)
+    })
+
     // The route middleware lets the error page of the server hydrate without
     // a second error, so the route under it counts as reached. When the app
     // clears the error and stays, as `clearError()` with no redirect does,
@@ -54,6 +64,8 @@ export default defineNuxtPlugin({
     }
 
     if (import.meta.server) {
+      if (nuxtApp.ssrContext?.error)
+        cleanErrorPayload(nuxtApp.payload)
       const { tenant, tenancy } = useRequestEvent()?.context ?? {}
       // Resolution is skipped on ignored paths and while prerendering. The
       // state stays empty then, and the browser asks the server instead.
