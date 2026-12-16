@@ -108,7 +108,7 @@ describe('the DevTools tab', async () => {
       const request = await findRequest('initech.localhost', '/nowhere')
       expect(request).toMatchObject({
         method: 'GET',
-        tenancy: { state: 'unknown', tenantId: null, host: 'initech.localhost', reason: 'no-match' },
+        tenancy: { state: 'unknown', tenantId: null, host: 'initech.localhost', reason: 'no-match', rootDomain: 'localhost', subdomain: 'initech' },
         carried: false,
         scopes: [],
         outcome: 'unknown-host',

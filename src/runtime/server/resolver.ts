@@ -177,7 +177,7 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
       return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place }, tenant: getTenantById(id, options), rawHost }
   }
 
-  return { tenancy: resolveUnmatched(host, options), tenant: null, rawHost }
+  return { tenancy: resolveUnmatched(host, options, match), tenant: null, rawHost }
 }
 
 /**

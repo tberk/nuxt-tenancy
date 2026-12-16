@@ -33,7 +33,7 @@ export interface MockTenancyOptions {
 const FIELDS: Record<Tenancy['state'], readonly (keyof MockTenancyOptions)[]> = {
   tenant: ['host', 'resolver', 'rootDomain', 'subdomain', 'pathPrefix'],
   apex: ['host', 'rootDomain', 'subdomain', 'reserved'],
-  unknown: ['host', 'reason'],
+  unknown: ['host', 'reason', 'rootDomain', 'subdomain'],
 }
 
 /** The tenancy state that `mockTenant` sets. */
@@ -64,6 +64,8 @@ export function createMockState(tenant: MockTenantInput | null, options: MockTen
   }
   if (state !== 'unknown' && given.host === null)
     throw new TypeError(`[nuxt-tenancy] mockTenant() was given the host \`null\`, which only an unknown host has.`)
+  if (state === 'unknown' && (!options.host || options.reason === 'malformed-host') && (given.rootDomain !== undefined || given.subdomain !== undefined))
+    throw new TypeError('[nuxt-tenancy] mockTenant() needs a host with reason "no-match" for "rootDomain" or "subdomain" on an unknown host.')
 
   if (publicTenant) {
     const resolver = options.resolver ?? 'subdomain'

@@ -11,5 +11,11 @@ const tenancy = useTenancy()
     <p id="state">
       {{ tenancy?.state ?? 'unresolved' }}
     </p>
+    <p
+      v-if="tenancy?.state === 'unknown'"
+      id="place"
+    >
+      {{ tenancy.rootDomain }}|{{ tenancy.subdomain }}
+    </p>
   </div>
 </template>

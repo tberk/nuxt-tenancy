@@ -366,6 +366,10 @@ export type Tenancy
     tenantId: null
     /** The normalised host, or `null` when the host was missing or malformed. */
     host: string | null
+    /** The matching root domain, if any. */
+    rootDomain?: string
+    /** The single label under the root domain, if any. */
+    subdomain?: string
     /** Why the host has no tenant: it is malformed, or no resolver matched it. */
     reason: 'malformed-host' | 'no-match'
     /** Set in `nuxt dev` when the development override resolved the request. */

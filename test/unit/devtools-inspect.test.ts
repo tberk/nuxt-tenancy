@@ -6,7 +6,7 @@ import type { Tenancy } from '../../src/runtime/shared/types'
 const acme: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' }
 const apex: Tenancy = { state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' }
 const admin: Tenancy = { state: 'apex', tenantId: null, host: 'admin.localhost', rootDomain: 'localhost', subdomain: 'admin', reserved: true }
-const unknown: Tenancy = { state: 'unknown', tenantId: null, host: 'initech.localhost', reason: 'no-match' }
+const unknown: Tenancy = { state: 'unknown', tenantId: null, host: 'initech.localhost', reason: 'no-match', rootDomain: 'localhost', subdomain: 'initech' }
 
 function snapshot(tenancy: Tenancy | null | undefined, rest: Partial<DevtoolsSnapshot> = {}): DevtoolsSnapshot {
   return {
@@ -98,7 +98,7 @@ describe('getResolutionRows', () => {
   })
 
   it('adds the reason of an unknown host', () => {
-    expect(values(unknown)).toMatchObject({ state: 'unknown', host: 'initech.localhost', rootDomain: null, reason: 'no-match' })
+    expect(values(unknown)).toMatchObject({ state: 'unknown', host: 'initech.localhost', rootDomain: 'localhost', subdomain: 'initech', reason: 'no-match' })
   })
 
   it('adds the requested host under the override', () => {

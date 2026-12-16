@@ -164,7 +164,7 @@ const resolvers: Record<SyncTenantResolverName, Resolver> = {
 }
 
 /**
- * Where a tenant's host sits under the root domains, as its resolution names
+ * Where a host sits under the root domains, as its resolution names
  * it: the root domain, and the single label under it. Empty for a host that
  * is not under a root domain, such as a custom domain.
  */
@@ -183,16 +183,16 @@ export function runResolver(name: SyncTenantResolverName, host: string, options:
 }
 
 /** The resolution for a host that no resolver matched: the apex, or unknown. */
-export function resolveUnmatched(host: string, options: ResolvedTenancyOptions): Tenancy {
-  if (options.rootDomains.includes(host))
-    return { state: 'apex', tenantId: null, host, rootDomain: host }
-  const { rootDomain, subdomain } = matchHost(host, options.rootDomains)
+export function resolveUnmatched(host: string, options: ResolvedTenancyOptions, match = matchHost(host, options.rootDomains)): Tenancy {
+  const { rootDomain, subdomain } = match
+  if (rootDomain === host)
+    return { state: 'apex', tenantId: null, host, rootDomain }
   if (rootDomain && subdomain && isApexLabel(subdomain, options)) {
     // The two lists never share a label, which the options check.
     const reserved = options.reservedSubdomains.includes(subdomain)
     return { state: 'apex', tenantId: null, host, rootDomain, subdomain, ...(reserved ? { reserved } : {}) }
   }
-  return { state: 'unknown', tenantId: null, host, reason: 'no-match' }
+  return { state: 'unknown', tenantId: null, host, reason: 'no-match', ...getHostPlace(match) }
 }
 
 /** Whether a label under a root domain is in `apexSubdomains` or `reservedSubdomains`. */
