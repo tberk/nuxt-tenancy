@@ -13,6 +13,10 @@ export interface PathTenancy {
  * its own implementation, picked at build time.
  */
 export interface PathDispatcher {
+  /** The pathname below the app base, which h3 v1 already removed. */
+  appPath: (pathname: string) => string
+  /** A fresh in-process request outside any path tenant's dispatch. */
+  fetch: (path: string, init: RequestInit) => Promise<Response>
   /**
    * The tenant that this request carries from inside the server: it was
    * dispatched without its prefix, or fetched in-process while rendering a

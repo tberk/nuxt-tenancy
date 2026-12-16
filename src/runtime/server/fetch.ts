@@ -1,4 +1,7 @@
 import { getRequestHeader, getRequestProtocol, serverFetch } from 'nuxt/server'
+import dispatcher from '#nuxt-tenancy/dispatch'
+import { normalizeHost } from '../shared/host'
+import { withoutTenant } from './tenant-context'
 import { getResolutionHeaders } from '../shared/resolve'
 import type { Tenancy } from '../shared/types'
 import { getOptions } from './options'
@@ -66,4 +69,24 @@ export function tenantFetch<P extends string, M extends string = 'get'>(event: T
   const target = (prefix ? `${prefix}${path.startsWith('/') ? '' : '/'}${path}` : path) as typeof path
 
   return serverFetch<P, M>(event as ServerFetchEvent, target, { ...init, headers })
+}
+
+/** Read a route on an explicit host, without a visitor or task context. */
+export function tenantFetchAs(host: string, path: string, options: { protocol?: 'http' | 'https', accept?: string } = {}): Promise<Response> {
+  if (!normalizeHost(host))
+    throw new TypeError('[nuxt-tenancy] tenantFetchAs() needs a valid host, optionally with a port.')
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || /[\\\r\n\t]/.test(path))
+    throw new TypeError('[nuxt-tenancy] tenantFetchAs() needs a path starting with a single slash.')
+  const headers = new Headers({ host })
+  if (options.accept)
+    headers.set('accept', options.accept)
+  if (options.protocol) {
+    if (options.protocol !== 'http' && options.protocol !== 'https')
+      throw new TypeError('[nuxt-tenancy] tenantFetchAs() accepts only http or https.')
+    if (options.protocol === 'https' && !getOptions().trustForwardedProto)
+      throw new TypeError('[nuxt-tenancy] tenantFetchAs() needs trustForwardedProto to render as https.')
+    headers.set('x-forwarded-proto', options.protocol)
+  }
+  const base = (dispatcher.getAppConfig().baseURL ?? '/').replace(/\/+$/, '')
+  return withoutTenant(() => dispatcher.fetch(base + path, { headers }))
 }

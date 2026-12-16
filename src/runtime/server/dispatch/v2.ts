@@ -9,7 +9,7 @@ import { readCarried } from './types'
 import type { PathDispatcher, PathTenancy } from './types'
 
 // Typed here, as the import has types only when Nitro v2 is installed.
-const getNitroApp = useNitroApp as () => { h3App: { handler: (event: unknown) => Promise<unknown> } }
+const getNitroApp = useNitroApp as () => { localFetch: PathDispatcher['fetch'], h3App: { handler: (event: unknown) => Promise<unknown> } }
 const getRuntimeConfig = useRuntimeConfig as (event?: unknown) => { app: { baseURL?: string, cdnURL?: string } }
 
 /** The parts of an h3 v1 event that are used here. */
@@ -28,6 +28,9 @@ function toNodeEvent(event: RequestEvent): NodeEvent {
 }
 
 const dispatcher: PathDispatcher = {
+  appPath: pathname => pathname,
+  fetch: (path, init) => getNitroApp().localFetch(path, init),
+
   getCarried(event) {
     const node = toNodeEvent(event)
     // The context is empty on arrival, so a tenant there was set before this

@@ -9,6 +9,11 @@ import { getOptions } from './options'
 // concurrent calls never see each other's tenant.
 const storage = new AsyncLocalStorage<Readonly<Tenant>>()
 
+/** An independent request must not inherit a task's tenant. */
+export function withoutTenant<T>(fn: () => T): T {
+  return storage.exit(fn)
+}
+
 /** The tenant of the innermost runWithTenant() call, or `null` outside one. */
 export function getContextTenant(): Readonly<Tenant> | null {
   return storage.getStore() ?? null
