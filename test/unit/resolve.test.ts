@@ -299,6 +299,12 @@ describe('getUnvariedHeaders', () => {
     expect(getUnvariedHeaders(resolveOptions(), ['host', 'x-forwarded-host'])).toEqual([])
   })
 
+  it('requires scheme variation only when the proxy scheme is trusted', () => {
+    const options = resolveOptions({ trustForwardedProto: true })
+    expect(getUnvariedHeaders(options, ['host'])).toEqual(['x-forwarded-proto'])
+    expect(getUnvariedHeaders(options, ['host', 'x-forwarded-proto'])).toEqual([])
+  })
+
   it('lists the headers the cache does not vary by', () => {
     const options = resolveOptions({ trustForwardedHost: true, resolvers: ['header'] })
     expect(getUnvariedHeaders(options, ['host'])).toEqual(['x-forwarded-host', 'x-tenant-id'])

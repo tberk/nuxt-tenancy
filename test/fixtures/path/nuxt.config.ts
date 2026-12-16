@@ -13,6 +13,7 @@ export default defineNuxtConfig({
   },
   compatibilityDate: 'latest',
   tenancy: {
+    trustForwardedProto: true,
     rootDomains: ['localhost', 'example.com'],
     resolvers: ['subdomain', 'path'],
     tenants: [

@@ -79,6 +79,13 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
   if (typeof trustForwardedHost !== 'boolean')
     throw new TenancyConfigError(`"trustForwardedHost" must be true or false. Got "${String(trustForwardedHost)}".`)
 
+  const trustForwardedProto = options.trustForwardedProto ?? false
+  if (typeof trustForwardedProto !== 'boolean')
+    throw new TenancyConfigError(`"trustForwardedProto" must be true or false. Got "${String(trustForwardedProto)}".`)
+
+  if (trustForwardedProto && resolvers.includes('header') && tenantHeader === 'x-forwarded-proto')
+    throw new TenancyConfigError('"tenantHeader" cannot be "x-forwarded-proto" with "trustForwardedProto" enabled.')
+
   const siteConfig = options.siteConfig ?? true
   if (typeof siteConfig !== 'boolean')
     throw new TenancyConfigError(`"siteConfig" must be true or false. Got "${String(siteConfig)}".`)
@@ -94,7 +101,7 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
     throw new TenancyConfigError(`"redirectToPrimaryHost" must be true, false or one of ${REDIRECT_STATUSES.join(', ')}. Got "${String(redirect)}".`)
   const redirectToPrimaryHost = redirect === true ? 302 : redirect
 
-  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownHost, tenantHeader, trustForwardedHost, siteConfig, apexSubdomains, reservedSubdomains, redirectToPrimaryHost }
+  return { rootDomains, resolvers, customDomains, tenants, ignorePaths, unknownHost, tenantHeader, trustForwardedHost, trustForwardedProto, siteConfig, apexSubdomains, reservedSubdomains, redirectToPrimaryHost }
 }
 
 function resolveLabels(value: unknown, option: string): string[] {
