@@ -15,8 +15,9 @@ import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { applyApexSiteConfig, applyTenantSiteConfig } from './site-config'
 import type { PathTenancy } from './dispatch/types'
 import { getOptions } from './options'
-import { callTenancyHook, readRequestHost, resolveHost, resolveRequest, toResolutionError } from './resolver'
+import { callTenancyHook, readRequestHost, resolveRequest, toResolutionError } from './resolver'
 import type { RequestRecording } from './recorder'
+import { primaryOrigin } from './url'
 import type { Resolved } from './resolver'
 
 function getURL(event: { url?: URL, req: Request }): URL | null {
@@ -101,23 +102,10 @@ async function getPrimaryHostRedirect(event: RequestEvent, options: ResolvedTena
   const method = event.req.method
   if (method !== 'GET' && method !== 'HEAD')
     return null
-  let primary: URL
-  try {
-    primary = new URL(String(tenant.site?.url ?? ''))
-  }
-  catch {
+  if (!tenant.site?.url)
     return null
-  }
-  const host = normalizeHost(primary.host)
-  if ((primary.protocol !== 'https:' && primary.protocol !== 'http:') || !host || host === tenancy.host)
-    return null
-  // A primary host that is not the tenant's would send visitors to another
-  // tenant or to a 404, so the redirect is only made when it resolves back,
-  // by its host alone: not by a header of this request.
-  const target = await resolveHost(event, { ...options, resolvers: options.resolvers.filter(name => name !== 'header' && name !== 'path') }, primary.host, null)
-  if (target.tenancy.state !== 'tenant' || target.tenancy.tenantId !== tenancy.tenantId)
-    return null
-  return `${primary.origin}${url.pathname}${url.search}`
+  const origin = await primaryOrigin(event, options, tenant.id, tenant.site.url, tenancy.host)
+  return origin ? `${origin}${url.pathname}${url.search}` : null
 }
 
 export default defineEventHandler(async (event) => {
