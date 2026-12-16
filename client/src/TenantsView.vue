@@ -295,7 +295,12 @@ function describeWay(way: Way): string {
             {{ error }}
           </p>
           <p class="hint">
-            For a tenant that only <code>server/tenancy.ts</code> knows, or any host not listed above. A host of this machine opens by its link; any other opens here, on {{ location.hostname }}, through the development override.
+            <template v-if="data?.options.resolvers.includes('lookup')">
+              For a tenant that only <code>server/tenancy.ts</code> knows, or any host not listed above.
+            </template>
+            <template v-else>
+              For any host not listed above.
+            </template> A host of this machine opens by its link; any other opens here, on {{ location.hostname }}, through the development override.
           </p>
         </section>
 
