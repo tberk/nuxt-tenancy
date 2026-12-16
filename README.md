@@ -26,6 +26,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request a
 - 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` keeps the tenant on in-process API calls
 - 🔍 &nbsp;**[Nuxt SEO per tenant](https://nuxt-tenancy.tberk.com/guide/site-config)**: with `nuxt-site-config` installed, each tenant gets its own site URL and site config, so sitemaps and `robots.txt` are per tenant
 - 💻 &nbsp;**[Local development](https://nuxt-tenancy.tberk.com/guide/local-development)**: in `nuxt dev`, open a custom domain, a looked-up tenant or a tenant of the header resolver on `localhost`, with no hosts-file edits
+- 🧭 &nbsp;**[Nuxt DevTools](https://nuxt-tenancy.tberk.com/guide/devtools)**: a Tenancy tab in DevTools v4 shows how the page and each recent request resolved, which scope let them through, and switches tenant in one click
 - 🧪 &nbsp;**[Test helpers](https://nuxt-tenancy.tberk.com/guide/testing)**: request the test server under a tenant's host, open a tenant's pages in a browser test, and give components a tenant with `mockTenant()`
 - 🚀 &nbsp;**Tested on Nitro v3**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and on Nitro v3, which Nuxt 5 ships with
 
