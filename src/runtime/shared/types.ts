@@ -77,6 +77,14 @@ export interface ModuleOptions {
   trustForwardedHost?: boolean
 
   /**
+   * Preserve the public HTTP or HTTPS scheme on internal calls and cached
+   * routes behind a proxy that overwrites `X-Forwarded-Proto`.
+   *
+   * @default false
+   */
+  trustForwardedProto?: boolean
+
+  /**
    * Subdomains of the root domains that are the apex, not tenants, such as
    * `www` for `www.example.com`. They are never sent to the `subdomain` or
    * `lookup` resolver, and the `path` resolver works on them as on the root
@@ -285,6 +293,7 @@ export interface ResolvedTenancyOptions {
   unknownHost: UnknownHostMode
   tenantHeader: string
   trustForwardedHost: boolean
+  trustForwardedProto: boolean
   siteConfig: boolean
   apexSubdomains: string[]
   reservedSubdomains: string[]

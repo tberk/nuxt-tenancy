@@ -203,6 +203,35 @@ describe('tenants in the path', async () => {
   })
 
   describe('cached routes', () => {
+    it.each([
+      ['acme.localhost', '', 'acme', true],
+      ['globex.localhost', '', 'globex', false],
+      ['localhost', '/acme', 'acme', true],
+      ['localhost', '/globex', 'globex', false],
+    ] as const)('keeps HTTP and HTTPS renders apart on %s%s', async (host, prefix, tenant, internalFirst) => {
+      const direct = (https: boolean) => fetchWithHost(`${prefix}/cached`, host, { headers: https ? { 'x-forwarded-proto': 'https' } : {} })
+      const internal = (https: boolean) => fetchWithHost(`${prefix}/api/render`, host, { headers: https ? { 'x-forwarded-proto': 'https' } : {} })
+      const first = internalFirst ? internal : direct
+      const second = internalFirst ? direct : internal
+      const http = await first(false)
+      const https = await first(true)
+      expect(text(http, 'tenant')).toBe(tenant)
+      expect(text(https, 'tenant')).toBe(tenant)
+      expect(text(http, 'scheme')).toBe('http:')
+      expect(text(https, 'scheme')).toBe('https:')
+      expect(text(http, 'render')).not.toBe(text(https, 'render'))
+      expect(text(await second(true), 'render')).toBe(text(https, 'render'))
+      expect(text(await second(false), 'render')).toBe(text(http, 'render'))
+    })
+
+    it('varies by the normalized scheme and falls back to the transport for invalid values', async () => {
+      const http = await fetchWithHost('/cached', 'localhost')
+      const invalid = await fetchWithHost('/cached', 'localhost', { headers: { 'x-forwarded-proto': 'other' } })
+      expect(String(http.headers.vary).toLowerCase()).toContain('x-forwarded-proto')
+      expect(text(invalid, 'scheme')).toBe('http:')
+      expect(text(invalid, 'render')).toBe(text(http, 'render'))
+    })
+
     it('serves each tenant its own cached page', async () => {
       const acme = await fetchWithHost('/acme/cached', 'localhost')
       const globex = await fetchWithHost('/globex/cached', 'localhost')

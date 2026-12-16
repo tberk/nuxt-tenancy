@@ -249,11 +249,13 @@ export function getResolutionHeaders(options: Pick<ResolvedTenancyOptions, 'reso
 
 /**
  * The request headers that cached route rules vary by with these options: the
- * headers a tenant is resolved from, plus with the `path` resolver the header
- * that the server sets to the tenant it found in the path.
+ * resolution headers, the trusted proxy scheme and, with the `path` resolver,
+ * the header that the server sets to the tenant it found in the path.
  */
-export function getCacheHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost'>): string[] {
+export function getCacheHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost' | 'trustForwardedProto'>): string[] {
   const headers = getResolutionHeaders(options)
+  if (options.trustForwardedProto)
+    headers.push('x-forwarded-proto')
   if (options.resolvers.includes('path'))
     headers.push(PATH_TENANT_HEADER)
   return headers
@@ -261,10 +263,9 @@ export function getCacheHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers
 
 /**
  * The headers cached route rules must vary by with these options but do not,
- * given the headers the rules were built with. Each such header lets one
- * tenant's cached response reach another tenant.
+ * given the headers the rules were built with.
  */
-export function getUnvariedHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost'>, variedHeaders: readonly string[]): string[] {
+export function getUnvariedHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost' | 'trustForwardedProto'>, variedHeaders: readonly string[]): string[] {
   return getCacheHeaders(options).filter(header => !variedHeaders.includes(header))
 }
 

@@ -127,6 +127,13 @@ export default defineEventHandler(async (event) => {
     return
 
   const options = getOptions()
+  // Keep the scheme in Nitro's cache key and on the request it renders.
+  // Only HTTP and HTTPS are valid, including on an in-process request.
+  if (options.trustForwardedProto) {
+    const proto = readHeader(event, 'x-forwarded-proto')
+    if (proto !== 'http' && proto !== 'https')
+      dispatcher.setRequestHeader(event, 'x-forwarded-proto', getURL(event)?.protocol === 'https:' ? 'https' : 'http')
+  }
   const usesPath = options.resolvers.includes('path')
   // Read on every request, as it also sets or removes the header that cached
   // routes vary by.

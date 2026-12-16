@@ -32,8 +32,7 @@ export interface CacheableRouteRule {
 
 export interface VaryCacheRulesOptions {
   /**
-   * Request headers the tenant is resolved from, lowercase, as
-   * `getResolutionHeaders()` returns them.
+   * Request headers that keep cached responses apart, in lowercase.
    *
    * @default ['host']
    */

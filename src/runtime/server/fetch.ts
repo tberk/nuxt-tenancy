@@ -1,4 +1,4 @@
-import { getRequestHeader, serverFetch } from 'nuxt/server'
+import { getRequestHeader, getRequestProtocol, serverFetch } from 'nuxt/server'
 import { getResolutionHeaders } from '../shared/resolve'
 import type { Tenancy } from '../shared/types'
 import { getOptions } from './options'
@@ -22,8 +22,10 @@ const ABSOLUTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i
  * Works like `serverFetch(event, path, init)` from `nuxt/server`, and also
  * passes on the request headers the tenant was resolved from: `Host`, and
  * `X-Forwarded-Host` and the tenant header when the options read them. The
- * called route resolves the same tenant as the caller. `serverFetch` alone
- * forwards only `cookie` and `authorization`, so the route sees no tenant.
+ * called route resolves the same tenant as the caller. With
+ * `trustForwardedProto`, it also sends the scheme in `X-Forwarded-Proto`.
+ * `serverFetch` alone forwards only `cookie` and `authorization`, so the
+ * route sees no tenant.
  * For a tenant found in the path, the path is called below the tenant's
  * prefix: `/api/projects` as `/acme/api/projects`.
  *
@@ -46,13 +48,17 @@ export function tenantFetch<P extends string, M extends string = 'get'>(event: T
   // Set rather than forwarded, so headers given in `init` cannot change the
   // tenant, and a header missing from the request stays missing.
   const headers = new Headers(init.headers)
-  for (const name of getResolutionHeaders(getOptions())) {
+  const options = getOptions()
+  for (const name of getResolutionHeaders(options)) {
     const value = getRequestHeader(event as ServerFetchEvent, name)
     if (value)
       headers.set(name, value)
     else
       headers.delete(name)
   }
+
+  if (options.trustForwardedProto)
+    headers.set('x-forwarded-proto', getRequestProtocol(event as ServerFetchEvent, { xForwardedProto: true }))
 
   // A tenant in the path is found by its prefix, which the app's paths lack.
   const tenancy = event.context.tenancy as Tenancy | undefined

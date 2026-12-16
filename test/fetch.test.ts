@@ -25,6 +25,12 @@ describe('internal calls', async () => {
       })
     })
 
+    it('does not forward the proxy scheme by default', async () => {
+      const res = await fetchWithHost('/api/internal/tenant-fetch', 'acme.localhost', { headers: { 'x-forwarded-proto': 'https' } })
+      expect(res.status).toBe(200)
+      expect(JSON.parse(res.body).body).not.toHaveProperty('proto')
+    })
+
     it('keeps the apex on the apex', async () => {
       expect(await getJson('/api/internal/tenant-fetch', 'localhost')).toMatchObject({
         body: { tenant: null, state: 'apex' },
