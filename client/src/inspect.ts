@@ -133,8 +133,8 @@ export function getResolutionRows(snapshot: DevtoolsSnapshot): Row[] {
     { key: 'tenant', label: 'Tenant', value: tenancy.tenantId },
     { key: 'resolver', label: 'Resolver', value: tenant?.resolver ?? null },
     { key: 'host', label: 'Host', value: tenancy.host },
-    { key: 'rootDomain', label: 'Root domain', value: ('rootDomain' in tenancy ? tenancy.rootDomain : undefined) ?? null },
-    { key: 'subdomain', label: 'Subdomain', value: ('subdomain' in tenancy ? tenancy.subdomain : undefined) ?? null },
+    { key: 'rootDomain', label: 'Root domain', value: tenancy.rootDomain ?? null },
+    { key: 'subdomain', label: 'Subdomain', value: tenancy.subdomain ?? null },
     { key: 'pathPrefix', label: 'Path prefix', value: tenant?.pathPrefix ?? null },
   ]
   if (tenancy.state === 'unknown')

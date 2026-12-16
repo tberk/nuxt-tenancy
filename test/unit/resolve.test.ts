@@ -35,7 +35,7 @@ describe('resolveTenant', () => {
     })
 
     it('does not match more than one label below a root domain', () => {
-      expect(resolveTenant('eu.acme.example.com', options)).toMatchObject({ state: 'unknown', reason: 'no-match' })
+      expect(resolveTenant('eu.acme.example.com', options)).toEqual({ state: 'unknown', tenantId: null, host: 'eu.acme.example.com', reason: 'no-match', rootDomain: 'example.com' })
     })
 
     it('does not match a domain that only ends with a root domain', () => {
@@ -52,7 +52,7 @@ describe('resolveTenant', () => {
     it('only accepts known tenants when a tenant list is given', () => {
       const known = resolveOptions({ rootDomains: ['example.com'], tenants: ['acme'] })
       expect(resolveTenant('acme.example.com', known)).toMatchObject({ state: 'tenant', tenantId: 'acme' })
-      expect(resolveTenant('blog.example.com', known)).toMatchObject({ state: 'unknown', reason: 'no-match' })
+      expect(resolveTenant('blog.example.com', known)).toMatchObject({ state: 'unknown', reason: 'no-match', rootDomain: 'example.com', subdomain: 'blog' })
     })
   })
 

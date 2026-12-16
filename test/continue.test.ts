@@ -7,7 +7,7 @@ describe('unknownHost: continue', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
     nuxtConfig: {
-      tenancy: { unknownHost: 'continue' },
+      tenancy: { unknownHost: 'continue', rootDomains: ['localhost', 'app.localhost'] },
     },
   })
 
@@ -18,6 +18,22 @@ describe('unknownHost: continue', async () => {
       tenant: null,
       tenancy: { state: 'unknown', tenantId: null, host: 'evil.com', reason: 'no-match' },
     })
+  })
+
+  it.each([
+    ['missing', 'localhost'],
+    ['other', 'app.localhost'],
+  ])('keeps the host match for %s.%s on the server and in the app', async (subdomain, rootDomain) => {
+    const host = `${subdomain}.${rootDomain}`
+    const api = await fetchWithHost('/api/tenant', host)
+    expect(JSON.parse(api.body)).toEqual({
+      tenant: null,
+      tenancy: { state: 'unknown', tenantId: null, host, reason: 'no-match', rootDomain, subdomain },
+    })
+    const page = await fetchWithHost('/', host)
+    expect(page.status).toBe(200)
+    expect(page.body).toContain(`<p id="place">${rootDomain}|${subdomain}</p>`)
+    expect((await fetchWithHost('/api/tenant-only', host)).status).toBe(404)
   })
 
   it('reports a malformed host as unknown with no host', async () => {

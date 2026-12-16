@@ -37,6 +37,8 @@ describe('createMockState', () => {
   })
 
   it('mocks an unknown host', () => {
+    const place = { host: 'missing.localhost', rootDomain: 'localhost', subdomain: 'missing' }
+    expect(createMockState(null, { state: 'unknown', ...place }).tenancy).toEqual({ state: 'unknown', tenantId: null, reason: 'no-match', ...place })
     expect(createMockState(null, { state: 'unknown' })).toEqual({ tenant: null, tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'no-match' } })
     expect(createMockState(null, { state: 'unknown', host: 'evil.com' }).tenancy).toEqual({ state: 'unknown', tenantId: null, host: 'evil.com', reason: 'no-match' })
   })
@@ -50,6 +52,8 @@ describe('createMockState', () => {
     expect(() => createMockState('acme', { reserved: true })).toThrow('"reserved", which a resolution in the state "tenant" does not have')
     expect(() => createMockState(null, { resolver: 'subdomain' })).toThrow('"resolver"')
     expect(() => createMockState(null, { state: 'unknown', rootDomain: 'localhost' })).toThrow('"rootDomain"')
+    expect(() => createMockState(null, { state: 'unknown', reason: 'malformed-host', host: 'bad host', subdomain: 'bad' })).toThrow('"subdomain"')
+    expect(() => createMockState(null, { state: 'unknown', reserved: true })).toThrow('"reserved"')
     expect(() => createMockState('acme', { host: null })).toThrow('only an unknown host has')
   })
 
