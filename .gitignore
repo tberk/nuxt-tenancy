@@ -57,3 +57,11 @@ Temporary Items
 
 # Local working files, such as screenshots
 .dev
+
+# Local agent settings, skills and instructions
+.agents/
+.claude/
+.codex/
+.playwright-mcp/
+AGENTS.override.md
+CLAUDE.local.md

@@ -9,4 +9,4 @@ patchedDependencies:
 
 permissions:
   nuxt-site-config:
-    skills: true
+    skills: false
