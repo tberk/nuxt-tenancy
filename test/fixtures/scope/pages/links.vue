@@ -4,6 +4,12 @@
       links
     </p>
     <NuxtLink
+      id="to-private-query"
+      to="/meta-tenant?ticket=sample-ticket#fragment"
+    >
+      private-query
+    </NuxtLink>
+    <NuxtLink
       id="to-meta-tenant"
       to="/meta-tenant"
     >
