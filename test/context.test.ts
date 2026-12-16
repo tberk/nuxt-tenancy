@@ -18,6 +18,10 @@ describe('tenant context and lifecycle', async () => {
     browser: true,
   })
 
+  it('verifies lookup tenant URLs by host alone', async () => {
+    expect(await json('/api/urls', 'localhost')).toEqual(['http://acme.test', null, 'http://globex.localhost'])
+  })
+
   /** The `tenancy:resolved` app hook calls in the browser, once the tenant is known. */
   async function browserHookCalls(path: string, host: string): Promise<string[]> {
     const page = await createPage()

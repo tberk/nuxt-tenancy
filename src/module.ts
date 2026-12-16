@@ -323,6 +323,7 @@ export default defineNuxtModule<ModuleOptions>({
         from: resolver.resolve('./runtime/server/context'),
       })),
       { name: 'defineTenantResolver', from: resolver.resolve('./runtime/server/lookup') },
+      { name: 'getTenantUrl', from: resolver.resolve('./runtime/server/url') },
       { name: 'tenantFetchAs', from: resolver.resolve('./runtime/server/fetch') },
       { name: 'tenantFetch', from: resolver.resolve('./runtime/server/fetch') },
       { name: 'runWithTenant', from: resolver.resolve('./runtime/server/tenant-context') },
