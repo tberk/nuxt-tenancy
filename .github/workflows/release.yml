@@ -23,6 +23,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Release notes need the previous tag and the commits since it.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v6
 
@@ -58,6 +61,14 @@ jobs:
 
       - name: Build module
         run: pnpm prepack
+
+      # Recreate the notes from before the version bump. Only the runner
+      # needs this file, which changelogen reads to create the GitHub release.
+      - name: Generate release notes
+        run: |
+          previous=$(git describe --tags --abbrev=0 HEAD^)
+          pnpm exec changelogen --from "$previous" --to HEAD^ -r "${GITHUB_REF_NAME#v}" --hideAuthorEmail --output CHANGELOG.md
+          grep -Fxq "## $GITHUB_REF_NAME" CHANGELOG.md
 
       # Staged, not published: the version goes live only once a maintainer
       # approves it on npmjs.com with two-factor authentication.

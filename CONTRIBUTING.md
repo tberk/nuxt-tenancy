@@ -78,8 +78,10 @@ Releases are cut from an up-to-date `main` with:
 pnpm release
 ```
 
-It lints, tests and builds, then [changelogen](https://github.com/unjs/changelogen) picks the version from the conventional commits since the last tag, adds them to `CHANGELOG.md`, commits `chore(release): vX.Y.Z`, tags it and pushes. Before 1.0, a breaking change bumps the minor version and a feature or fix the patch version.
+It lints, tests and builds, then [changelogen](https://github.com/unjs/changelogen) picks the version from the conventional commits since the last tag, updates `package.json`, commits `chore(release): vX.Y.Z`, tags it and pushes. Before 1.0, a breaking change bumps the minor version and a feature or fix the patch version.
 
 The changelogen patch reads Git’s `.mailmap` and links GitHub usernames from noreply addresses. To merge aliases or supply a missing username, add a mapping like `Full Name <username@users.noreply.github.com> <commit-email>`. The release command hides email addresses when no username is found. Preview the notes with `pnpm exec changelogen --hideAuthorEmail`.
 
-The tag starts the release workflow, which tests and builds again, stages the package on npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored and the package carries provenance, and creates the GitHub release from the changelog. A staged version goes live only when a maintainer approves it on npmjs.com, under the package's Staged Packages tab, with two-factor authentication.
+The tag starts the release workflow, which tests and builds again. It generates the [GitHub release notes](https://github.com/tberk/nuxt-tenancy/releases) from the commits since the previous tag, excluding the version bump. The changelog exists only on the runner.
+
+The workflow stages the package on npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored and the package carries provenance, then creates the GitHub release. A staged version goes live only when a maintainer approves it on npmjs.com, under the package's Staged Packages tab, with two-factor authentication.
