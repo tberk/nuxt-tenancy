@@ -230,6 +230,42 @@ Everything between the request and your code, and nothing that belongs to your a
 
   :::u-page-feature
   ---
+  icon: i-lucide-laptop
+  to: /guide/local-development
+  ---
+  #title
+  Any tenant on localhost
+
+  #description
+  In `nuxt dev`, open a custom domain, a looked-up tenant or a tenant of the header resolver on `localhost`, with no hosts-file edits.
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-app-window
+  to: /guide/devtools
+  ---
+  #title
+  Nuxt DevTools tab
+
+  #description
+  See how the page and each recent request resolved, which scope let them through, and switch tenant in one click.
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-flask-conical
+  to: /guide/testing
+  ---
+  #title
+  Test helpers
+
+  #description
+  Request your app under a tenant's host, open a tenant's pages in a browser test, and give components a tenant with `mockTenant()`.
+  :::
+
+  :::u-page-feature
+  ---
   icon: i-simple-icons-nuxtdotjs
   to: /getting-started/introduction#requirements
   ---
