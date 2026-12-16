@@ -1,6 +1,54 @@
 # Changelog
 
 
+## v0.6.0
+
+[compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.5.1...v0.6.0)
+
+### 🚀 Enhancements
+
+- Add test helpers in nuxt-tenancy/test-utils/e2e and /runtime ([334aa8f](https://github.com/tberk/nuxt-tenancy/commit/334aa8f))
+- Open any tenant on localhost in nuxt dev with a development override ([#36](https://github.com/tberk/nuxt-tenancy/pull/36))
+- Add a Tenancy tab to Nuxt DevTools v4 ([#37](https://github.com/tberk/nuxt-tenancy/pull/37))
+- Inspect the current page in the Tenancy tab of Nuxt DevTools ([a8e22be](https://github.com/tberk/nuxt-tenancy/commit/a8e22be))
+- List the dev server's requests in the Tenancy tab of Nuxt DevTools ([#40](https://github.com/tberk/nuxt-tenancy/pull/40))
+- Switch to another tenant from the Tenancy tab of Nuxt DevTools ([#41](https://github.com/tberk/nuxt-tenancy/pull/41))
+- Preserve the trusted proxy scheme in tenantFetch and route caches ([#44](https://github.com/tberk/nuxt-tenancy/pull/44))
+- Keep the matching root domain and subdomain on unknown hosts ([e4f86b4](https://github.com/tberk/nuxt-tenancy/commit/e4f86b4))
+- Expose rule and page scopes with useTenancyScopes ([eea16a2](https://github.com/tberk/nuxt-tenancy/commit/eea16a2))
+- Fetch an explicit host in-process with tenantFetchAs ([68e39ac](https://github.com/tberk/nuxt-tenancy/commit/68e39ac))
+- Choose and verify a tenant origin with getTenantUrl ([7685db5](https://github.com/tberk/nuxt-tenancy/commit/7685db5))
+
+### 🩹 Fixes
+
+- Type the tenants option with the tenant data declared in shared/types ([364fce0](https://github.com/tberk/nuxt-tenancy/commit/364fce0))
+- Use the resolved host for the apex site URL fallback ([#43](https://github.com/tberk/nuxt-tenancy/pull/43))
+- Keep queries out of tenancy 404 messages and error page payloads ([#45](https://github.com/tberk/nuxt-tenancy/pull/45))
+
+### 📖 Documentation
+
+- Add the Nuxt DevTools guide ([#42](https://github.com/tberk/nuxt-tenancy/pull/42))
+- Explain lookup invalidation and correct sitemap caching advice ([#46](https://github.com/tberk/nuxt-tenancy/pull/46))
+- Choose the initial i18n locale from the tenant ([8eed330](https://github.com/tberk/nuxt-tenancy/commit/8eed330))
+- Explain path tenant redirects and shared-origin sessions ([c6d59d8](https://github.com/tberk/nuxt-tenancy/commit/c6d59d8))
+- Keep path canonicals, sitemaps and social image URLs consistent ([607cfc9](https://github.com/tberk/nuxt-tenancy/commit/607cfc9))
+- Explain request handling changes in the 0.6 upgrade guide ([2095083](https://github.com/tberk/nuxt-tenancy/commit/2095083))
+
+### ✅ Tests
+
+- Move the suite to the public test helpers ([e4329ea](https://github.com/tberk/nuxt-tenancy/commit/e4329ea))
+- Check the disabled snapshot in one mounted document across Vite reloads ([a4060e0](https://github.com/tberk/nuxt-tenancy/commit/a4060e0))
+
+### 🤖 CI
+
+- Cache headless Chromium and run the inspector alongside two test shards ([bd7ff3a](https://github.com/tberk/nuxt-tenancy/commit/bd7ff3a))
+- Run the DevTools inspector separately in release tests ([c0400aa](https://github.com/tberk/nuxt-tenancy/commit/c0400aa))
+
+### ❤️ Contributors
+
+- Tugberk Kilic <kilictugberk@gmail.com>
+- Tuğberk Kılıç <kilictugberk@gmail.com>
+
 ## v0.5.1
 
 [compare changes](https://github.com/tberk/nuxt-tenancy/compare/v0.5.0...v0.5.1)
