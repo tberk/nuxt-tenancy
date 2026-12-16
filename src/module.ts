@@ -312,7 +312,7 @@ export default defineNuxtModule<ModuleOptions>({
     for (const name of Object.values(SCOPE_MIDDLEWARE))
       addRouteMiddleware({ name, path: resolver.resolve('./runtime/app/scope-rule') })
 
-    addImports(['useTenant', 'useTenancy', 'useRequiredTenant'].map(name => ({
+    addImports(['useTenant', 'useTenancy', 'useRequiredTenant', 'useTenancyScopes'].map(name => ({
       name,
       from: resolver.resolve('./runtime/app/composables'),
     })))
