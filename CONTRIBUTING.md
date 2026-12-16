@@ -34,7 +34,7 @@ The playground has two tenants from `nuxt.config.ts`, served at `http://acme.loc
 
 The Tenancy tab of Nuxt DevTools is a small Vite and Vue app in `client/`. `pnpm prepack` builds it into `dist/client` after the module, and `pnpm client:build` builds it alone. In the playground and the tests the module runs from its source and builds the client itself, into the app's build directory, again on each change, so `pnpm dev` needs no extra step: reload the tab to see a change.
 
-The tab's Inspector view reads the app's window, and its Requests view reads `/__tenancy/requests`, where the dev server answers the resolutions it recorded. The server records only in `nuxt dev` with DevTools v4: any other build gets `null` in place of the recorder, so the recording's code is left out of it, which `test/devtools-production.test.ts` checks.
+The tab's Inspector view reads the app's window, its Requests view reads `/__tenancy/requests`, where the dev server answers the resolutions it recorded, and its Tenants view reads `/__tenancy/tenants`, where it answers the tenants to switch to. The server records only in `nuxt dev` with DevTools v4: any other build gets `null` in place of the recorder, so the recording's code is left out of it, which `test/devtools-production.test.ts` checks.
 
 DevTools turns itself off under a test runner, which sets `TEST`, `VITEST` and `NODE_ENV=test`. The tests that open the tab clear them for the dev server and set `devtools.disableAuthorization`.
 

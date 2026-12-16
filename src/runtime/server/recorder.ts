@@ -1,5 +1,5 @@
-import { DEVTOOLS_REPORT_KEY, DEVTOOLS_REQUESTS_ENDPOINT, DEVTOOLS_REQUESTS_LIMIT } from '../shared/devtools'
-import type { DevtoolsOutcome, DevtoolsRequest, DevtoolsScopeReport, DevtoolsScopeSource } from '../shared/devtools'
+import { DEVTOOLS_REPORT_KEY, DEVTOOLS_REQUESTS_ENDPOINT, DEVTOOLS_REQUESTS_LIMIT, DEVTOOLS_TENANTS_ENDPOINT } from '../shared/devtools'
+import type { DevtoolsOutcome, DevtoolsRequest, DevtoolsScopeReport, DevtoolsScopeSource, DevtoolsSeenTenant } from '../shared/devtools'
 import { isInScope, isTenancyScope } from '../shared/scope'
 import type { Tenancy, TenantResolverName } from '../shared/types'
 import type { LookedUpTenant, TenantLookupSource } from './lookup'
@@ -59,7 +59,7 @@ export interface RecordedRequest {
  * it or records anything.
  */
 export interface Recorder {
-  /** Whether a path below the app's base URL is the endpoint of the Requests view. */
+  /** Whether a path below the app's base URL is an endpoint of the tab: of its Requests or its Tenants view. */
   isEndpoint: (path: string) => boolean
   /** Starts the recording of a request that is about to be resolved. */
   start: (request: RecordedRequest) => RequestRecording
@@ -71,6 +71,11 @@ export interface Recorder {
   carried: (tenancy: Tenancy, request: RecordedRequest) => RequestRecording
   /** The requests that are kept, newest first, and how many were recorded in all. */
   list: () => { recorderId: string, requests: DevtoolsRequest[], total: number, limit: number }
+  /**
+   * The tenants of the requests that are kept, newest first, each once by
+   * its id, resolver, host and path prefix.
+   */
+  tenants: () => DevtoolsSeenTenant[]
 }
 
 export interface RecorderOptions {
@@ -205,7 +210,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   }
 
   return {
-    isEndpoint: path => path === DEVTOOLS_REQUESTS_ENDPOINT,
+    isEndpoint: path => path === DEVTOOLS_REQUESTS_ENDPOINT || path === DEVTOOLS_TENANTS_ENDPOINT,
     start: request => record(request, false).recording,
     carried(tenancy, request) {
       const known = dispatched.get(tenancy)
@@ -221,6 +226,19 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       return recording
     },
     list: () => ({ recorderId, requests: requests.toReversed(), total, limit }),
+    tenants() {
+      const seen = new Map<string, DevtoolsSeenTenant>()
+      for (let index = requests.length - 1; index >= 0; index--) {
+        const tenancy = requests[index]!.tenancy
+        if (tenancy?.state !== 'tenant' || !tenancy.host)
+          continue
+        const tenant: DevtoolsSeenTenant = { tenantId: tenancy.tenantId, resolver: tenancy.resolver, host: tenancy.host, pathPrefix: tenancy.pathPrefix ?? null }
+        const key = JSON.stringify([tenant.tenantId, tenant.resolver, tenant.host, tenant.pathPrefix])
+        if (!seen.has(key))
+          seen.set(key, tenant)
+      }
+      return [...seen.values()]
+    },
   }
 }
 

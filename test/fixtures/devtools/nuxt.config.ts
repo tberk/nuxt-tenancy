@@ -4,7 +4,7 @@ import NuxtTenancy from '../../../src/module'
 // shape of the playground: tenants on subdomains with public and server-only
 // data, one that only the lookup resolver knows, a reserved subdomain, and
 // pages scoped by route rules, by page meta and by both. It adds tenants in
-// the path, and every page is scoped to tenants by a '/**' rule, which the
+// the path and on a custom domain, and every page is scoped to tenants by a '/**' rule, which the
 // tab's URLs must pass.
 export default defineNuxtConfig({
   // Nuxt adds DevTools after the modules of the app, unless the app lists it.
@@ -27,7 +27,10 @@ export default defineNuxtConfig({
       { id: 'acme', public: { name: 'Acme', color: '#e11d48' }, plan: 'secret-plan' },
       { id: 'globex', public: { name: 'Globex', color: '#2563eb' }, plan: 'secret-plan' },
     ],
-    resolvers: ['subdomain', 'lookup', 'path'],
+    // A custom domain that does not resolve on this machine, which the
+    // Tenants view opens through the development override.
+    customDomains: { 'acme.test': 'acme' },
+    resolvers: ['customDomain', 'subdomain', 'lookup', 'path'],
     reservedSubdomains: ['admin'],
     ignorePaths: ['/_lookups'],
   },

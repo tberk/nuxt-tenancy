@@ -131,3 +131,18 @@ export function useHost(parent: Window | null = window.parent): HostConnection {
   onScopeDispose(stop)
   return { snapshot, problem }
 }
+
+/**
+ * The window the app is open in, which a switch of tenant navigates: the
+ * window that holds the snapshot, or the top window when none does, as on a
+ * host whose pages are all a 404.
+ */
+export function getAppWindow(parent: Window | null = window.parent): Window {
+  if (parent && parent !== window) {
+    for (const target of getAppWindows(parent)) {
+      if (typeof readHost(target) !== 'string')
+        return target
+    }
+  }
+  return window.top ?? window
+}

@@ -28,6 +28,12 @@ describe('the DevTools tab in a production build', async () => {
     expect(res.body).not.toContain('"requests"')
   })
 
+  it.each(['acme.localhost', 'localhost', 'initech.localhost'])('has no endpoint of the Tenants view on %s', async (host) => {
+    const res = await fetchWithHost('/__tenancy/tenants', host)
+    expect(res.status).toBe(404)
+    expect(res.body).not.toContain('"seen"')
+  })
+
   it('records nothing', async () => {
     // A request that `nuxt dev` would record leaves no function for the app
     // to report to, which is how a recorded request is told apart.
@@ -44,7 +50,7 @@ describe('the DevTools tab in a production build', async () => {
       if (!/\.(?:m?js|json|html|css)$/.test(file))
         continue
       const contents = await readFile(file, 'utf8')
-      for (const marker of ['__NUXT_TENANCY_DEVTOOLS__', '__tenancy/devtools', 'nuxt-tenancy:devtools', '__tenancy/requests', '_tenancyDevtoolsReport', 'unknown-host', 'out-of-scope'])
+      for (const marker of ['__NUXT_TENANCY_DEVTOOLS__', '__tenancy/devtools', 'nuxt-tenancy:devtools', '__tenancy/requests', '__tenancy/tenants', '_tenancyDevtoolsReport', 'unknown-host', 'out-of-scope'])
         expect(contents.includes(marker), `${file} contains "${marker}"`).toBe(false)
     }
   })
