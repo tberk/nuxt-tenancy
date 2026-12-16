@@ -1,3 +1,12 @@
+<script setup lang="ts">
+const scopes = useTenancyScopes()
+</script>
+
 <template>
-  <NuxtPage />
+  <div>
+    <p id="scopes">
+      {{ scopes.rule ?? '-' }}/{{ scopes.page ?? '-' }}
+    </p>
+    <NuxtPage />
+  </div>
 </template>

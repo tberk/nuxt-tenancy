@@ -55,6 +55,7 @@ describe('the tenancy route rule on pages', async () => {
 
   describe('on a server render', () => {
     it('needs the host inside the scope of the rule and of the page', async () => {
+      expect(text(await fetchWithHost('/zone/open', 'acme.localhost'), 'scopes')).toBe('tenant/any')
       // The rule says 'tenant' and the page 'any': the page cannot widen it.
       expect((await fetchWithHost('/zone/open', 'acme.localhost', { headers: html })).status).toBe(200)
       expect((await fetchWithHost('/zone/open', 'localhost', { headers: html })).status).toBe(404)
@@ -244,8 +245,10 @@ describe('the tenancy route rule on pages', async () => {
     it('navigates to the pages inside the scope of a rule', async () => {
       const tenant = await openPage('/links', 'acme.localhost')
       await follow(tenant.page, 'dashboard', 'dashboard')
+      expect(await tenant.page.textContent('#scopes')).toBe('tenant/-')
       expect((await tenant.page.textContent('#tenant'))?.trim()).toBe('acme')
       await backToLinks(tenant.page)
+      expect(await tenant.page.textContent('#scopes')).toBe('-/-')
       await follow(tenant.page, 'pricing', 404)
       expect(tenant.messages.filter(text => /hydration/i.test(text))).toEqual([])
       await tenant.page.close()
@@ -264,6 +267,7 @@ describe('the tenancy route rule on pages', async () => {
     })
 
     it('needs the host inside the scope of the rule and of the page', async () => {
+      expect(text(await fetchWithHost('/zone/open', 'acme.localhost'), 'scopes')).toBe('tenant/any')
       const apex = await openPage('/links', 'localhost')
       await follow(apex.page, 'zone-open', 404)
       await apex.page.close()
