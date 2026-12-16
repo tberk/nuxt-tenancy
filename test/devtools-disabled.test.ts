@@ -33,8 +33,13 @@ describe('the DevTools tab with DevTools turned off', async () => {
   it('publishes no snapshot', async () => {
     const page = await createPage()
     await page.goto(urlWithHost('/', 'acme.localhost'), { waitUntil: 'hydration' })
-    expect(await page.textContent('#tenant')).toContain('acme:Acme')
-    expect(await page.evaluate(() => '__NUXT_TENANCY_DEVTOOLS__' in window)).toBe(false)
+    // Vite can reload the page after dependency optimisation. Check both
+    // values in the same hydrated document, even across a reload.
+    await page.waitForFunction(() => {
+      const app = document.querySelector('#__nuxt') as { __vue_app__?: unknown } | null
+      return app?.__vue_app__ && document.querySelector('#tenant')?.textContent?.includes('acme:Acme')
+        && !('__NUXT_TENANCY_DEVTOOLS__' in window)
+    })
     await page.close()
   })
 
