@@ -166,11 +166,12 @@ export default defineEventHandler(async (event) => {
   const url = getURL(event)
   // A request URL that does not parse is not one of the ignored paths.
   const pathname = url?.pathname ?? ''
+  const tenantPath = usesPath ? dispatcher.appPath(pathname) : pathname
 
   // Route caches vary by the header, so a value from a client must not stay.
   let segment: string | null = null
   if (usesPath) {
-    segment = readPathSegment(pathname, readHeader(event, PATH_TENANT_HEADER))
+    segment = readPathSegment(tenantPath, readHeader(event, PATH_TENANT_HEADER))
     dispatcher.setRequestHeader(event, PATH_TENANT_HEADER, null)
   }
 
@@ -248,7 +249,7 @@ export default defineEventHandler(async (event) => {
     // The error page is requested by its own path, with no prefix to remove.
     // The dispatched request runs the hook, as it carries the tenant.
     if (!isErrorPage)
-      return dispatcher.dispatch(event, stripPathPrefix(pathname, result.tenancy.pathPrefix), found)
+      return dispatcher.dispatch(event, stripPathPrefix(tenantPath, result.tenancy.pathPrefix), found)
     dispatcher.setRequestHeader(event, PATH_TENANT_HEADER, result.tenancy.pathPrefix.slice(1))
     dispatcher.setBaseURL(event, found)
   }

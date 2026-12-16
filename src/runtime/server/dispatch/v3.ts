@@ -8,11 +8,12 @@ import { serverFetch } from 'nitro'
 // @ts-ignore
 import { useRuntimeConfig } from 'nitro/runtime-config'
 import { PATH_TENANT_HEADER, prefixLocation, withPathBase } from '../../shared/resolve'
+import { stripBase } from '../../shared/scope'
 import { readCarried } from './types'
 import type { PathDispatcher } from './types'
 
 // Typed here, as the imports have types only when Nitro v3 is installed.
-const fetchInProcess = serverFetch as (path: string, init: Request, context: Record<string, unknown>) => Promise<Response>
+const fetchInProcess = serverFetch as (path: string, init: Request | RequestInit, context: Record<string, unknown>) => Promise<Response>
 interface AppConfig { baseURL?: string, cdnURL?: string }
 const getRuntimeConfig = useRuntimeConfig as () => { app: AppConfig }
 
@@ -33,6 +34,9 @@ function getOwnApp(): AppConfig {
 }
 
 const dispatcher: PathDispatcher = {
+  appPath: pathname => stripBase(pathname, getOwnApp().baseURL),
+  fetch: (path, init) => pathApp.exit(() => fetchInProcess(path, init, {})),
+
   // A request from the network starts with an empty context. One that was
   // dispatched below, or fetched in-process while rendering a page of the
   // tenant, starts with the context it was given.
@@ -43,10 +47,10 @@ const dispatcher: PathDispatcher = {
     const base = app.baseURL || '/'
     const context = event.context as { nuxt?: unknown }
     // h3 v2 finds the route before any middleware runs, so the request is
-    // handled again as a new one, as Nuxt does for its own base URL. `nuxt`
-    // tells Nuxt that its base URL is removed already.
+    // handled again as a new one. Keep the app mount in the request URL
+    // and remove only the tenant prefix.
     const res = await pathApp.run(withPathBase(app, found.tenancy.pathPrefix), () =>
-      fetchInProcess(pathname + (event.url?.search ?? ''), event.req, { nuxt: context.nuxt, tenancy: found.tenancy, tenant: found.tenant }))
+      fetchInProcess(base.replace(/\/+$/, '') + pathname + (event.url?.search ?? ''), event.req, { nuxt: context.nuxt, tenancy: found.tenancy, tenant: found.tenant }))
 
     const location = res.headers.get('location')
     const prefixed = location === null ? null : prefixLocation(location, found.tenancy.pathPrefix, base)
