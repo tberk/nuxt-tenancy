@@ -4,6 +4,9 @@ packages:
 allowBuilds:
   esbuild: true
 
+patchedDependencies:
+  changelogen@0.6.2: patches/changelogen@0.6.2.patch
+
 permissions:
   nuxt-site-config:
     skills: true

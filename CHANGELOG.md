@@ -46,8 +46,7 @@
 
 ### ❤️ Contributors
 
-- Tugberk Kilic <kilictugberk@gmail.com>
-- Tuğberk Kılıç <kilictugberk@gmail.com>
+- Tuğberk Kılıç ([@tberk](https://github.com/tberk))
 
 ## v0.5.1
 
@@ -85,7 +84,7 @@
 
 ### ❤️ Contributors
 
-- Tugberk Kilic <kilictugberk@gmail.com>
+- Tuğberk Kılıç ([@tberk](https://github.com/tberk))
 
 ## v0.5.0
 
@@ -126,7 +125,7 @@
 
 ### ❤️ Contributors
 
-- Tugberk Kilic <kilictugberk@gmail.com>
+- Tuğberk Kılıç ([@tberk](https://github.com/tberk))
 
 ## v0.4.0
 
@@ -159,7 +158,7 @@
 
 ### ❤️ Contributors
 
-- Tugberk Kilic <kilictugberk@gmail.com>
+- Tuğberk Kılıç ([@tberk](https://github.com/tberk))
 
 ## v0.3.0
 
@@ -179,7 +178,7 @@
 
 ### ❤️ Contributors
 
-- Tugberk Kilic <kilictugberk@gmail.com>
+- Tuğberk Kılıç ([@tberk](https://github.com/tberk))
 
 ## v0.2.0
 
@@ -201,7 +200,7 @@
 
 ### ❤️ Contributors
 
-- Tugberk Kilic <kilictugberk@gmail.com>
+- Tuğberk Kılıç ([@tberk](https://github.com/tberk))
 
 ## v0.1.1
 
@@ -231,7 +230,7 @@
 
 ### ❤️ Contributors
 
-- Tugberk Kilic <kilictugberk@gmail.com>
+- Tuğberk Kılıç ([@tberk](https://github.com/tberk))
 
 ## v0.1.0
 

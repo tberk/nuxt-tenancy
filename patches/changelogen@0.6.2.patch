@@ -1,0 +1,54 @@
+diff --git a/dist/chunks/github.mjs b/dist/chunks/github.mjs
+index 9bc845ab73ee35f40cec50b624d92001ce5a418c..26970a8cd4cd0cb52b07bf66f8a1e7ab91527f58 100644
+--- a/dist/chunks/github.mjs
++++ b/dist/chunks/github.mjs
+@@ -75,7 +75,7 @@ async function githubMain(args) {
+     }
+     await githubRelease(config, {
+       version: release.version,
+-      body: release.body
++      body: release.body.replace(/^(?=\[compare changes\]\(|### )/m, "## 👉 Changelog\n\n")
+     });
+   }
+ }
+diff --git a/dist/shared/changelogen.D-9f3HTX.mjs b/dist/shared/changelogen.D-9f3HTX.mjs
+index dd70b3f4651f1691c1f4e4cb22862079f8c02c05..e300bb987d644819d0a5ba75fa144c94060676c9 100644
+--- a/dist/shared/changelogen.D-9f3HTX.mjs
++++ b/dist/shared/changelogen.D-9f3HTX.mjs
+@@ -40,7 +40,7 @@ async function getCurrentGitStatus(cwd) {
+ }
+ async function getGitDiff(from, to = "HEAD", cwd) {
+   const r = execCommand(
+-    `git --no-pager log "${from ? `${from}...` : ""}${to}" --pretty="----%n%s|%h|%an|%ae%n%b" --name-status`,
++    `git --no-pager log "${from ? `${from}...` : ""}${to}" --pretty="----%n%s|%h|%aN|%aE%n%b" --name-status`,
+     cwd
+   );
+   return r.split("----\n").splice(1).map((line) => {
+@@ -329,6 +329,11 @@ async function generateMarkDown(commits, config) {
+     [..._authors.keys()].map(async (authorName) => {
+       const meta = _authors.get(authorName);
+       for (const email of meta.email) {
++        const login = email?.match(/^(?:\d+\+)?([a-z\d-]+)@users\.noreply\.github\.com$/i)?.[1];
++        if (login) {
++          meta.github = login;
++          break;
++        }
+         const { user } = await fetch(`https://ungh.cc/users/find/${email}`).then((r) => r.json()).catch(() => ({ user: null }));
+         if (user) {
+           meta.github = user.username;
+@@ -337,7 +342,14 @@ async function generateMarkDown(commits, config) {
+       }
+     })
+   );
+-  const authors = [..._authors.entries()].map((e) => ({ name: e[0], ...e[1] }));
++  const logins = new Set();
++  const authors = [..._authors.entries()].map((e) => ({ name: e[0], ...e[1] })).filter(({ github }) => {
++    if (!github) return true;
++    const login = github.toLowerCase();
++    if (logins.has(login)) return false;
++    logins.add(login);
++    return true;
++  });
+   if (authors.length > 0 && !config.noAuthors) {
+     markdown.push(
+       "",
