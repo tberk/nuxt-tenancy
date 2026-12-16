@@ -22,6 +22,23 @@ interface SiteConfigEvent {
 }
 
 /**
+ * Replace only the request origin that nuxt-site-config adds in its request
+ * hook. At the same priority (SiteConfigPriority.nitro), this later entry
+ * wins over that origin but leaves configured URLs and app overrides alone.
+ */
+export function applyApexSiteConfig(event: SiteConfigEvent, tenancy: Extract<Tenancy, { state: 'apex' }>, rawHost: string | null): void {
+  const context: SiteConfigContext = event.context
+  if (import.meta.prerender || typeof context.siteConfig?.push !== 'function')
+    return
+
+  context.siteConfig.push({
+    _context: 'nuxt-tenancy',
+    _priority: -4,
+    url: getOrigin(event, context, tenancy.overridden?.host ?? tenancy.host, rawHost),
+  })
+}
+
+/**
  * Apply the tenant to the request's site config, when `nuxt-site-config` is
  * installed: `url` is the origin the tenant was requested on, with the prefix
  * of a tenant in the path, and the tenant's `site` field goes on top.

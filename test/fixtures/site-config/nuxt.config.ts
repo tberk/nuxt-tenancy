@@ -21,6 +21,7 @@ export default defineNuxtConfig({
   compatibilityDate: 'latest',
   tenancy: {
     rootDomains: ['localhost'],
+    reservedSubdomains: ['admin'],
     customDomains: { 'acme.io': 'acme' },
     tenants: [
       { id: 'acme', site: { url: 'https://acme.io', name: 'Acme', indexable: false, theme: 'red' } },
