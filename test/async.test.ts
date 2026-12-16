@@ -12,6 +12,14 @@ describe('lookup resolver', async () => {
     rootDir: fileURLToPath(new URL('./fixtures/async', import.meta.url)),
   })
 
+  it('asks lookup about the bare root before falling back to the apex', async () => {
+    const res = await fetchWithHost('/api/tenant', 'localhost')
+    expect(JSON.parse(res.body).tenancy).toMatchObject({ state: 'apex', rootDomain: 'localhost' })
+    // Read the counter through a configured tenant so this request cannot increment it.
+    const counts = await fetchWithHost('/api/calls', 'acme.localhost')
+    expect(JSON.parse(counts.body).localhost).toBe(1)
+  })
+
   it('resolves a tenant with data from server/tenancy.ts', async () => {
     const res = await fetchWithHost('/api/tenant', 'initech.localhost')
     expect(res.status).toBe(200)

@@ -180,7 +180,7 @@ export interface TenancyCacheOptions {
    * all tenants, or sets its own cache key.
    *
    * Also turns off the sitemap cache of `@nuxtjs/sitemap`, which is keyed by
-   * headers that do not tell tenants apart. Cache sitemaps with route rules.
+   * headers that do not tell tenants apart.
    *
    * @default true
    */
