@@ -12,7 +12,7 @@ import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getPathSegment, PATH_TENANT_HEADER, stripPathPrefix } from '../shared/resolve'
 import { getScopePath, isInScope, OUT_OF_SCOPE_KEY, stripBase } from '../shared/scope'
 import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
-import { applyTenantSiteConfig } from './site-config'
+import { applyApexSiteConfig, applyTenantSiteConfig } from './site-config'
 import type { PathTenancy } from './dispatch/types'
 import { getOptions } from './options'
 import { callTenancyHook, readRequestHost, resolveHost, resolveRequest, toResolutionError } from './resolver'
@@ -246,8 +246,12 @@ export default defineEventHandler(async (event) => {
     dispatcher.setBaseURL(event, found)
   }
 
-  if (result.tenant && result.tenancy.state === 'tenant' && options.siteConfig)
-    applyTenantSiteConfig(event, result.tenant, result.tenancy, result.rawHost)
+  if (options.siteConfig) {
+    if (result.tenant && result.tenancy.state === 'tenant')
+      applyTenantSiteConfig(event, result.tenant, result.tenancy, result.rawHost)
+    else if (result.tenancy.state === 'apex')
+      applyApexSiteConfig(event, result.tenancy, result.rawHost)
+  }
 
   // The request goes on with its tenant, as one for a path that does not
   // exist does, and gets its 404 after all other middleware. The hook is for

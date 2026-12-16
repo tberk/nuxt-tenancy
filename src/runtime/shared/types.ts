@@ -136,8 +136,9 @@ export interface ModuleOptions {
   /**
    * Set the site config of `nuxt-site-config` (part of Nuxt SEO) per request
    * from the tenant: its `url` becomes the origin the tenant was requested on,
-   * and the tenant's `site` field is applied on top. Does nothing when
-   * `nuxt-site-config` is not installed.
+   * and the tenant's `site` field is applied on top. On the apex, its aliases
+   * and reserved subdomains, the resolved host supplies the fallback URL.
+   * Does nothing when `nuxt-site-config` is not installed.
    *
    * @default true
    */

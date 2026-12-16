@@ -24,6 +24,11 @@ describe('nuxt-site-config', async () => {
     expect(await getSite('localhost')).toMatchObject({ url: 'https://example.com', name: 'Example', description: 'The apex' })
   })
 
+  it('keeps the configured URL on apex aliases and reserved hosts', async () => {
+    for (const host of ['www.localhost', 'admin.localhost'])
+      expect(await getSite(host)).toMatchObject({ url: 'https://example.com' })
+  })
+
   it('sets the url to the origin the tenant was requested on', async () => {
     expect(await getSite('globex.localhost')).toMatchObject({ url: 'http://globex.localhost', name: 'Example' })
     expect(await getSite('GLOBEX.localhost:3000')).toMatchObject({ url: 'http://globex.localhost:3000' })
