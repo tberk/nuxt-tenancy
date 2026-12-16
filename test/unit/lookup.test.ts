@@ -263,6 +263,21 @@ describe('createTenantLookup', () => {
   describe('invalidation', () => {
     const path = (segment: string) => ({ rootDomain: 'example.com', subdomain: null, path: segment })
 
+    it('drops a cached miss by address when a tenant is created', async () => {
+      const rows = new Map([['globex.io', 'globex']])
+      const resolve = vi.fn((host: string) => rows.get(host) ?? null)
+      const cache = createTenantLookup({ resolve })
+      expect(await cache.lookup('globex.io', event)).toBe('globex')
+      expect(await cache.lookup('acme.io', event)).toBeNull()
+      rows.set('acme.io', 'acme')
+      await cache.invalidate({ id: 'acme' })
+      expect(await cache.lookup('acme.io', event)).toBeNull()
+      await cache.invalidate({ host: 'acme.io' })
+      expect(await cache.lookup('acme.io', event)).toBe('acme')
+      expect(await cache.lookup('globex.io', event)).toBe('globex')
+      expect(resolve).toHaveBeenCalledTimes(3)
+    })
+
     it('drops a host so the resolver is asked again', async () => {
       const resolve = vi.fn().mockReturnValueOnce('acme').mockReturnValueOnce(null)
       const lookup = createTenantLookup({ resolve })

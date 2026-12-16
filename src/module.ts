@@ -216,9 +216,7 @@ export default defineNuxtModule<ModuleOptions>({
     // @nuxtjs/sitemap keeps its own cache of sitemaps, keyed by the first
     // `X-Forwarded-Host` value or else the `Host` header. Any client can send
     // the first, and with the header resolver the second is the same for all
-    // tenants, so one tenant's sitemap could be served to another. Its cache
-    // is turned off, and sitemap routes are cached with route rules instead,
-    // which vary by the headers the tenant is resolved from.
+    // tenants, so one tenant's sitemap could be served to another.
     if (cacheOptions.varyByHost) {
       nuxt.hook('modules:done', () => {
         if (!hasNuxtModule('@nuxtjs/sitemap') || nuxt.options.dev)
@@ -237,7 +235,7 @@ export default defineNuxtModule<ModuleOptions>({
           else
             logger.warn('Could not turn off the sitemap cache of @nuxtjs/sitemap, which can serve one tenant\'s sitemap to another. Set `sitemap.cacheMaxAgeSeconds` to 0 in nuxt.config.')
         })
-        logger.info('The sitemap cache of @nuxtjs/sitemap is turned off, as it is not kept apart per tenant. To cache sitemaps, add `swr` route rules for the sitemap routes.')
+        logger.info('The sitemap cache of @nuxtjs/sitemap is turned off, as it is not kept apart per tenant.')
       })
     }
 
