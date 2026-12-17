@@ -85,8 +85,8 @@ export function toSnapshot(state: TenancyState | null, route: SnapshotRoute | un
  * still be on the page before, so it is not asked for its current route. A
  * 404 of a route outside its scope, from the server or the app, and Nuxt's
  * own for a URL that no page matches both carry the path, without the base
- * URL or the prefix of a tenant in the path, and the router resolves it as it
- * would a navigation. Any other error hides its route.
+ * URL. The router resolves it as it would a navigation. Any other error
+ * hides its route.
  */
 function findErrorRoute(error: unknown, router: Pick<Router, 'resolve'> | undefined): SnapshotRoute | undefined {
   const path = (error as { data?: { path?: unknown } | null }).data?.path

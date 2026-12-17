@@ -3,6 +3,11 @@ import type { RequestEvent } from 'nuxt/server'
 
 declare const event: RequestEvent
 const tenant: Tenant = requireTenant(event)
+const tenancy = getTenancy(event)
+if (tenancy?.state === 'tenant') {
+  // @ts-expect-error tenants have no path prefix
+  void tenancy.pathPrefix
+}
 tenant.public.name.toUpperCase()
 event.context.tenant?.private.plan.toUpperCase()
 getTenant(event)?.private.plan.toUpperCase()

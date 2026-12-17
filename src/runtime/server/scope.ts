@@ -16,8 +16,5 @@ export default defineEventHandler((event) => {
   const path = context[OUT_OF_SCOPE_KEY]
   if (typeof path !== 'string')
     return
-  // A request of a tenant in the path is handled a second time with the same
-  // context on Nitro v2, and has been answered by then.
-  context[OUT_OF_SCOPE_KEY] = undefined
   throw createError({ status: 404, statusText: `Page not found: ${path}`, data: { path } })
 })

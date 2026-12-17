@@ -2,9 +2,27 @@
 // built, and is not a dependency of this package.
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
-import { defineCachedFunction, useStorage } from 'nitropack/runtime'
+import { defineCachedFunction, useNitroApp, useStorage } from 'nitropack/runtime'
 import type { NitroRuntime } from './types'
 
-const runtime = { useStorage, defineCachedFunction } as unknown as NitroRuntime
+const runtime: NitroRuntime = {
+  useStorage,
+  defineCachedFunction,
+  fetch: (path, init) => useNitroApp().localFetch(path, init),
+  setRequestHeader(event, name, value) {
+    // nuxt/server wraps the h3 v1 event. Nitro reads the Node headers for caching.
+    const node = ((event as { '~app'?: unknown })['~app'] ?? event) as {
+      node: { req: { headers: Record<string, string | string[] | undefined> } }
+      _headers?: unknown
+    }
+    if (value === null)
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      delete node.node.req.headers[name]
+    else
+      node.node.req.headers[name] = value
+    // h3 keeps a copy of the headers once they are read.
+    node._headers = undefined
+  },
+}
 
 export default runtime

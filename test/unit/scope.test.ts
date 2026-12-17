@@ -3,7 +3,7 @@ import { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope
 import type { Tenancy } from '../../src/runtime/shared'
 
 const tenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.example.com', resolver: 'subdomain' }
-const pathTenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'example.com', resolver: 'path', pathPrefix: '/acme' }
+const customTenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.test', resolver: 'customDomain' }
 const apex: Tenancy = { state: 'apex', tenantId: null, host: 'example.com', rootDomain: 'example.com' }
 const www: Tenancy = { state: 'apex', tenantId: null, host: 'www.example.com', rootDomain: 'example.com', subdomain: 'www' }
 const reserved: Tenancy = { state: 'apex', tenantId: null, host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin', reserved: true }
@@ -11,13 +11,13 @@ const unknown: Tenancy = { state: 'unknown', tenantId: null, host: 'evil.test', 
 
 describe('isInScope', () => {
   it.each([undefined, null, 'any'])('serves every request with the scope %j', (scope) => {
-    for (const tenancy of [tenant, pathTenant, apex, www, reserved, unknown])
+    for (const tenancy of [tenant, customTenant, apex, www, reserved, unknown])
       expect(isInScope(scope, tenancy)).toBe(true)
   })
 
   it('serves "tenant" to tenants, however they were found', () => {
     expect(isInScope('tenant', tenant)).toBe(true)
-    expect(isInScope('tenant', pathTenant)).toBe(true)
+    expect(isInScope('tenant', customTenant)).toBe(true)
     for (const tenancy of [apex, www, reserved, unknown])
       expect(isInScope('tenant', tenancy)).toBe(false)
   })
@@ -25,7 +25,7 @@ describe('isInScope', () => {
   it('serves "apex" to the root domains and their apex subdomains', () => {
     expect(isInScope('apex', apex)).toBe(true)
     expect(isInScope('apex', www)).toBe(true)
-    for (const tenancy of [tenant, pathTenant, reserved, unknown])
+    for (const tenancy of [tenant, customTenant, reserved, unknown])
       expect(isInScope('apex', tenancy)).toBe(false)
   })
 

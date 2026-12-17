@@ -1,10 +1,10 @@
 import { DEVTOOLS_VERSION } from '../../src/runtime/shared/devtools'
 import type { DevtoolsSeenTenant, DevtoolsSnapshot, DevtoolsTenantsResponse } from '../../src/runtime/shared/devtools'
-import { isValidLabel, normalizeHost } from '../../src/runtime/shared/host'
+import { normalizeHost } from '../../src/runtime/shared/host'
 import { resolveOptions } from '../../src/runtime/shared/options'
-import { getPathRoot, getPathSegment, resolveTenant, runResolver } from '../../src/runtime/shared/resolve'
+import { resolveTenant } from '../../src/runtime/shared/resolve'
 import { OVERRIDE_ENDPOINT, parseOverride } from '../../src/runtime/shared/override'
-import type { ResolvedTenancyOptions, Tenancy } from '../../src/runtime/shared/types'
+import type { ResolvedTenancyOptions, Tenancy, TenantResolverName } from '../../src/runtime/shared/types'
 
 /** Where the app is open: the tab's own location, which is on the same origin. */
 export interface AppLocation {
@@ -16,18 +16,16 @@ export interface AppLocation {
 /** How a way opens its tenant: a link to a host of this machine, or the development override on this host. */
 export type WayVia = 'link' | 'override'
 
-/** One way to open a tenant, or the apex: a host, a host and a path prefix, or a value of the tenant header. */
+/** One way to open a tenant, or the apex: a host or a value of the tenant header. */
 export interface Way {
   key: string
-  kind: 'apex' | 'subdomain' | 'path' | 'customDomain' | 'header' | 'host'
-  /** What it opens, as `acme.localhost`, `localhost/acme` or `x-tenant-id: acme`. */
+  kind: 'apex' | 'subdomain' | 'customDomain' | 'header' | 'host'
+  /** What it opens, as `acme.localhost` or `x-tenant-id: acme`. */
   label: string
   /** How it opens, or `null` when it cannot: the host is not on this machine and the override is off. */
   via: WayVia | null
   /** The URL that opens it, or `null` when it cannot be opened from here. */
   href: string | null
-  /** Whether keeping the page path would select a path tenant. */
-  opensHome: boolean
   /** Whether the page is on it now. */
   current: boolean
 }
@@ -49,7 +47,7 @@ export interface SwitchModel {
   rows: SwitchRow[]
   /** The development override of this host, in a sentence with a link that clears it, or `null` without one. */
   override: { text: string, clearHref: string } | null
-  /** The page path below the base URL and a tenant's prefix. */
+  /** The page path below the base URL. */
   path: string
   /** Whether the path is that of the page, which the tab has only with a snapshot. */
   keepsPath: boolean
@@ -84,18 +82,13 @@ function getOrigin(location: AppLocation, host: string): string {
   return `${location.protocol}//${host}${location.port ? `:${location.port}` : ''}`
 }
 
-/**
- * A path below the base URL and the prefix of a tenant in the path:
- * `/base/acme/dashboard` for `/dashboard`, and `/base/acme` for `/`.
- */
-export function joinTargetPath(base: string, prefix: string | null | undefined, path: string): string {
-  const rest = path.replace(/^\/+/, '')
-  const below = prefix ? `${prefix.replace(/^\/+/, '')}${rest ? `/${rest}` : ''}` : rest
-  return `${base}${below}`
+/** The route below the app base, which always ends with a slash. */
+export function joinTargetPath(base: string, path: string): string {
+  return base + path.replace(/^\/+/, '')
 }
 
 /**
- * The root domain that subdomain and path tenants open on: the one the page
+ * The root domain that subdomain tenants open on: the one the page
  * is on when it is on this machine, else the first on this machine, else the
  * one the page is on, else the first.
  */
@@ -113,7 +106,6 @@ interface Target {
   label: string
   /** The host to open, or under a header value, to resolve as. */
   host: string | null
-  prefix?: string | null
   header?: string
 }
 
@@ -133,22 +125,6 @@ function routingOptions(data: DevtoolsTenantsResponse): ResolvedTenancyOptions {
   })
 }
 
-function maySelectPathTenant(options: ResolvedTenancyOptions, host: string, header: string | undefined, path: string): boolean {
-  const segment = getPathSegment(path)
-  if (!segment || !options.resolvers.includes('path') || !getPathRoot(host, options))
-    return false
-  for (const name of options.resolvers) {
-    if (name === 'lookup')
-      continue
-    const match = runResolver(name, host, options, { header, path: segment })
-    if (name === 'path')
-      return match !== null
-    if (match !== null)
-      return false
-  }
-  return false
-}
-
 /**
  * Works out the Tenants view. A way to a host on this machine is a link to
  * it, which goes through the override endpoint of that host to clear an
@@ -163,32 +139,30 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
   const current = getCurrent(snapshot)
   const keepsPath = Boolean(snapshot?.route)
   const path = snapshot?.route?.path ?? '/'
+  const to = joinTargetPath(base, path)
   const root = pickRootDomain(options.rootDomains, location.hostname)
-  const uses = (resolver: string) => options.resolvers.includes(resolver as never)
+  const uses = (resolver: TenantResolverName) => options.resolvers.includes(resolver)
 
-  function overrideURL(query: Record<string, string>, to: string): string {
+  function overrideURL(query: Record<string, string>): string {
     const params = new URLSearchParams({ ...query, to })
     return `${getOrigin(location, location.hostname)}${base}${OVERRIDE_ENDPOINT.slice(1)}?${params.toString().replace(/^clear=&/, 'clear&')}`
   }
 
   function matchesDestination(target: Target, tenantId: string | null): boolean {
-    const result = resolveTenant(target.host ?? location.hostname, routing, { header: target.header, path: target.prefix?.slice(1) })
+    const result = resolveTenant(target.host ?? location.hostname, routing, { header: target.header })
     if (target.kind === 'apex')
       return result.state === 'apex'
     return result.state === 'tenant' && result.tenantId === tenantId && result.resolver === target.kind
   }
 
   function toWay(target: Target, tenantId: string | null): Way {
-    const host = target.host ?? location.hostname
-    const opensHome = !target.prefix && maySelectPathTenant(routing, host, target.header, path)
-    const to = joinTargetPath(base, target.prefix, opensHome ? '/' : path)
-    const key = JSON.stringify([target.kind, target.host, target.prefix ?? null, target.header ?? null])
+    const key = JSON.stringify([target.kind, target.host, target.header ?? null])
     let via: WayVia | null = null
     let href: string | null = null
     if (target.header) {
       if (overrideEnabled) {
         via = 'override'
-        href = overrideURL(target.host ? { host: target.host, header: target.header } : { header: target.header }, to)
+        href = overrideURL(target.host ? { host: target.host, header: target.header } : { header: target.header })
       }
     }
     else if (target.host && (isLocalHost(target.host) || target.host === location.hostname)) {
@@ -199,9 +173,9 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
     }
     else if (target.host && overrideEnabled) {
       via = 'override'
-      href = overrideURL({ host: target.host }, to)
+      href = overrideURL({ host: target.host })
     }
-    return { key, kind: target.kind, label: target.label, via, href, opensHome, current: isCurrentWay(target, tenantId) }
+    return { key, kind: target.kind, label: target.label, via, href, current: isCurrentWay(target, tenantId) }
   }
 
   function isCurrentWay(target: Target, tenantId: string | null): boolean {
@@ -213,7 +187,7 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
       return false
     if (target.header)
       return current.resolver === 'header'
-    return current.resolver !== 'header' && current.host === target.host && (current.pathPrefix ?? null) === (target.prefix ?? null)
+    return current.resolver !== 'header' && current.host === target.host
   }
 
   function byId({ id, addresses }: NonNullable<DevtoolsTenantsResponse['tenants']>[number]): Target[] {
@@ -226,8 +200,6 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
       if (address.domain && uses('customDomain'))
         targets.push({ kind: 'customDomain', label: address.domain, host: address.domain })
     }
-    if (uses('path') && routing.tenants && root && isValidLabel(id))
-      targets.push({ kind: 'path', label: `${root}/${id}`, host: root, prefix: `/${id}` })
     if (uses('header'))
       targets.push(headerTarget(id))
     return targets
@@ -241,8 +213,6 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
   function seenTarget(tenant: DevtoolsSeenTenant): Target {
     if (tenant.resolver === 'header')
       return headerTarget(tenant.tenantId)
-    if (tenant.pathPrefix)
-      return { kind: 'path', label: `${tenant.host}${tenant.pathPrefix}`, host: tenant.host, prefix: tenant.pathPrefix }
     return { kind: 'host', label: tenant.host, host: tenant.host }
   }
 
@@ -288,7 +258,7 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
     const as = [host && `as ${host}`, header && `with ${options.tenantHeader}: ${header}`].filter(Boolean).join(' ')
     override = {
       text: `This browser resolves ${location.hostname} ${as}, through the development override.`,
-      clearHref: overrideURL({ clear: '' }, joinTargetPath(base, current?.state === 'tenant' ? current.pathPrefix : null, path)),
+      clearHref: overrideURL({ clear: '' }),
     }
   }
 
@@ -320,8 +290,7 @@ export function openFreeHost(model: SwitchModel, input: { host: string, header?:
     if (typeof override === 'string')
       return { error: override }
   }
-  const opensHome = maySelectPathTenant(routingOptions(data), host ?? location.hostname, header, model.path)
-  const to = joinTargetPath(data.baseURL, null, opensHome ? '/' : model.path)
+  const to = joinTargetPath(data.baseURL, model.path)
   const endpoint = (origin: string) => `${origin}${data.baseURL}${OVERRIDE_ENDPOINT.slice(1)}`
   const reachable = host !== null && (isLocalHost(host) || host === location.hostname)
   if (!header && reachable) {

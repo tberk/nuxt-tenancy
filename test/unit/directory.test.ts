@@ -155,7 +155,7 @@ describe('static host ownership', () => {
 })
 
 describe('deployment overrides', () => {
-  const capabilities = { lookup: false, path: false, hasTenantList: true }
+  const capabilities = { lookup: false, hasTenantList: true }
   const { index, ...config } = resolveOptions({ rootDomains: ['localhost'], tenants: ['acme', 'globex'] })
 
   it('rebuilds aliases and IDs without retaining old hosts', () => {
@@ -170,13 +170,16 @@ describe('deployment overrides', () => {
     { tenants: false },
     { tenants: [], wildcardSubdomains: true },
     { resolvers: ['lookup'] },
-    { resolvers: ['path'] },
     { trustForwardedHost: true },
     { trustForwardedProto: true },
     { trustForwardedHost: 'true' },
     { rootDomains: ['acme.localhost', 'localhost'] },
   ])('rejects invalid overrides %j', (overrides) => {
     expect(() => resolveDeployment({ ...config, ...overrides }, capabilities, ['host'])).toThrow(TenancyConfigError)
+  })
+
+  it('rejects the removed path resolver even without cached routes', () => {
+    expect(() => resolveDeployment({ ...config, resolvers: ['subdomain', 'path'] }, capabilities, null)).toThrow(/Remove "path".*subdomains or custom domains/)
   })
 
   it('allows absent list representations only when the build omitted the list', () => {

@@ -131,14 +131,6 @@ describe('development override', async () => {
       expect(json(res).tenancy).toMatchObject({ tenantId: 'acme', resolver: 'customDomain' })
     })
 
-    it('resolves a tenant in the path below an overridden root domain', async () => {
-      const res = await fetchWithHost('/acme/api/tenant', 'localhost', { headers: { cookie: cookie({ host: 'example.com' }) } })
-      expect(json(res)).toEqual({
-        tenant: 'acme',
-        tenancy: { state: 'tenant', tenantId: 'acme', host: 'example.com', rootDomain: 'example.com', resolver: 'path', pathPrefix: '/acme', overridden: { host: 'localhost' } },
-      })
-    })
-
     it('resolves an overridden apex', async () => {
       const res = await fetchWithHost('/api/tenant', 'acme.localhost', { headers: { cookie: cookie({ host: 'example.com' }) } })
       expect(json(res)).toEqual({
@@ -195,12 +187,6 @@ describe('development override', async () => {
       const port = new URL(url('/')).port
       const res = await fetchWithHost('/api/site', `localhost:${port}`, { headers: { cookie: cookie({ host: 'acme.test' }) } })
       expect(json(res).url).toBe(`http://localhost:${port}`)
-    })
-
-    it('keeps the prefix of a tenant in the path', async () => {
-      const port = new URL(url('/')).port
-      const res = await fetchWithHost('/acme/api/site', `localhost:${port}`, { headers: { cookie: cookie({ host: 'example.com' }) } })
-      expect(json(res).url).toBe(`http://localhost:${port}/acme`)
     })
 
     it('keeps a tenant\'s own site URL', async () => {

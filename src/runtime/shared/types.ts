@@ -10,10 +10,8 @@ import type { RequestEvent } from 'nuxt/schema'
  *   overwrites it.
  * - `lookup`: calls the resolver in `server/tenancy.ts`, such as a database
  *   or API lookup.
- * - `path`: takes the first path segment on a root domain, such as `acme` in
- *   `example.com/acme/pricing`, when it is in `tenants`.
  */
-export type TenantResolverName = 'customDomain' | 'subdomain' | 'header' | 'lookup' | 'path'
+export type TenantResolverName = 'customDomain' | 'subdomain' | 'header' | 'lookup'
 
 /** Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`. */
 export type ModuleOptions = CommonOptions & (
@@ -77,9 +75,8 @@ interface CommonOptions {
   /**
    * Subdomains of the root domains that are the apex, not tenants, such as
    * `www` for `www.example.com`. They are never sent to the `subdomain` or
-   * `lookup` resolver, and the `path` resolver works on them as on the root
-   * domain. `getTenancy(event)` reports the label as `subdomain`. Set to `[]`
-   * before assigning `www` to a tenant.
+   * `lookup` resolver. `getTenancy(event)` reports the label as `subdomain`.
+   * Set to `[]` before assigning `www` to a tenant.
    *
    * @default ['www']
    */
@@ -88,8 +85,7 @@ interface CommonOptions {
   /**
    * Subdomains of the root domains that are never tenants, such as `app` or
    * `admin` for a dashboard. They resolve to the apex with the label as
-   * `subdomain`, are never sent to the `subdomain` or `lookup` resolver, and
-   * the `path` resolver does not run on them.
+   * `subdomain` and are never sent to the `subdomain` or `lookup` resolver.
    *
    * @example ['app', 'admin', 'api']
    * @default []
@@ -101,7 +97,7 @@ interface CommonOptions {
    * has `site.url` and the request was made to another of its hosts, answer
    * with a redirect to the same path on the host of `site.url`. Only for `GET`
    * and `HEAD` requests that accept HTML, and only when that host resolves to
-   * the same tenant. Tenants found by the `header` or `path` resolver are never
+   * the same tenant. Tenants found by the `header` resolver are never
    * redirected.
    *
    * `true` answers with a temporary 302, which browsers do not keep, so a
@@ -351,12 +347,6 @@ export type Tenancy
      * below it, and for a host outside the root domains.
      */
     subdomain?: string
-    /**
-     * The path prefix the tenant is served under, such as `/acme`. Only set
-     * when the `path` resolver found the tenant. The app's routes, links and
-     * requests are relative to it.
-     */
-    pathPrefix?: string
     /** Set in `nuxt dev` when the development override resolved the request. */
     overridden?: TenancyOverridden
   }

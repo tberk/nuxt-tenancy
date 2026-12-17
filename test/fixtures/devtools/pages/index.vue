@@ -1,4 +1,5 @@
 <script setup lang="ts">
+definePageMeta({ alias: '/globex/settings' })
 const tenant = useTenant()
 </script>
 

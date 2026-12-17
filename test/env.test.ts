@@ -51,6 +51,12 @@ describe('deployment host index', async () => {
     expect(JSON.parse((await fetchWithHost('/api/tenant', 'www.eu.example.com')).body).tenancy.state).toBe('apex')
   })
 
+  it('rejects deployments that enable the removed path resolver', async () => {
+    await startServer({ env: { NUXT_TENANCY_RESOLVERS: '["subdomain","path"]' } })
+    for (const host of ['acme.localhost', 'globex.localhost'])
+      expect((await fetchWithHost('/api/tenant', host)).status).toBe(500)
+  })
+
   it('fails closed on a collision after a root change', async () => {
     await startServer({ env: { NUXT_TENANCY_ROOT_DOMAINS: '["localhost","acme.localhost"]' } })
     for (const host of ['acme.localhost', 'globex.localhost'])
@@ -61,8 +67,8 @@ describe('deployment host index', async () => {
 for (const tenants of [['acme', 'initech'], []]) {
   describe(`deployment with ${tenants.length} configured tenants`, async () => {
     await setup({
-      rootDir: fileURLToPath(new URL('./fixtures/path-lookup', import.meta.url)),
-      nuxtConfig: { tenancy: { tenants, resolvers: ['header', 'path', 'lookup'] } },
+      rootDir: fileURLToPath(new URL('./fixtures/lookup-order', import.meta.url)),
+      nuxtConfig: { tenancy: { tenants, resolvers: ['header', 'lookup'] } },
     })
 
     async function checkList(ids: string[]) {
@@ -70,10 +76,6 @@ for (const tenants of [['acme', 'initech'], []]) {
         const header = await fetchWithHost('/__tenancy', 'localhost', { headers: { 'x-tenant-id': id } })
         expect(header.status).toBe(200)
         expect(JSON.parse(header.body).tenancy.tenantId).toBe(ids.includes(id) ? id : null)
-        const path = await fetchWithHost(`/${id}/api/tenant`, 'localhost')
-        expect(path.status).toBe(ids.includes(id) ? 200 : 404)
-        if (ids.includes(id))
-          expect(JSON.parse(path.body).tenant).toBe(id)
       }
     }
 
@@ -86,14 +88,12 @@ for (const tenants of [['acme', 'initech'], []]) {
         expect(calls.includes(`${id}.localhost`)).toBe(!tenants.includes(id))
     })
 
-    it('keeps header and path selection closed across deployment overrides', async () => {
+    it('keeps header selection closed across deployment overrides', async () => {
       await checkList(tenants)
       await startServer({ env: { NUXT_TENANCY_TENANTS: '' } })
       if (getNitroVersion(useTestContext().nuxt!) === 2) {
-        for (const id of ['acme', 'globex']) {
+        for (const id of ['acme', 'globex'])
           expect((await fetchWithHost('/__tenancy', 'localhost', { headers: { 'x-tenant-id': id } })).status).toBe(500)
-          expect((await fetchWithHost(`/${id}/api/tenant`, 'localhost')).status).toBe(500)
-        }
       }
       else {
         // Nitro v3 discards the empty string for an array default.

@@ -1,10 +1,10 @@
 import { relative } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
-import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
+import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
 import { setupDevtools } from './devtools'
-import { checkScopePages, checkScopeRules, getCacheHeaders, getOptionWarnings, isOverrideEnabled, matchHost, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
+import { checkScopePages, checkScopeRules, getCacheHeaders, getOptionWarnings, isOverrideEnabled, matchHost, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 import type { BuildCapabilities } from './runtime/shared/deployment'
 
@@ -15,7 +15,6 @@ const RESOLVER_FILE = 'tenancy'
 const RESOLVER_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs']
 const RESOLVER_TEMPLATE = '#nuxt-tenancy/resolver'
 const CACHE_TEMPLATE = '#nuxt-tenancy/cache'
-const DISPATCH_TEMPLATE = '#nuxt-tenancy/dispatch'
 const NITRO_TEMPLATE = '#nuxt-tenancy/nitro'
 const OVERRIDE_TEMPLATE = '#nuxt-tenancy/override'
 const RECORDER_TEMPLATE = '#nuxt-tenancy/recorder'
@@ -55,17 +54,14 @@ export default defineNuxtModule<ModuleOptions>({
     if (resolverFile && !resolved.resolvers.includes('lookup'))
       logger.warn(`"${relative(nuxt.options.rootDir, resolverFile)}" is not used, because "resolvers" does not list "lookup".`)
 
-    // Requests of a tenant in the path are handled again without the prefix,
-    // which Nitro v2 and v3 do differently.
+    // Storage and request APIs differ between the two Nitro builders.
     const nitroVersion = getNitroVersion(nuxt)
-    addServerTemplate({
-      filename: DISPATCH_TEMPLATE,
-      getContents: () => `export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/dispatch/v${nitroVersion === 2 ? 2 : 3}`))}`,
-    })
-    // Nitro's storage and cached functions, for tenant storage.
+    if (nitroVersion !== 2 && nitroVersion !== 3)
+      throw new TenancyConfigError('Use a Nuxt server builder with Nitro v2 or v3.')
+
     addServerTemplate({
       filename: NITRO_TEMPLATE,
-      getContents: () => `export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitro/v${nitroVersion === 2 ? 2 : 3}`))}`,
+      getContents: () => `export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitro/v${nitroVersion}`))}`,
     })
 
     addServerTemplate({
@@ -74,13 +70,6 @@ export default defineNuxtModule<ModuleOptions>({
         ? `export { default } from ${JSON.stringify(resolver.resolve('./runtime/server/override'))}`
         : 'export default null',
     })
-
-    if (resolved.resolvers.includes('path')) {
-      // Pages that are not rendered per request get the prefix as their base URL.
-      addServerPlugin(resolver.resolve('./runtime/server/plugin'))
-      if (nuxt.options.dev)
-        readBaseURLFromPage(nuxt)
-    }
 
     addServerTemplate({
       filename: RESOLVER_TEMPLATE,
@@ -192,7 +181,6 @@ export default defineNuxtModule<ModuleOptions>({
     let variedHeaders: string[] | null = null
     const capabilities: BuildCapabilities = {
       lookup: !!resolverFile,
-      path: resolved.resolvers.includes('path'),
       hasTenantList: resolved.tenants !== null,
     }
     addServerTemplate({
@@ -214,10 +202,9 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
           const cacheHeaders = overrideEnabled ? [...headers, OVERRIDE_HEADER] : headers
           const { varied, isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
             headers: cacheHeaders,
-            varyHeader: getNitroVersion(nuxt) === 2,
+            varyHeader: nitroVersion === 2,
             // Set by the server, so no cache in front of it can vary by it.
-            // The URLs of tenants in the path differ there instead.
-            internalHeaders: [PATH_TENANT_HEADER, OVERRIDE_HEADER],
+            internalHeaders: [OVERRIDE_HEADER],
           })
           variedHeaders = varied.length ? headers : null
           if (isr.length)
@@ -438,11 +425,6 @@ export {}
   export default resolver
 }
 
-declare module '${DISPATCH_TEMPLATE}' {
-  const dispatcher: import(${JSON.stringify(resolver.resolve('./runtime/server/dispatch/types'))}).PathDispatcher
-  export default dispatcher
-}
-
 declare module '${NITRO_TEMPLATE}' {
   const runtime: import(${JSON.stringify(resolver.resolve('./runtime/server/nitro/types'))}).NitroRuntime
   export default runtime
@@ -469,26 +451,6 @@ declare module '${CACHE_TEMPLATE}' {
     }, { nitro: true, nuxt: true })
   },
 })
-
-/**
- * In development Nuxt builds the app's base URL into the browser bundle, and
- * in production the browser reads it from the page. A tenant in the path gets
- * its prefix as the base URL through the page, so the template that holds the
- * base URL is made to read the page in development too.
- */
-function readBaseURLFromPage(nuxt: Nuxt): void {
-  const STATIC = 'const getAppConfig = () => ('
-  nuxt.hook('app:templates', (app) => {
-    const template = app.templates.find(template => template.filename === 'paths.mjs')
-    const getContents = template?.getContents
-    if (!template || !getContents)
-      return
-    template.getContents = async (data) => {
-      const contents = await getContents(data)
-      return contents.replace(STATIC, `const getAppConfig = () => (import.meta.client && window.__NUXT__?.config?.app) || (`)
-    }
-  })
-}
 
 /** Add hosts to the Vite dev server's `allowedHosts`, unless it allows every host. */
 function allowDevHosts(nuxt: Nuxt, hosts: string[]): void {

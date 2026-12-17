@@ -20,6 +20,18 @@ describe('module options', () => {
     expect(resolveOptions(options).resolvers).toEqual(['customDomain', 'subdomain'])
   })
 
+  it('explains how to replace path tenancy at build time', async () => {
+    const cwd = fileURLToPath(new URL('../fixtures/hosts', import.meta.url))
+    const tenancy = { tenants: ['acme', 'globex'], resolvers: ['subdomain', 'path'] }
+    const nuxt = await loadNuxt({ cwd, ready: false, overrides: { tenancy: tenancy as never } })
+    try {
+      await expect(nuxt.ready()).rejects.toThrow(/Remove "path" from "resolvers".*subdomains or custom domains.*Nuxt routes/)
+    }
+    finally {
+      await nuxt.close()
+    }
+  })
+
   it('watches each resolver extension using Nuxt paths on Windows', async () => {
     const cwd = fileURLToPath(new URL('../fixtures/hosts', import.meta.url))
     const nuxt = await loadNuxt({ cwd, dev: true, overrides: { serverDir: 'C:/demo/server', tenancy: { tenants: ['acme'] } } })

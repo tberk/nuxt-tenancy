@@ -7,7 +7,5 @@ export default defineNuxtConfig({
   compatibilityDate: 'latest',
   tenancy: {
     rootDomains: ['localhost'],
-    tenants: [],
-    resolvers: ['path', 'lookup'],
   },
 })

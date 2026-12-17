@@ -1,7 +1,7 @@
 import NuxtTenancy from '../../../src/module'
 
 // The development override, run with `nuxt dev`: hosts that do not resolve on
-// this machine, a tenant of the header resolver and one in the path.
+// this machine and a tenant of the header resolver.
 export default defineNuxtConfig({
   modules: [
     NuxtTenancy,
@@ -23,7 +23,7 @@ export default defineNuxtConfig({
       { id: 'globex', addresses: [{ domain: 'globex.test' }, { subdomain: 'globex' }], public: { name: 'Globex' }, site: { url: 'https://globex.test' } },
     ],
     // `lookup` runs last, for hosts that only server/tenancy.ts knows.
-    resolvers: ['customDomain', 'subdomain', 'header', 'path', 'lookup'],
+    resolvers: ['customDomain', 'subdomain', 'header', 'lookup'],
     redirectToPrimaryHost: true,
     ignorePaths: ['/api/ignored'],
   },

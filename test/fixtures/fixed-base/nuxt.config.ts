@@ -4,22 +4,20 @@ export default defineNuxtConfig({
   modules: [
     NuxtTenancy,
   ],
+  app: { baseURL: '/app/' },
   routeRules: {
     '/spa': { ssr: false },
-    '/cached': { swr: 60 },
+    '/cached': { cache: { maxAge: 60, swr: false } },
     '/api/cached': { cache: { maxAge: 60 } },
-    '/old': { redirect: '/about' },
     '/prerendered': { prerender: true },
   },
   compatibilityDate: 'latest',
   tenancy: {
     trustForwardedProto: true,
     rootDomains: ['localhost', 'example.com'],
-    resolvers: ['subdomain', 'path'],
     tenants: [
       { id: 'acme', public: { name: 'Acme Corp' }, private: { secret: 'acme-server-only-secret' } },
       'globex',
     ],
-    ignorePaths: ['/healthz'],
   },
 })

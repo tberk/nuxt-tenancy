@@ -53,7 +53,6 @@ const RESOLVERS: Record<string, string> = {
   subdomain: 'a subdomain of a root domain',
   header: 'the tenant header',
   lookup: 'your resolver in server/tenancy.ts',
-  path: 'the first segment of the path',
 }
 
 /** How the host of the page resolved, as a sentence. */
@@ -83,7 +82,7 @@ export function describeState(snapshot: DevtoolsSnapshot): StateSummary {
       kind: 'tenant',
       tone: 'ok',
       label: 'Tenant',
-      text: `${host}${tenancy.pathPrefix ?? ''} ${found}`,
+      text: `${host} ${found}`,
     }
   }
   if (tenancy.state === 'apex') {
@@ -135,7 +134,6 @@ export function getResolutionRows(snapshot: DevtoolsSnapshot): Row[] {
     { key: 'host', label: 'Host', value: tenancy.host },
     { key: 'rootDomain', label: 'Root domain', value: tenancy.rootDomain ?? null },
     { key: 'subdomain', label: 'Subdomain', value: tenancy.subdomain ?? null },
-    { key: 'pathPrefix', label: 'Path prefix', value: tenant?.pathPrefix ?? null },
   ]
   if (tenancy.state === 'unknown')
     rows.push({ key: 'reason', label: 'Reason', value: tenancy.reason })

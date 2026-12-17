@@ -17,7 +17,6 @@ function request(rest: Partial<DevtoolsRequest> = {}): DevtoolsRequest {
     host: 'acme.localhost',
     tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
     steps: [{ resolver: 'customDomain', result: 'none' }, { resolver: 'subdomain', result: 'tenant', tenantId: 'acme' }],
-    carried: false,
     duration: 0.3,
     scopes: [],
     outcome: 'served',
@@ -46,7 +45,7 @@ const cache: DevtoolsCacheStats = {
 }
 
 function response(requests: DevtoolsRequest[] = [unknown, request()], rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
-  return { version: 4, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
+  return { version: 5, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
 }
 
 describe('formatTime and formatDuration', () => {
@@ -131,12 +130,6 @@ describe('describeRequest', () => {
     expect(row.search).toContain('umbrella.test')
   })
 
-  it('explains a request the server made to itself', () => {
-    const row = describeRequest(request({ carried: true, steps: [] }), RESOLVERS)
-    expect(row.steps).toEqual([])
-    expect(row.notes).toEqual(['The server made this request to itself while it handled another, and gave it that request\'s tenant, so no resolver was asked.'])
-  })
-
   it('lists the scopes that were set, and says so when none was', () => {
     const scoped = describeRequest(request({ scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: true }, { source: 'page', scope: 'apex', valid: true, inScope: false }], outcome: 'out-of-scope' }), RESOLVERS)
     expect(scoped.scopes).toMatchObject([
@@ -167,9 +160,8 @@ describe('getStepRows', () => {
   })
 
   it('says why a resolver was not asked, and how a lookup was answered', () => {
-    expect(getStepRows(request({ steps: [{ resolver: 'lookup', result: 'skipped' }, { resolver: 'path', result: 'skipped' }] }), ['lookup', 'path'])).toEqual([
+    expect(getStepRows(request({ steps: [{ resolver: 'lookup', result: 'skipped' }] }), ['lookup'])).toEqual([
       { resolver: 'lookup', tone: 'muted', result: 'Not asked', detail: 'Skipped for configured addresses, roots, apex aliases and reserved hosts' },
-      { resolver: 'path', tone: 'muted', result: 'Not asked', detail: 'Only asked about a first path segment on the apex' },
     ])
     expect(getStepRows(unknown, RESOLVERS).at(-1)).toEqual({ resolver: 'lookup', tone: 'muted', result: 'No tenant', detail: 'Called the resolver, 204 ms' })
   })

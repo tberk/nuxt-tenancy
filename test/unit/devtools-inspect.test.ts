@@ -44,11 +44,6 @@ describe('describeState', () => {
     expect(summary.text).toBe('acme.localhost is the tenant acme, found by the subdomain resolver (a subdomain of a root domain).')
   })
 
-  it('names the prefix of a tenant in the path', () => {
-    const summary = describeState(snapshot({ state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'path', rootDomain: 'localhost', pathPrefix: '/acme' }))
-    expect(summary.text).toContain('localhost/acme is the tenant acme, found by the path resolver')
-  })
-
   it('explains the apex, on the root domain and on an apex subdomain', () => {
     expect(describeState(snapshot(apex))).toMatchObject({ kind: 'apex', label: 'Apex', text: 'localhost is a root domain. It is the apex, which has no tenant.' })
     const www = describeState(snapshot({ ...apex, host: 'www.localhost', subdomain: 'www' }))
@@ -90,11 +85,11 @@ describe('getResolutionRows', () => {
   })
 
   it('lists every field of a tenant, set or not', () => {
-    expect(values(acme)).toEqual({ state: 'tenant', tenant: 'acme', resolver: 'subdomain', host: 'acme.localhost', rootDomain: 'localhost', subdomain: 'acme', pathPrefix: null })
+    expect(values(acme)).toEqual({ state: 'tenant', tenant: 'acme', resolver: 'subdomain', host: 'acme.localhost', rootDomain: 'localhost', subdomain: 'acme' })
   })
 
   it('leaves the fields of a tenant empty on the apex', () => {
-    expect(values(apex)).toEqual({ state: 'apex', tenant: null, resolver: null, host: 'localhost', rootDomain: 'localhost', subdomain: null, pathPrefix: null })
+    expect(values(apex)).toEqual({ state: 'apex', tenant: null, resolver: null, host: 'localhost', rootDomain: 'localhost', subdomain: null })
   })
 
   it('adds the reason of an unknown host', () => {

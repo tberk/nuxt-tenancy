@@ -8,3 +8,7 @@ mockTenant('acme')
 mockTenant({ id: 'acme', public: {} })
 // @ts-expect-error private data does not belong in the app
 mockTenant({ id: 'acme', public: { name: 'Acme' }, private: { plan: 'pro' } })
+// @ts-expect-error a path cannot select a tenant
+mockTenant({ id: 'acme', public: { name: 'Acme' } }, { resolver: 'path' })
+// @ts-expect-error the mock has no tenant prefix
+mockTenant({ id: 'acme', public: { name: 'Acme' } }, { pathPrefix: '/acme' })

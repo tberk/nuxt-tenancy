@@ -17,7 +17,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request a
 
 ## Features
 
-- 🔌 &nbsp;**Pluggable tenant resolution**: ordered exact domains and subdomains, explicit wildcard mode, opt-in [path prefix](https://nuxt-tenancy.tberk.com/guide/path-tenants) and header, and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
+- 🔌 &nbsp;**Pluggable tenant resolution**: ordered exact domains and subdomains, explicit wildcard mode, an opt-in tenant header, and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
 - 🧩 &nbsp;**Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with [server-only tenant data](https://nuxt-tenancy.tberk.com/guide/tenant-data) kept out of the page
 - 🛡 &nbsp;**Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
 - 🚦 &nbsp;**[Route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping)**: `definePageMeta({ tenancy })` and a `tenancy` route rule serve a page or a server route only to tenants or only on the apex, and answer the other side with a 404
@@ -28,7 +28,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request a
 - 💻 &nbsp;**[Local development](https://nuxt-tenancy.tberk.com/guide/local-development)**: in `nuxt dev`, open a custom domain, a looked-up tenant or a tenant of the header resolver on `localhost`, with no hosts-file edits
 - 🧭 &nbsp;**[Nuxt DevTools](https://nuxt-tenancy.tberk.com/guide/devtools)**: a Tenancy tab in DevTools v4 shows how the page and each recent request resolved, which scope let them through, and switches tenant in one click
 - 🧪 &nbsp;**[Test helpers](https://nuxt-tenancy.tberk.com/guide/testing)**: request the test server under a tenant's host, open a tenant's pages in a browser test, and give components a tenant with `mockTenant()`
-- 🚀 &nbsp;**Tested on Nitro v3**: server code imports only from `nuxt/server`, and CI runs on Nitro v2 and on Nitro v3, which Nuxt 5 ships with
+- 🚀 &nbsp;CI tests Nuxt 4 on both Nitro v2 and Nitro v3
 
 Data isolation, authentication, proxies, theming and @nuxtjs/i18n stay in your app, and the [recipes](https://nuxt-tenancy.tberk.com/recipes/data-isolation) show how to build them on the tenant. Billing and tenant onboarding are out of scope.
 
@@ -49,6 +49,8 @@ export default defineNuxtConfig({
 ```
 
 `acme.example.com` is now the tenant `acme`, and `example.com` the apex, with no tenant. In development, open `http://acme.localhost:3000`. Roots alone accept no tenants. To open every eligible label, omit `tenants` and set `wildcardSubdomains: true`.
+
+All hosts use one Nuxt route tree and one fixed `app.baseURL`. Keep workspace parameters and locale prefixes in your routes. To move from the 0.6 path resolver, [give each tenant a host](https://nuxt-tenancy.tberk.com/guide/resolving-tenants#routes-and-the-app-base).
 
 Keep the same case-sensitive ID when adding a domain. For example, replace the list above with this one to make `acme.io` primary and keep serving Acme under both roots.
 

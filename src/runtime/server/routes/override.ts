@@ -1,5 +1,4 @@
-import { createError, defineEventHandler, deleteCookie, getCookie, getQuery, sendRedirect, setCookie } from 'nuxt/server'
-import dispatcher from '#nuxt-tenancy/dispatch'
+import { createError, defineEventHandler, deleteCookie, getCookie, getQuery, sendRedirect, setCookie, useRuntimeConfig } from 'nuxt/server'
 import { normalizeHost } from '../../shared/host'
 import { deserializeOverride, getReturnPath, OVERRIDE_COOKIE, parseOverride, serializeOverride } from '../../shared/override'
 import type { TenancyOverride } from '../../shared/override'
@@ -28,7 +27,7 @@ export interface OverrideResponse {
 export default defineEventHandler((event) => {
   event.res.headers.set('cache-control', 'no-store')
   const query = getQuery(event) as Record<string, unknown>
-  const base = dispatcher.getAppConfig().baseURL || '/'
+  const base = useRuntimeConfig().app.baseURL || '/'
 
   if (query.clear === undefined && query.host === undefined && query.header === undefined) {
     const response: OverrideResponse = { override: deserializeOverride(getCookie(event, OVERRIDE_COOKIE)), host: normalizeHost(readRequestHost(event, getOptions())) }

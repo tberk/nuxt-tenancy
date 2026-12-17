@@ -57,7 +57,7 @@ describe('resolveTenant', () => {
   })
 
   describe('apex and reserved subdomains', () => {
-    const apex = resolveOptions({ rootDomains: ['example.com'], reservedSubdomains: ['app'], resolvers: ['customDomain', 'subdomain', 'path'], tenants: ['acme'] })
+    const apex = resolveOptions({ rootDomains: ['example.com'], reservedSubdomains: ['app'], resolvers: ['customDomain', 'subdomain'], tenants: ['acme'] })
 
     it('resolves www to the apex by default', () => {
       expect(resolveTenant('www.example.com', resolveOptions({ rootDomains: ['example.com'] })))
@@ -90,11 +90,6 @@ describe('resolveTenant', () => {
     it('lets an exact domain claim an explicitly removed apex alias', () => {
       const mapped = resolveOptions({ rootDomains: ['example.com'], apexSubdomains: [], tenants: [{ id: 'acme', addresses: [{ domain: 'www.example.com' }] }] })
       expect(resolveTenant('www.example.com', mapped)).toMatchObject({ state: 'tenant', tenantId: 'acme', resolver: 'customDomain' })
-    })
-
-    it('takes path tenants on www but not on a reserved subdomain', () => {
-      expect(resolveTenant('www.example.com', apex, { path: 'acme' })).toMatchObject({ state: 'tenant', tenantId: 'acme', resolver: 'path', pathPrefix: '/acme' })
-      expect(resolveTenant('app.example.com', apex, { path: 'acme' })).toMatchObject({ state: 'apex', subdomain: 'app' })
     })
   })
 

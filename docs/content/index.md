@@ -273,6 +273,6 @@ Everything between the request and your code, and nothing that belongs to your a
   Tested on Nitro v3
 
   #description
-  Server code imports only from `nuxt/server`, and CI runs every test on both Nitro v2 and Nitro v3, which Nuxt 5 ships with.
+  CI runs the test suite on Nuxt 4 with both Nitro v2 and Nitro v3.
   :::
 ::

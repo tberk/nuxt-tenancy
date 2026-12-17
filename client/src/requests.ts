@@ -78,7 +78,6 @@ function lookupSummary({ source, duration }: NonNullable<DevtoolsResolverStep['l
 /** Why a resolver is not asked about a host it is listed for. */
 const SKIPPED: Record<string, string> = {
   lookup: 'Skipped for configured addresses, roots, apex aliases and reserved hosts',
-  path: 'Only asked about a first path segment on the apex',
 }
 
 function pad(value: number): string {
@@ -122,8 +121,6 @@ function toStepRow(step: DevtoolsResolverStep): StepRow {
  * asked with their answers, then those the resolution never reached.
  */
 export function getStepRows(request: DevtoolsRequest, resolvers: readonly string[]): StepRow[] {
-  if (request.carried)
-    return []
   const asked = request.steps.map(toStepRow)
   const ended = request.steps.some(step => step.result === 'tenant' || step.result === 'failed'
     || (step.resolver === 'lookup' && step.result === 'none'))
@@ -145,10 +142,7 @@ export function describeRequest(request: DevtoolsRequest, resolvers: readonly st
   const notes: string[] = []
   if (tenancy?.overridden)
     notes.push(`Development override: the request was made to ${tenancy.overridden.host ?? 'a malformed host'} and resolved as ${tenancy.host ?? 'a malformed host'}.`)
-  if (request.carried)
-    notes.push('The server made this request to itself while it handled another, and gave it that request\'s tenant, so no resolver was asked.')
-  else
-    notes.push(`Resolved in ${formatDuration(request.duration)}.`)
+  notes.push(`Resolved in ${formatDuration(request.duration)}.`)
   if (request.outcome === 'redirect')
     notes.push('The tenant has another primary host in site.url, and redirectToPrimaryHost sent the page request there.')
 
