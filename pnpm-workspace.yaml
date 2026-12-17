@@ -11,3 +11,5 @@ patchedDependencies:
 permissions:
   nuxt-site-config:
     skills: false
+  '@nuxtjs/sitemap':
+    skills: false

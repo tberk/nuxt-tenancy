@@ -4,7 +4,7 @@ import { getOptions } from '../../../../src/runtime/server/options'
 import { nested } from './nested'
 import { admitted } from './pin'
 
-function inject(event: RequestEvent) {
+export function inject(event: RequestEvent) {
   const { tenancy, tenant, authority, scheme } = admitted.get(event.context)!
   if (!getOptions().siteConfig || tenancy.reserved)
     return
