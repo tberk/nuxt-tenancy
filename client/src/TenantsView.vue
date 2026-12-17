@@ -31,7 +31,6 @@ const PROBLEMS: Record<TenantsProblem, string> = {
 const SOURCES: Record<SwitchRow['source'], string> = {
   apex: 'rootDomains',
   tenants: 'tenants',
-  customDomains: 'customDomains',
   seen: 'seen by the dev server',
 }
 

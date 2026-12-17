@@ -38,7 +38,7 @@ export interface SwitchRow {
   /** The tenant id, or `null` for the apex. */
   id: string | null
   /** Where the tab knows it from. */
-  source: 'apex' | 'tenants' | 'customDomains' | 'seen'
+  source: 'apex' | 'tenants' | 'seen'
   /** Whether the page is on it now. */
   current: boolean
   ways: Way[]
@@ -130,7 +130,6 @@ function routingOptions(data: DevtoolsTenantsResponse): ResolvedTenancyOptions {
   return resolveOptions({
     ...data.options,
     tenants: data.tenants ?? undefined,
-    customDomains: Object.fromEntries(data.customDomains.map(({ host, tenantId }) => [host, tenantId])),
   })
 }
 
@@ -218,18 +217,18 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
     return current.resolver !== 'header' && current.host === target.host && (current.pathPrefix ?? null) === (target.prefix ?? null)
   }
 
-  function byId(id: string): Target[] {
+  function byId({ id, addresses }: NonNullable<DevtoolsTenantsResponse['tenants']>[number]): Target[] {
     const targets: Target[] = []
-    if (uses('subdomain') && root && isValidLabel(id))
-      targets.push({ kind: 'subdomain', label: `${id}.${root}`, host: `${id}.${root}` })
+    for (const address of addresses) {
+      if (address.subdomain && uses('subdomain') && root) {
+        const host = `${address.subdomain}.${root}`
+        targets.push({ kind: 'subdomain', label: host, host })
+      }
+      if (address.domain && uses('customDomain'))
+        targets.push({ kind: 'customDomain', label: address.domain, host: address.domain })
+    }
     if (uses('path') && routing.tenants && root && isValidLabel(id))
       targets.push({ kind: 'path', label: `${root}/${id}`, host: root, prefix: `/${id}` })
-    if (uses('customDomain')) {
-      for (const entry of data.customDomains) {
-        if (entry.tenantId === id)
-          targets.push({ kind: 'customDomain', label: entry.host, host: entry.host })
-      }
-    }
     if (uses('header'))
       targets.push(headerTarget(id))
     return targets
@@ -269,15 +268,9 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
     rows.push(toRow(null, 'apex', roots.map(host => ({ kind: 'apex', label: host, host }))))
   }
   const listed = new Set<string>()
-  for (const id of data.tenants ?? []) {
-    listed.add(id)
-    rows.push(toRow(id, 'tenants', byId(id)))
-  }
-  for (const { tenantId } of data.customDomains) {
-    if (listed.has(tenantId))
-      continue
-    listed.add(tenantId)
-    rows.push(toRow(tenantId, 'customDomains', byId(tenantId)))
+  for (const tenant of data.tenants ?? []) {
+    listed.add(tenant.id)
+    rows.push(toRow(tenant.id, 'tenants', byId(tenant)))
   }
   const seen = new Map<string, Target[]>()
   for (const tenant of data.seen) {

@@ -7,7 +7,7 @@ describe('unknownHost: continue', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
     nuxtConfig: {
-      tenancy: { unknownHost: 'continue', rootDomains: ['localhost', 'app.localhost'] },
+      tenancy: { unknownHost: 'continue', rootDomains: ['app.localhost'] },
     },
   })
 
@@ -36,9 +36,9 @@ describe('unknownHost: continue', async () => {
     expect((await fetchWithHost('/api/tenant-only', host)).status).toBe(404)
   })
 
-  it('reports a malformed host as unknown with no host', async () => {
+  it('denies malformed authorities even with continuation', async () => {
     const res = await fetchWithHost('/api/tenant', 'acme..localhost')
-    expect(JSON.parse(res.body)).toMatchObject({ tenancy: { state: 'unknown', host: null, reason: 'malformed-host' } })
+    expect(res.status).toBe(404)
   })
 
   it('renders pages for an unknown host', async () => {

@@ -3,7 +3,7 @@ import type { RequestEvent } from 'nuxt/server'
 import { isIgnoredPath } from '../../../../src/runtime/shared/paths'
 import { normalizeHost } from '../../../../src/runtime/shared/host'
 import { isInScope, stripBase } from '../../../../src/runtime/shared/scope'
-import { matchHost, resolveUnmatched } from '../../../../src/runtime/shared/resolve'
+import { matchDirectory, resolveUnmatched } from '../../../../src/runtime/shared/resolve'
 import { callTenancyHook } from '../../../../src/runtime/server/resolver'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { partition } from './partition'
@@ -26,8 +26,9 @@ async function resolve(authority: string, scheme: string, simulated?: string) {
   const options = getOptions()
   const real = normalizeHost(authority)!
   const host = simulated ?? real
-  const match = matchHost(host, options.rootDomains)
-  const fallback = resolveUnmatched(host, options, match)
+  const directory = matchDirectory(host, options)
+  const { match } = directory
+  const fallback = resolveUnmatched(host, directory)
   const tenant = fallback.state === 'unknown' ? await resolver.resolve(host) : null
   const tenancy = tenant
     ? { state: 'tenant', host, tenantId: tenant.id, resolver: 'lookup', ...match }

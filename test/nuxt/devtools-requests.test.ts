@@ -33,7 +33,7 @@ const unknown: DevtoolsRequest = {
 
 function response(rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
   return {
-    version: 1,
+    version: 2,
     recorderId: 'first',
     requests: [unknown, acme],
     total: 2,

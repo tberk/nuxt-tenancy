@@ -7,12 +7,7 @@ const roots = ['localhost', 'example.test']
 const tenants = [
   { id: 'north', addresses: [{ subdomain: 'north' }, { subdomain: 'old' }, { domain: 'outside.test' }] },
   { id: 'south', addresses: [{ domain: 'south.test' }, { domain: 'legacy.localhost' }, { domain: 'brand.example.test' }] },
-]
-// Feed the ordered static fixture through 0.6's exact-host resolver.
-const hosts = Object.fromEntries(tenants.flatMap(({ id, addresses }) =>
-  addresses.flatMap(address => 'domain' in address
-    ? [[address.domain, id]]
-    : roots.map(root => [address.subdomain + '.' + root, id]))))
+] as const
 
 const swr = defineNuxtModule({
   setup(_, nuxt) {
@@ -34,8 +29,6 @@ export default defineNuxtConfig({
   tenancy: {
     rootDomains: roots,
     tenants,
-    customDomains: hosts,
-    resolvers: ['customDomain', 'lookup'],
     reservedSubdomains: ['admin'],
     ignorePaths: ['/api/control', '/app/api/control'],
     cache: { varyByHost: false },

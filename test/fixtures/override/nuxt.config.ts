@@ -17,11 +17,10 @@ export default defineNuxtConfig({
   compatibilityDate: 'latest',
   tenancy: {
     rootDomains: ['localhost', 'example.com'],
-    customDomains: { 'acme.test': 'acme', 'globex.test': 'globex' },
     tenants: [
-      { id: 'acme', public: { name: 'Acme' } },
+      { id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.test' }], public: { name: 'Acme' } },
       // Its primary host is a custom domain, which does not resolve here.
-      { id: 'globex', public: { name: 'Globex' }, site: { url: 'https://globex.test' } },
+      { id: 'globex', addresses: [{ domain: 'globex.test' }, { subdomain: 'globex' }], public: { name: 'Globex' }, site: { url: 'https://globex.test' } },
     ],
     // `lookup` runs last, for hosts that only server/tenancy.ts knows.
     resolvers: ['customDomain', 'subdomain', 'header', 'path', 'lookup'],

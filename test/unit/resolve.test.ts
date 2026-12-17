@@ -3,7 +3,7 @@ import { getRequestHost, getResolutionHeaders, getTenantById, getUnvariedHeaders
 
 const options = resolveOptions({
   rootDomains: ['example.com', 'localhost'],
-  customDomains: { 'acme.io': 'acme', 'www.acme.io': 'acme' },
+  tenants: [{ id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.io' }, { domain: 'www.acme.io' }] }, 'globex'],
 })
 
 describe('resolveTenant', () => {
@@ -28,7 +28,7 @@ describe('resolveTenant', () => {
     })
 
     it('names the root domain and the label of each tenant', () => {
-      const two = resolveOptions({ rootDomains: ['example.com', 'example.co.uk', 'localhost'] })
+      const two = resolveOptions({ rootDomains: ['example.com', 'example.co.uk', 'localhost'], wildcardSubdomains: true })
       expect(resolveTenant('acme.example.com', two)).toMatchObject({ tenantId: 'acme', rootDomain: 'example.com', subdomain: 'acme' })
       expect(resolveTenant('globex.example.co.uk', two)).toMatchObject({ tenantId: 'globex', rootDomain: 'example.co.uk', subdomain: 'globex' })
       expect(resolveTenant('acme.localhost:3000', two)).toMatchObject({ tenantId: 'acme', rootDomain: 'localhost', subdomain: 'acme' })
@@ -44,7 +44,7 @@ describe('resolveTenant', () => {
     })
 
     it('prefers the longest root domain', () => {
-      const nested = resolveOptions({ rootDomains: ['example.com', 'app.example.com'] })
+      const nested = resolveOptions({ rootDomains: ['example.com', 'app.example.com'], wildcardSubdomains: true })
       expect(resolveTenant('acme.app.example.com', nested)).toMatchObject({ state: 'tenant', tenantId: 'acme' })
       expect(resolveTenant('app.example.com', nested)).toMatchObject({ state: 'apex', rootDomain: 'app.example.com' })
     })
@@ -57,7 +57,7 @@ describe('resolveTenant', () => {
   })
 
   describe('apex and reserved subdomains', () => {
-    const apex = resolveOptions({ rootDomains: ['example.com'], reservedSubdomains: ['app'], resolvers: ['customDomain', 'subdomain', 'path'], tenants: ['acme', 'www', 'app'] })
+    const apex = resolveOptions({ rootDomains: ['example.com'], reservedSubdomains: ['app'], resolvers: ['customDomain', 'subdomain', 'path'], tenants: ['acme'] })
 
     it('resolves www to the apex by default', () => {
       expect(resolveTenant('www.example.com', resolveOptions({ rootDomains: ['example.com'] })))
@@ -65,11 +65,11 @@ describe('resolveTenant', () => {
     })
 
     it('makes www a tenant again with an empty list', () => {
-      expect(resolveTenant('www.example.com', resolveOptions({ rootDomains: ['example.com'], apexSubdomains: [] })))
+      expect(resolveTenant('www.example.com', resolveOptions({ rootDomains: ['example.com'], apexSubdomains: [], wildcardSubdomains: true })))
         .toMatchObject({ state: 'tenant', tenantId: 'www' })
     })
 
-    it('never takes them as tenants, even when listed in tenants', () => {
+    it('keeps apex and reserved labels out of the tenant list', () => {
       expect(resolveTenant('www.example.com', apex)).toMatchObject({ state: 'apex', subdomain: 'www' })
       expect(resolveTenant('app.example.com', apex)).toMatchObject({ state: 'apex', rootDomain: 'example.com', subdomain: 'app' })
       expect(resolveTenant('acme.example.com', apex)).toMatchObject({ state: 'tenant', tenantId: 'acme' })
@@ -87,8 +87,8 @@ describe('resolveTenant', () => {
       expect(resolveTenant('www.other.com', apex)).toMatchObject({ state: 'unknown' })
     })
 
-    it('lets a custom domain map them to a tenant', () => {
-      const mapped = resolveOptions({ rootDomains: ['example.com'], customDomains: { 'www.example.com': 'acme' } })
+    it('lets an exact domain claim an explicitly removed apex alias', () => {
+      const mapped = resolveOptions({ rootDomains: ['example.com'], apexSubdomains: [], tenants: [{ id: 'acme', addresses: [{ domain: 'www.example.com' }] }] })
       expect(resolveTenant('www.example.com', mapped)).toMatchObject({ state: 'tenant', tenantId: 'acme', resolver: 'customDomain' })
     })
 
@@ -109,12 +109,12 @@ describe('resolveTenant', () => {
 
     it('does not treat object prototype keys as custom domains', () => {
       expect(resolveTenant('constructor', options)).toMatchObject({ state: 'unknown', reason: 'no-match' })
-      expect(resolveTenant('tostring', resolveOptions({ customDomains: { constructor: 'acme' } }))).toMatchObject({ state: 'unknown' })
-      expect(resolveTenant('constructor', resolveOptions({ customDomains: { constructor: 'acme' } }))).toMatchObject({ tenantId: 'acme' })
+      expect(resolveTenant('tostring', resolveOptions({ tenants: [{ id: 'acme', addresses: [{ domain: 'constructor' }] }] }))).toMatchObject({ state: 'unknown' })
+      expect(resolveTenant('constructor', resolveOptions({ tenants: [{ id: 'acme', addresses: [{ domain: 'constructor' }] }] }))).toMatchObject({ tenantId: 'acme' })
     })
 
     it('maps a root domain to a tenant, ahead of the apex', () => {
-      const apexTenant = resolveOptions({ rootDomains: ['example.com'], customDomains: { 'example.com': 'main' } })
+      const apexTenant = resolveOptions({ rootDomains: ['example.com'], tenants: [{ id: 'main', addresses: [{ domain: 'example.com' }] }] })
       expect(resolveTenant('example.com', apexTenant)).toMatchObject({ state: 'tenant', tenantId: 'main', resolver: 'customDomain' })
       // The root domain itself has no label under it.
       expect(resolveTenant('example.com', apexTenant)).toEqual({ state: 'tenant', tenantId: 'main', host: 'example.com', resolver: 'customDomain', rootDomain: 'example.com' })
@@ -125,13 +125,13 @@ describe('resolveTenant', () => {
     })
 
     it('names the root domain alone for a host more than one label below it', () => {
-      const deep = resolveOptions({ rootDomains: ['example.com'], customDomains: { 'eu.acme.example.com': 'acme' } })
+      const deep = resolveOptions({ rootDomains: ['example.com'], tenants: [{ id: 'acme', addresses: [{ domain: 'eu.acme.example.com' }] }] })
       expect(resolveTenant('eu.acme.example.com', deep)).toEqual({ state: 'tenant', tenantId: 'acme', host: 'eu.acme.example.com', resolver: 'customDomain', rootDomain: 'example.com' })
     })
   })
 
   describe('header resolver', () => {
-    const withHeader = resolveOptions({ rootDomains: ['example.com'], resolvers: ['header', 'subdomain'] })
+    const withHeader = resolveOptions({ rootDomains: ['example.com'], resolvers: ['header', 'subdomain'], wildcardSubdomains: true })
 
     it('resolves the tenant id from the header', () => {
       expect(resolveTenant('app.internal', withHeader, { header: 'acme' })).toEqual({
@@ -160,7 +160,7 @@ describe('resolveTenant', () => {
     })
 
     it('only accepts known tenants when a tenant list is given', () => {
-      const known = resolveOptions({ resolvers: ['header'], tenants: ['acme'] })
+      const known = resolveOptions({ rootDomains: ['example.com'], resolvers: ['header'], tenants: ['acme'] })
       expect(runResolver('header', 'example.com', known, { header: 'acme' })).toBe('acme')
       expect(runResolver('header', 'example.com', known, { header: 'initech' })).toBeNull()
       expect(runResolver('header', 'example.com', known, { header: 'constructor' })).toBeNull()
@@ -173,30 +173,8 @@ describe('resolveTenant', () => {
 
   describe('lookup resolver', () => {
     it('is skipped by the synchronous resolution', () => {
-      const withLookup = resolveOptions({ rootDomains: ['example.com'], resolvers: ['lookup', 'subdomain'] })
+      const withLookup = resolveOptions({ rootDomains: ['example.com'], resolvers: ['lookup', 'subdomain'], tenants: ['acme'] })
       expect(resolveTenant('acme.example.com', withLookup)).toMatchObject({ tenantId: 'acme', resolver: 'subdomain' })
-    })
-  })
-
-  describe('resolver order', () => {
-    const overlap = { rootDomains: ['example.com'], customDomains: { 'acme.example.com': 'acme-custom' } }
-
-    it('tries customDomain before subdomain by default', () => {
-      expect(resolveTenant('acme.example.com', resolveOptions(overlap)))
-        .toMatchObject({ tenantId: 'acme-custom', resolver: 'customDomain' })
-    })
-
-    it('follows the configured order', () => {
-      expect(resolveTenant('acme.example.com', resolveOptions({ ...overlap, resolvers: ['subdomain', 'customDomain'] })))
-        .toMatchObject({ tenantId: 'acme', resolver: 'subdomain' })
-    })
-
-    it('skips resolvers that are not listed', () => {
-      const subdomainOnly = resolveOptions({ ...overlap, resolvers: ['subdomain'] })
-      expect(resolveTenant('acme.example.com', subdomainOnly)).toMatchObject({ tenantId: 'acme', resolver: 'subdomain' })
-
-      const customOnly = resolveOptions({ ...overlap, resolvers: ['customDomain'] })
-      expect(resolveTenant('globex.example.com', customOnly)).toMatchObject({ state: 'unknown' })
     })
   })
 
@@ -241,13 +219,12 @@ describe('getRequestHost', () => {
   it('takes the last entry of a list, which the nearest proxy added', () => {
     expect(getRequestHost(headers({ 'host': 'app.internal', 'x-forwarded-host': 'evil.com, acme.example.com' }), { trustForwardedHost: true }))
       .toBe('acme.example.com')
-    expect(getRequestHost(headers({ 'host': 'app.internal', 'x-forwarded-host': 'acme.example.com, ' }), { trustForwardedHost: true }))
-      .toBe('acme.example.com')
+    expect(getRequestHost(headers({ 'host': 'app.internal', 'x-forwarded-host': 'acme.example.com, ' }), { trustForwardedHost: true })).toBeNull()
   })
 
   it('falls back to Host without X-Forwarded-Host', () => {
     expect(getRequestHost(headers({ host: 'acme.example.com' }), { trustForwardedHost: true })).toBe('acme.example.com')
-    expect(getRequestHost(headers({ 'host': 'acme.example.com', 'x-forwarded-host': ' , ' }), { trustForwardedHost: true })).toBe('acme.example.com')
+    expect(getRequestHost(headers({ 'host': 'acme.example.com', 'x-forwarded-host': ' , ' }), { trustForwardedHost: true })).toBeNull()
   })
 
   it('returns null without a host', () => {
@@ -313,19 +290,18 @@ describe('getUnvariedHeaders', () => {
 
 describe('getTenantById', () => {
   const acme = { id: 'acme', public: { name: 'Acme', theme: { color: 'red' } }, private: { secret: 's3cr3t' } }
-  const withData = resolveOptions({ tenants: [acme] })
+  const withData = resolveOptions({ rootDomains: ['example.com'], tenants: [acme] })
 
   it('returns the tenant with its data', () => {
-    expect(getTenantById('acme', withData)).toEqual(acme)
+    expect(getTenantById('acme', withData)).toEqual({ ...acme, primary: { subdomain: 'acme' } })
   })
 
-  it('returns a tenant with no data for an id that is not listed', () => {
-    expect(getTenantById('globex', withData)).toEqual({ id: 'globex', public: {}, private: {} })
-    expect(getTenantById('globex', options)).toEqual({ id: 'globex', public: {}, private: {} })
+  it('returns null for an unlisted ID', () => {
+    expect(getTenantById('globex', withData)).toBeNull()
   })
 
   it('shares one frozen tenant between requests', () => {
-    const tenant = getTenantById('acme', withData)
+    const tenant = getTenantById('acme', withData)!
     expect(getTenantById('acme', withData)).toBe(tenant)
     expect(Object.isFrozen(tenant)).toBe(true)
     expect(Object.isFrozen(tenant.public)).toBe(true)
@@ -348,8 +324,9 @@ describe('getTenantById', () => {
 describe('toPublicTenant', () => {
   it('keeps only the id and the public data', () => {
     const tenant = getTenantById('acme', resolveOptions({
+      rootDomains: ['example.com'],
       tenants: [{ id: 'acme', public: { name: 'Acme' }, private: { secret: 's3cr3t' }, site: { name: 'Acme' } }],
-    }))
+    }))!
     const publicTenant = toPublicTenant(tenant)
     expect(publicTenant).toEqual({ id: 'acme', public: { name: 'Acme' } })
     // A copy, so the app can make it reactive.

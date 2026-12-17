@@ -27,7 +27,13 @@ export default defineNuxtConfig({
     rootDomains: ['localhost'],
     // Typed as a definition, so the data is checked against
     // shared/types/tenancy.d.ts like a literal in the list would be.
-    tenants: tenants.map(({ id, name, color }): TenantDefinition => ({ id, public: { name, color }, private: { plan: plans[id] } })),
+    tenants: tenants.map(({ id, name, color }): TenantDefinition => ({
+      id,
+      // Both acme.localhost and shop.localhost serve Acme.
+      addresses: id === 'acme' ? [{ subdomain: 'acme' }, { subdomain: 'shop' }] : undefined,
+      public: { name, color },
+      private: { plan: plans[id] },
+    })),
     // Never a tenant: admin.localhost gets only pages and routes with no scope.
     reservedSubdomains: ['admin'],
     ignorePaths: ['/healthz'],

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { normalizeTenant, TenancyConfigError } from '../shared/options'
-import { deepFreeze, getTenantById } from '../shared/resolve'
+import { bareTenant, deepFreeze, getTenantById } from '../shared/resolve'
 import type { Tenant, TenantRecordInput } from '../shared/types'
 import { getOptions } from './options'
 
@@ -50,14 +50,14 @@ export function runWithTenant<T>(tenant: string | TenantRecordInput, fn: () => T
 }
 
 function toContextTenant(input: string | TenantRecordInput): Readonly<Tenant> {
-  const options = getOptions()
   if (typeof input === 'string') {
-    const id = input.trim()
-    if (!id)
-      throw new TypeError('[nuxt-tenancy] runWithTenant() got an empty tenant id.')
-    if (options.tenants && !options.tenants.some(tenant => tenant.id === id))
-      throw new TenancyConfigError(`runWithTenant() got the tenant id "${id}", which is not in "tenants".`)
-    return getTenantById(id, options)
+    if (!input || input !== input.trim())
+      throw new TypeError('[nuxt-tenancy] runWithTenant() needs a nonempty ID without surrounding whitespace.')
+    const options = getOptions()
+    const tenant = getTenantById(input, options)
+    if (!tenant && options.tenants)
+      throw new TenancyConfigError(`runWithTenant() got the tenant id "${input}", which is not in "tenants".`)
+    return tenant ?? bareTenant(input)
   }
   return deepFreeze(structuredClone(normalizeTenant(input, 'job')))
 }

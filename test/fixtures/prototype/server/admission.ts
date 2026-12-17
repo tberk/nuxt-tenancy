@@ -4,7 +4,8 @@ import type { TenancyOverride } from '../../../../src/runtime/shared/override'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { callTenancyHook, resolveRequest } from '../../../../src/runtime/server/resolver'
 import { getScopePath, isInScope, stripBase } from '../../../../src/runtime/shared/scope'
-import { trace } from './state'
+import { resolveOptions } from '../../../../src/runtime/shared/options'
+import { owners, trace } from './state'
 
 // Prototype just the first middleware for this fixed-base, lookup-only app.
 export async function admit(event: RequestEvent, override?: TenancyOverride | null) {
@@ -16,7 +17,13 @@ export async function admit(event: RequestEvent, override?: TenancyOverride | nu
     return
   }
 
-  const options = getOptions()
+  // The admission and isolation probes switch the same URL between apex
+  // and a registered owner. A bare root never goes to lookup.
+  const original = getOptions()
+  const owner = owners.get('localhost')
+  const options = owner
+    ? resolveOptions({ ...original, tenants: [{ id: owner, addresses: [{ domain: 'localhost' }] }] })
+    : original
   const { tenancy, tenant } = await resolveRequest(event, options, null, override)
   event.context.tenancy = tenancy
   event.context.tenant = tenant

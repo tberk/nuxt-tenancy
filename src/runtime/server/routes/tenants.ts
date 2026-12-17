@@ -22,9 +22,7 @@ import { readRequestHost } from '../resolver'
 export default defineEventHandler((event): DevtoolsTenantsResponse => {
   event.res.headers.set('cache-control', 'no-store')
   const options = getOptions()
-  const tenants = options.tenants?.map(tenant => tenant.id) ?? null
-  const customDomains = Object.entries(options.customDomains).map(([host, tenantId]) => ({ host, tenantId }))
-  const configured = new Set([...tenants ?? [], ...customDomains.map(entry => entry.tenantId)])
+  const tenants = options.tenants?.map(({ id, addresses }) => ({ id, addresses })) ?? null
 
   let current: DevtoolsTenantsResponse['override']['current'] = null
   if (devOverride) {
@@ -49,8 +47,7 @@ export default defineEventHandler((event): DevtoolsTenantsResponse => {
       tenantHeader: options.tenantHeader,
     },
     tenants,
-    customDomains,
-    seen: recorder!.tenants().filter(tenant => !configured.has(tenant.tenantId)),
+    seen: recorder!.tenants().filter(tenant => !options.index.byId.has(tenant.tenantId)),
     override: { enabled: devOverride !== null, current },
   }
 })

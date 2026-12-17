@@ -6,8 +6,7 @@ import { createTenantLookup } from '../../src/runtime/server/lookup'
 const options = resolveOptions({
   rootDomains: ['example.com', 'localhost'],
   resolvers: ['customDomain', 'subdomain', 'path'],
-  customDomains: { 'acme.io': 'acme' },
-  tenants: ['acme', 'globex'],
+  tenants: [{ id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.io' }] }, 'globex'],
 })
 
 describe('getPathSegment', () => {
@@ -138,11 +137,11 @@ describe('path resolver', () => {
   })
 
   it('warns without root domains', () => {
-    expect(getOptionWarnings(resolveOptions({ resolvers: ['path'], tenants: ['acme'] }))).toContainEqual(expect.stringContaining('"path" resolver is enabled but "rootDomains" is empty'))
+    expect(getOptionWarnings(resolveOptions({ resolvers: ['path'], tenants: [{ id: 'acme', addresses: [{ domain: 'acme.test' }] }] }))).toContainEqual(expect.stringContaining('"path" resolver is enabled but "rootDomains" is empty'))
   })
 
   it('warns about tenant ids that are no path segments', () => {
-    const warnings = getOptionWarnings(resolveOptions({ rootDomains: ['example.com'], resolvers: ['path'], tenants: ['acme', 'Big_Co'] }))
+    const warnings = getOptionWarnings(resolveOptions({ rootDomains: ['example.com'], resolvers: ['path'], tenants: ['acme', { id: 'Big_Co', addresses: [{ domain: 'big.test' }] }] }))
     expect(warnings).toContainEqual(expect.stringMatching(/not valid path segments.*Big_Co/))
     expect(warnings.join()).not.toContain('subdomains')
   })

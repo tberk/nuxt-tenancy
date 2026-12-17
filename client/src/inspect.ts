@@ -49,7 +49,7 @@ export interface RouteSummary {
 }
 
 const RESOLVERS: Record<string, string> = {
-  customDomain: 'its entry in customDomains',
+  customDomain: 'its exact domain in tenants',
   subdomain: 'a subdomain of a root domain',
   header: 'the tenant header',
   lookup: 'your resolver in server/tenancy.ts',

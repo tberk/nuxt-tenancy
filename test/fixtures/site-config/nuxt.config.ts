@@ -22,9 +22,8 @@ export default defineNuxtConfig({
   tenancy: {
     rootDomains: ['localhost'],
     reservedSubdomains: ['admin'],
-    customDomains: { 'acme.io': 'acme' },
     tenants: [
-      { id: 'acme', site: { url: 'https://acme.io', name: 'Acme', indexable: false, theme: 'red' } },
+      { id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.io' }], site: { url: 'https://acme.io', name: 'Acme', indexable: false, theme: 'red' } },
       { id: 'eager', site: { indexable: true } },
       'globex',
     ],

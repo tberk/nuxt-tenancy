@@ -82,7 +82,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 1, limit: 100 })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 2, limit: 100 })
     })
 
     it('resolves no host and is not recorded itself', async () => {
@@ -226,7 +226,7 @@ describe('the DevTools tab', async () => {
         ],
         outcome: 'served',
       })
-      expect(log.requests[0]!.steps.map(step => [step.resolver, step.result])).toEqual([['customDomain', 'none'], ['subdomain', 'none'], ['lookup', 'none'], ['path', 'tenant']])
+      expect(log.requests[0]!.steps.map(step => [step.resolver, step.result])).toEqual([['customDomain', 'none'], ['subdomain', 'none'], ['lookup', 'skipped'], ['path', 'tenant']])
     })
 
     it('records the 404 of a tenant in the path outside the scope of a route', async () => {
@@ -276,15 +276,14 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 1, host })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 2, host })
     })
 
     it('names the tenants and custom domains of the options, and the options that place them', async () => {
       expect(await getTenants()).toMatchObject({
         baseURL: '/',
         options: { resolvers: ['customDomain', 'subdomain', 'lookup', 'path'], rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'], tenantHeader: 'x-tenant-id' },
-        tenants: ['acme', 'globex'],
-        customDomains: [{ host: 'acme.test', tenantId: 'acme' }],
+        tenants: [{ id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.test' }] }, { id: 'globex', addresses: [{ subdomain: 'globex' }] }],
         override: { enabled: true, current: null },
       })
     })

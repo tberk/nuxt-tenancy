@@ -17,7 +17,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request a
 
 ## Features
 
-- 🔌 &nbsp;**Pluggable tenant resolution**: custom-domain map, subdomain, opt-in [path prefix](https://nuxt-tenancy.tberk.com/guide/path-tenants) and header, and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
+- 🔌 &nbsp;**Pluggable tenant resolution**: ordered exact domains and subdomains, explicit wildcard mode, opt-in [path prefix](https://nuxt-tenancy.tberk.com/guide/path-tenants) and header, and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
 - 🧩 &nbsp;**Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with [server-only tenant data](https://nuxt-tenancy.tberk.com/guide/tenant-data) kept out of the page
 - 🛡 &nbsp;**Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
 - 🚦 &nbsp;**[Route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping)**: `definePageMeta({ tenancy })` and a `tenancy` route rule serve a page or a server route only to tenants or only on the apex, and answer the other side with a 404
@@ -43,11 +43,18 @@ export default defineNuxtConfig({
   modules: ['nuxt-tenancy'],
   tenancy: {
     rootDomains: ['example.com', 'localhost'],
+    tenants: ['acme', 'globex'],
   },
 })
 ```
 
-`acme.example.com` is now the tenant `acme`, and `example.com` the apex, with no tenant. In development, open `http://acme.localhost:3000`.
+`acme.example.com` is now the tenant `acme`, and `example.com` the apex, with no tenant. In development, open `http://acme.localhost:3000`. Roots alone accept no tenants. To open every eligible label, omit `tenants` and set `wildcardSubdomains: true`.
+
+Keep the same case-sensitive ID when adding a domain. For example, replace the list above with this one to make `acme.io` primary and keep serving Acme under both roots.
+
+```ts
+tenants: [{ id: 'acme', addresses: [{ domain: 'acme.io' }, { subdomain: 'acme' }] }, 'globex'],
+```
 
 ```ts
 // server/api/projects.ts

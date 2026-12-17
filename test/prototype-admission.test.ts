@@ -10,19 +10,19 @@ import { control, fixture } from './prototype'
 
 async function probe(phase: 'build' | 'dev' | 'rescan') {
   const scanned = phase === 'rescan' ? ['rescan', 'middleware'] : ['middleware']
-  const hit = ['lookup', 'resolved', ...scanned, 'read']
 
-  // 0.6 can look up the bare root. Removing its record restores the apex,
+  // Removing the root's exact registration restores the apex,
   // so a real tenant-only rule can deny the very same host and cache key.
   for (const [route, host, tenant, denial] of [
-    ['api/scoped', 'localhost', 'acme', ['lookup']],
+    ['api/scoped', 'localhost', 'acme', []],
     ['api/cached', 'shop.localhost', 'globex', ['lookup', 'unknown']],
-    ['scoped', 'localhost', 'acme', ['lookup']],
+    ['scoped', 'localhost', 'acme', []],
     ['cached', 'shop.localhost', 'globex', ['lookup', 'unknown']],
   ] as const) {
     const path = `/app/${route}?phase=${phase}`
     const request = () => fetchWithHost(path, host, { headers: { accept: 'text/html' } })
     const api = route.startsWith('api/')
+    const hit = [...(host === 'localhost' ? [] : ['lookup']), 'resolved', ...scanned, 'read']
     const miss = [...hit, api ? 'handler' : 'render', 'write']
 
     async function deny() {

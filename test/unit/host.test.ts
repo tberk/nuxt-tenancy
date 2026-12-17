@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { getRequestHost, hostOrigin, parseAuthority, requestProtocol } from '../../src/runtime/shared/host'
 import { getHostPort, isValidLabel, normalizeHost } from '../../src/runtime/shared'
 
 describe('normalizeHost', () => {
   it.each([
     ['example.com', 'example.com'],
     ['Example.COM', 'example.com'],
-    ['  example.com  ', 'example.com'],
     ['example.com:3000', 'example.com'],
     ['example.com:0', 'example.com'],
     ['example.com:65535', 'example.com'],
@@ -88,8 +88,45 @@ describe('getHostPort', () => {
     ['acme.localhost', null],
     ['[::1]:8080', '8080'],
     ['[::1]', null],
-    [' example.com:443 ', '443'],
+    ['example.com:443', '443'],
   ])('reads the port of %j as %j', (host, port) => {
     expect(getHostPort(host)).toBe(port)
+  })
+})
+
+describe('HTTP authorities', () => {
+  it.each(['127.1', '0177.0.0.1', '0x7f000001', '01234', 'test.123', 'xn--.test', 'K.test', '[1::2::3]', '[::::]', ' name.test', 'name.test\r\n', 'name.test\\evil', 'name.test%2fother'])('rejects %j', (raw) => {
+    expect(parseAuthority(raw)).toBeNull()
+  })
+
+  it.each([
+    ['ExAmPle.COM.:00443', 'example.com', '443'],
+    ['[0:0:0:0:0:0:0:1]:8443', '[::1]', '8443'],
+    ['127.0.0.1:0', '127.0.0.1', '0'],
+    ['xn--bcher-kva.example', 'xn--bcher-kva.example', null],
+  ] as const)('round trips %s through both schemes', (raw, host, port) => {
+    expect(parseAuthority(raw)).toEqual({ host, port })
+    for (const protocol of ['http', 'https'] as const) {
+      const url = new URL(hostOrigin(host, protocol, port)!)
+      expect(url.hostname).toBe(host)
+      expect(normalizeHost(url.host)).toBe(host)
+    }
+  })
+
+  it.each([
+    [false, false, 'acme.test:81', 'http'],
+    [true, false, 'globex.test:82', 'http'],
+    [false, true, 'acme.test:81', 'https'],
+    [true, true, 'globex.test:82', 'https'],
+  ] as const)('trusts host %s and protocol %s independently', (trustForwardedHost, trustForwardedProto, host, protocol) => {
+    const headers = new Headers({ 'host': 'acme.test:81', 'x-forwarded-host': 'evil.test, globex.test:82', 'x-forwarded-proto': 'https' })
+    expect(getRequestHost(headers, { trustForwardedHost })).toBe(host)
+    expect(requestProtocol(headers, { trustForwardedProto }, 'http')).toBe(protocol)
+  })
+
+  it.each(['', 'https, http', 'ftp', 'https:'])('rejects invalid trusted schemes %j', (proto) => {
+    const headers = new Headers({ 'x-forwarded-proto': proto })
+    expect(requestProtocol(headers, { trustForwardedProto: true }, 'https')).toBeNull()
+    expect(requestProtocol(headers, { trustForwardedProto: false }, 'https')).toBe('https')
   })
 })
