@@ -19,6 +19,8 @@ export default defineEventHandler(() => {
   })
   return {
     tenants,
+    jobs: tenants?.map(({ id }) => runWithTenant(id, () => requireTenant().private)),
+    loaded: runWithTenant({ id: 'other', private: { secret: 'loaded' } }, () => requireTenant()),
     public: tenants?.map(tenant => ({ id: tenant.id, public: tenant.public })) ?? null,
     frozen,
   }

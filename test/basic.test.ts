@@ -95,8 +95,8 @@ describe('server context', async () => {
 
   describe('getTenants', () => {
     const listed = [
-      { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' }, secret: 'acme-server-only-secret' },
-      { id: 'globex', public: {} },
+      { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' }, private: { secret: 'acme-server-only-secret' } },
+      { id: 'globex', public: {}, private: {} },
     ]
 
     it('lists the tenants of the option, in order, to every host alike', async () => {
@@ -104,6 +104,12 @@ describe('server context', async () => {
         const res = await fetchWithHost('/api/tenants', host)
         expect(JSON.parse(res.body).tenants).toEqual(listed)
       }
+    })
+
+    it('uses configured records for job IDs and fills omitted data on loaded records', async () => {
+      const { jobs, loaded } = JSON.parse((await fetchWithHost('/api/tenants', 'globex.localhost')).body)
+      expect(jobs).toEqual(listed.map(tenant => tenant.private))
+      expect(loaded).toEqual({ id: 'other', public: {}, private: { secret: 'loaded' } })
     })
 
     it('leaves server-only fields out of the public part', async () => {

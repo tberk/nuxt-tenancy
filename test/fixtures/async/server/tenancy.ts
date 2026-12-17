@@ -1,7 +1,7 @@
 // A stand-in for a database: hosts mapped to tenants, with a delay so that
 // concurrent requests overlap. `calls` counts lookups per host for the tests.
-const rows: Record<string, { id: string, public: { name: string }, secret: string } | string> = {
-  'initech.localhost': { id: 'initech', public: { name: 'Initech' }, secret: 'initech-server-only-secret' },
+const rows: Record<string, { id: string, public: { name: string }, private: { secret: string } } | string> = {
+  'initech.localhost': { id: 'initech', public: { name: 'Initech' }, private: { secret: 'initech-server-only-secret' } },
   'hooli.test': 'hooli',
   'globex.test': 'globex',
 }
@@ -16,7 +16,7 @@ export default defineTenantResolver({
       throw new Error('database down')
     // Tenants served on subdomains, looked up by their slug.
     if (subdomain === 'umbrella')
-      return { id: 'umbrella', public: { name: 'Umbrella' }, secret: 'umbrella-server-only-secret' }
+      return { id: 'umbrella', public: { name: 'Umbrella' }, private: { secret: 'umbrella-server-only-secret' } }
     return rows[host] ?? null
   },
   cache: {

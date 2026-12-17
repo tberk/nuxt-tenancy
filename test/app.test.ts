@@ -49,7 +49,7 @@ describe('app context', async () => {
 
     it('still has the server-only fields on the server', async () => {
       const res = await fetchWithHost('/api/tenant', 'acme.localhost')
-      expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'acme', public: { name: 'Acme Corp' }, secret: SECRET } })
+      expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'acme', public: { name: 'Acme Corp' }, private: { secret: SECRET } } })
     })
   })
 

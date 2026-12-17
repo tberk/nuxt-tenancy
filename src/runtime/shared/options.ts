@@ -59,6 +59,11 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}): ResolvedTe
     customDomains[host] = tenant
   }
 
+  if (options.wildcardSubdomains !== undefined && typeof options.wildcardSubdomains !== 'boolean')
+    throw new TenancyConfigError('"wildcardSubdomains" must be true or false.')
+  if (options.wildcardSubdomains && (!rootDomains.length || options.tenants || resolvers.includes('lookup')))
+    throw new TenancyConfigError('"wildcardSubdomains" requires a root domain and cannot be combined with "tenants" or a lookup resolver.')
+
   const tenants = options.tenants ? resolveTenants(options.tenants) : null
 
   const ignorePaths = unique((options.ignorePaths ?? []).map((path) => {
@@ -164,7 +169,7 @@ export function getOptionWarnings(options: ResolvedTenancyOptions): string[] {
   return warnings
 }
 
-function resolveTenants(definitions: TenantDefinition[]): Tenant[] {
+function resolveTenants(definitions: readonly TenantDefinition[]): Tenant[] {
   if (!Array.isArray(definitions))
     throw new TenancyConfigError('"tenants" must be a list of tenant ids or tenant objects.')
 
@@ -176,26 +181,48 @@ function resolveTenants(definitions: TenantDefinition[]): Tenant[] {
     const id = isObject ? definition.id : definition
     if (typeof id !== 'string' || !id.trim())
       throw new TenancyConfigError('"tenants" contains an empty tenant id.')
-    if (isObject && definition.public !== undefined && !isPlainObject(definition.public))
-      throw new TenancyConfigError(`"tenants" entry "${id}" has a "public" field that is not an object.`)
-    if (isObject && definition.site !== undefined && !isPlainObject(definition.site))
-      throw new TenancyConfigError(`"tenants" entry "${id}" has a "site" field that is not an object.`)
     if (tenants.has(id) && (isObject || withData.has(id)))
       throw new TenancyConfigError(`"tenants" lists "${id}" more than once.`)
 
-    if (isObject) {
+    if (isObject)
       withData.add(id)
-      tenants.set(id, { ...definition, id, public: { ...(definition.public as object) } } as Tenant)
-    }
-    else {
-      tenants.set(id, { id, public: {} } as Tenant)
-    }
+    tenants.set(id, normalizeTenant(isObject ? definition : { id }, 'config'))
   }
   return [...tenants.values()]
 }
 
+/** Validate the module-owned shape. Application fields are erased by TypeScript. */
+export function normalizeTenant(value: unknown, source: 'config' | 'lookup' | 'job'): Tenant {
+  function invalid(message: string): never {
+    if (source === 'config')
+      throw new TenancyConfigError(`"tenants" entry ${message}`)
+    const caller = source === 'lookup' ? 'The tenant resolver returned' : 'runWithTenant() got'
+    throw new TypeError(`[nuxt-tenancy] ${caller} ${message}`)
+  }
+
+  if (!isPlainObject(value) || typeof value.id !== 'string' || !value.id.trim())
+    return invalid('an invalid tenant. Supply a plain object with a nonempty "id".')
+
+  // Jobs can receive an existing record from either source.
+  for (const key of Object.keys(value)) {
+    if (key === 'id' || key === 'public' || key === 'private' || key === 'site')
+      continue
+    if ((key === 'addresses' && source !== 'lookup') || (key === 'primary' && source !== 'config'))
+      continue
+    invalid(`"${value.id}" has an unexpected field "${key}". Move application data under "private" or "public".`)
+  }
+  for (const key of ['public', 'private', 'site']) {
+    if (value[key] !== undefined && !isPlainObject(value[key]))
+      invalid(`"${value.id}" has a "${key}" field that is not an object. Supply a plain object.`)
+  }
+  return { ...value, public: value.public ?? {}, private: value.private ?? {} } as Tenant
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  if (typeof value !== 'object' || value === null)
+    return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === null || prototype === Object.prototype
 }
 
 function requireHost(value: unknown, option: string): string {

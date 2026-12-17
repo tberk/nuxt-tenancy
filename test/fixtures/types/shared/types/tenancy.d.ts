@@ -1,10 +1,10 @@
 declare module '#tenancy' {
   interface TenantPublicData {
-    name?: string
+    name: string
     color?: string
   }
-  interface TenantData {
-    plan?: string
+  interface TenantPrivateData {
+    plan: 'free' | 'pro'
   }
 }
 

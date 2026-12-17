@@ -312,17 +312,16 @@ describe('getUnvariedHeaders', () => {
 })
 
 describe('getTenantById', () => {
-  const withData = resolveOptions({
-    tenants: [{ id: 'acme', public: { name: 'Acme', theme: { color: 'red' } }, secret: 's3cr3t' } as never],
-  })
+  const acme = { id: 'acme', public: { name: 'Acme', theme: { color: 'red' } }, private: { secret: 's3cr3t' } }
+  const withData = resolveOptions({ tenants: [acme] })
 
   it('returns the tenant with its data', () => {
-    expect(getTenantById('acme', withData)).toEqual({ id: 'acme', public: { name: 'Acme', theme: { color: 'red' } }, secret: 's3cr3t' })
+    expect(getTenantById('acme', withData)).toEqual(acme)
   })
 
   it('returns a tenant with no data for an id that is not listed', () => {
-    expect(getTenantById('globex', withData)).toEqual({ id: 'globex', public: {} })
-    expect(getTenantById('globex', options)).toEqual({ id: 'globex', public: {} })
+    expect(getTenantById('globex', withData)).toEqual({ id: 'globex', public: {}, private: {} })
+    expect(getTenantById('globex', options)).toEqual({ id: 'globex', public: {}, private: {} })
   })
 
   it('shares one frozen tenant between requests', () => {
@@ -330,6 +329,7 @@ describe('getTenantById', () => {
     expect(getTenantById('acme', withData)).toBe(tenant)
     expect(Object.isFrozen(tenant)).toBe(true)
     expect(Object.isFrozen(tenant.public)).toBe(true)
+    expect(Object.isFrozen(tenant.private)).toBe(true)
     expect(Object.isFrozen((tenant.public as { theme: object }).theme)).toBe(true)
   })
 
@@ -348,7 +348,7 @@ describe('getTenantById', () => {
 describe('toPublicTenant', () => {
   it('keeps only the id and the public data', () => {
     const tenant = getTenantById('acme', resolveOptions({
-      tenants: [{ id: 'acme', public: { name: 'Acme' }, secret: 's3cr3t' } as never],
+      tenants: [{ id: 'acme', public: { name: 'Acme' }, private: { secret: 's3cr3t' }, site: { name: 'Acme' } }],
     }))
     const publicTenant = toPublicTenant(tenant)
     expect(publicTenant).toEqual({ id: 'acme', public: { name: 'Acme' } })

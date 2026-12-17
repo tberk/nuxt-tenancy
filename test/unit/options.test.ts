@@ -32,7 +32,7 @@ describe('resolveOptions', () => {
       rootDomains: ['example.com', 'localhost'],
       resolvers: ['subdomain'],
       customDomains: { 'acme.io': 'acme' },
-      tenants: [{ id: 'acme', public: {} }],
+      tenants: [{ id: 'acme', public: {}, private: {} }],
       ignorePaths: ['/healthz'],
       unknownHost: '404',
       tenantHeader: 'x-tenant-id',
@@ -87,12 +87,12 @@ describe('resolveOptions', () => {
       .toEqual(['app.example.com', 'example.com'])
   })
 
-  it('keeps tenant data, with server-only fields next to the public ones', () => {
+  it('normalises both tenant data containers', () => {
     expect(resolveOptions({
-      tenants: ['acme', { id: 'globex', public: { name: 'Globex' }, plan: 'pro' } as never],
+      tenants: ['acme', { id: 'globex', public: { name: 'Globex' }, private: { plan: 'pro' } }],
     }).tenants).toEqual([
-      { id: 'acme', public: {} },
-      { id: 'globex', public: { name: 'Globex' }, plan: 'pro' },
+      { id: 'acme', public: {}, private: {} },
+      { id: 'globex', public: { name: 'Globex' }, private: { plan: 'pro' } },
     ])
   })
 
@@ -117,6 +117,12 @@ describe('resolveOptions', () => {
     ['an empty tenant in the tenant list', { tenants: [''] }, /"tenants" contains an empty tenant id/],
     ['a tenant object without an id', { tenants: [{ public: {} }] }, /"tenants" contains an empty tenant id/],
     ['a tenant whose public data is not an object', { tenants: [{ id: 'acme', public: 'Acme' }] }, /"acme" has a "public" field that is not an object/],
+    ['invalid private data', { tenants: [{ id: 'acme', private: [] }] }, /"private" field/],
+    ['a misplaced field', { tenants: [{ id: 'acme', plan: 'pro' }] }, /"plan".*under "private" or "public"/],
+    ['invalid wildcard flag', { wildcardSubdomains: 'true' }, /must be true or false/],
+    ['wildcard without roots', { wildcardSubdomains: true }, /requires a root/],
+    ['wildcard with a list', { wildcardSubdomains: true, rootDomains: ['localhost'], tenants: [] }, /cannot be combined/],
+    ['wildcard with lookup', { wildcardSubdomains: true, rootDomains: ['localhost'], resolvers: ['lookup'] }, /cannot be combined/],
     ['a tenant with data listed twice', { tenants: ['acme', { id: 'acme' }] }, /lists "acme" more than once/],
     ['a tenant listed again after its data', { tenants: [{ id: 'acme' }, 'acme'] }, /lists "acme" more than once/],
     ['a tenant list that is not a list', { tenants: 'acme' }, /must be a list/],

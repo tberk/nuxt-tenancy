@@ -1,0 +1,40 @@
+import type { Tenant, TenantLookupResult } from '#tenancy'
+import type { RequestEvent } from 'nuxt/server'
+
+declare const event: RequestEvent
+const tenant: Tenant = requireTenant(event)
+tenant.public.name.toUpperCase()
+event.context.tenant?.private.plan.toUpperCase()
+getTenant(event)?.private.plan.toUpperCase()
+getTenants()?.[0]?.private.plan.toUpperCase()
+// @ts-expect-error server fields moved under private
+void tenant.plan
+// @ts-expect-error plan has a literal union type
+const trial: 'trial' = tenant.private.plan
+void trial
+
+const row = { id: 'other', public: { name: 'Other' }, private: { plan: 'pro' } } as const
+defineTenantResolver(async () => ({ ...row, primary: { domain: 'other.test' } }))
+defineTenantResolver({ resolve: () => null })
+// @ts-expect-error wrong private field type
+defineTenantResolver(() => ({ ...row, private: { plan: 'trial' } }))
+// @ts-expect-error misses must be explicit
+defineTenantResolver(() => undefined)
+// @ts-expect-error a lookup must supply data even for a known ID
+defineTenantResolver(() => 'acme')
+// @ts-expect-error private data is missing
+defineTenantResolver({ resolve: async () => ({ id: 'other', public: row.public }) })
+// @ts-expect-error public data is missing
+void ({ id: 'other', private: row.private } satisfies TenantLookupResult)
+// @ts-expect-error lookup results cannot declare a static address list
+void ({ ...row, addresses: [{ domain: 'other.test' }] } satisfies TenantLookupResult)
+
+runWithTenant('acme', () => requireTenant().private.plan)
+runWithTenant(tenant, () => requireTenant().private.plan)
+runWithTenant(row, () => requireTenant().public.name)
+getTenantUrl('globex', event)
+getTenantUrl(tenant, event)
+// @ts-expect-error a record without the required data is not an ID reference
+getTenantUrl({ id: 'globex' }, event)
+// @ts-expect-error a job given a record needs the private data too
+runWithTenant({ id: 'other', public: row.public }, () => {})

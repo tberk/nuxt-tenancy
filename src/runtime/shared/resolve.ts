@@ -303,7 +303,7 @@ export function resolveTenant(rawHost: string | null | undefined, options: Resol
  * all requests.
  */
 export function getTenantById(id: string, options: ResolvedTenancyOptions): Readonly<Tenant> {
-  return (options.tenants && getTenantMap(options.tenants).get(id)) || deepFreeze({ id, public: {} } as Tenant)
+  return (options.tenants && getTenantMap(options.tenants).get(id)) || deepFreeze({ id, public: {}, private: {} } as Tenant)
 }
 
 /**

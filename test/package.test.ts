@@ -20,7 +20,7 @@ async function runInApp(code: string): Promise<string> {
 
 describe('the built package', () => {
   beforeAll(async () => {
-    await rm(tmp, { recursive: true, force: true })
+    await Promise.all([app, pkg].map(dir => rm(dir, { recursive: true, force: true })))
     await mkdir(`${app}/node_modules`, { recursive: true })
     for (const file of ['src', 'client', 'build.config.ts', 'package.json', 'README.md', 'LICENSE'])
       await cp(`${root}${file}`, `${pkg}/${file}`, { recursive: true })
@@ -33,8 +33,17 @@ describe('the built package', () => {
   }, 120_000)
 
   afterAll(async () => {
-    await rm(tmp, { recursive: true, force: true })
+    await Promise.all([app, pkg].map(dir => rm(dir, { recursive: true, force: true })))
   })
+
+  it('checks tenant data across Nuxt projects and the published helpers', async () => {
+    await cp(`${root}test/fixtures/types`, app, { recursive: true })
+    await exec('nuxt', ['prepare'], { cwd: app })
+    const { stdout } = await exec('tsc', ['--build'], { cwd: app }).catch((error) => {
+      throw new Error(error.stdout || error.message)
+    })
+    expect(stdout).toBe('')
+  }, 120_000)
 
   it('publishes the test helpers', async () => {
     const { stdout } = await exec('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: pkg })

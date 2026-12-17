@@ -6,5 +6,5 @@ export default defineTenantResolver((host) => {
     return { id: 'alias', site: { url: 'https://primary.localhost' } }
   if (host === 'primary.localhost')
     throw new Error('Primary host lookup failed')
-  return host === 'hooli.localhost' ? { id: 'hooli', public: { name: 'Hooli', color: '#16a34a' }, plan: 'secret-plan' } : null
+  return host === 'hooli.localhost' ? { id: 'hooli', public: { name: 'Hooli', color: '#16a34a' }, private: { plan: 'secret-plan' } } : null
 })

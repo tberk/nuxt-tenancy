@@ -1,17 +1,13 @@
 import type { RequestEvent } from 'nuxt/schema'
-import { TenancyConfigError } from '../shared/options'
+import { normalizeTenant, TenancyConfigError } from '../shared/options'
 import { isValidLabel, normalizeHost } from '../shared/host'
 import { toKeySegment } from '../shared/keys'
 import { deepFreeze } from '../shared/resolve'
 import type { HostMatch } from '../shared/resolve'
-import type { Tenant, TenantDefinition } from '../shared/types'
+import type { BareTenantId, Tenant, TenantAddress, TenantInput } from '../shared/types'
 
-/**
- * What the resolver in `server/tenancy.ts` returns for a host: a tenant id or
- * a tenant with its data, as in the `tenants` option, or `null` (or
- * `undefined`) when the host has no tenant.
- */
-export type TenantLookupResult = TenantDefinition | null | undefined
+/** One host's owner, or an explicit miss. A lookup can name a single primary. */
+export type TenantLookupResult = BareTenantId | (TenantInput & { primary?: TenantAddress, addresses?: never }) | null
 
 /** How the resolver's answers are cached in memory, per server instance. */
 export interface TenantResolverCacheOptions {
@@ -120,7 +116,7 @@ export interface TenantResolverDefinition {
  *   const row = subdomain
  *     ? await db.tenants.findBySlug(subdomain)
  *     : await db.tenants.findByDomain(host)
- *   return row && { id: row.slug, public: { name: row.name }, plan: row.plan }
+ *   return row ? { id: row.slug, public: { name: row.name }, private: { plan: row.plan } } : null
  * })
  * ```
  */
@@ -563,21 +559,14 @@ function isStore(value: unknown): value is TenantCacheStore {
   return typeof store === 'object' && store !== null && typeof store.getItem === 'function' && typeof store.setItem === 'function' && typeof store.removeItem === 'function'
 }
 
-function toTenant(result: TenantLookupResult): LookedUpTenant | null {
-  if (result === null || result === undefined)
+function toTenant(result: unknown): LookedUpTenant | null {
+  if (result === null)
     return null
   if (typeof result === 'string') {
     if (!result.trim())
       throw new TypeError('[nuxt-tenancy] The tenant resolver returned an empty tenant id.')
     return result
   }
-  if (typeof result !== 'object' || Array.isArray(result) || typeof result.id !== 'string' || !result.id.trim())
-    throw new TypeError('[nuxt-tenancy] The tenant resolver must return a tenant id, an object with an `id`, or null.')
-  if (result.public !== undefined && (typeof result.public !== 'object' || result.public === null || Array.isArray(result.public)))
-    throw new TypeError(`[nuxt-tenancy] The tenant resolver returned tenant "${result.id}" with a "public" field that is not an object.`)
-  if (result.site !== undefined && (typeof result.site !== 'object' || result.site === null || Array.isArray(result.site)))
-    throw new TypeError(`[nuxt-tenancy] The tenant resolver returned tenant "${result.id}" with a "site" field that is not an object.`)
-  // Cached tenants are shared by all requests to a host, so each is a frozen
-  // copy that no request can change.
-  return deepFreeze(structuredClone({ ...result, public: { ...result.public } }) as Tenant)
+  // Never freeze the application's own row or share mutable data between requests.
+  return deepFreeze(structuredClone(normalizeTenant(result, 'lookup')))
 }

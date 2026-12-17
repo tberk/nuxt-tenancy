@@ -5,7 +5,7 @@ declare module '#tenancy' {
     /** The brand color, applied as the `--brand` CSS variable in app.vue. */
     color: string
   }
-  interface TenantData {
+  interface TenantPrivateData {
     plan: 'free' | 'pro'
   }
 }

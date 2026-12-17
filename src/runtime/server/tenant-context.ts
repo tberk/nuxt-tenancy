@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { TenancyConfigError } from '../shared/options'
+import { normalizeTenant, TenancyConfigError } from '../shared/options'
 import { deepFreeze, getTenantById } from '../shared/resolve'
 import type { Tenant, TenantDefinition } from '../shared/types'
 import { getOptions } from './options'
@@ -45,11 +45,11 @@ export function getContextTenant(): Readonly<Tenant> | null {
  * })
  * ```
  */
-export function runWithTenant<T>(tenant: TenantDefinition, fn: () => T): T {
+export function runWithTenant<T>(tenant: string | TenantDefinition, fn: () => T): T {
   return storage.run(toContextTenant(tenant), fn)
 }
 
-function toContextTenant(input: TenantDefinition): Readonly<Tenant> {
+function toContextTenant(input: string | TenantDefinition): Readonly<Tenant> {
   const options = getOptions()
   if (typeof input === 'string') {
     const id = input.trim()
@@ -59,11 +59,5 @@ function toContextTenant(input: TenantDefinition): Readonly<Tenant> {
       throw new TenancyConfigError(`runWithTenant() got the tenant id "${id}", which is not in "tenants".`)
     return getTenantById(id, options)
   }
-  if (typeof input !== 'object' || input === null || Array.isArray(input) || typeof input.id !== 'string' || !input.id.trim())
-    throw new TypeError('[nuxt-tenancy] runWithTenant() takes a tenant id or an object with an `id`.')
-  if (input.public !== undefined && (typeof input.public !== 'object' || input.public === null || Array.isArray(input.public)))
-    throw new TypeError(`[nuxt-tenancy] runWithTenant() got tenant "${input.id}" with a "public" field that is not an object.`)
-  // A frozen copy, so the caller's object can change without changing the
-  // tenant that the work runs as.
-  return deepFreeze(structuredClone({ ...input, public: { ...input.public } }) as Tenant)
+  return deepFreeze(structuredClone(normalizeTenant(input, 'job')))
 }
