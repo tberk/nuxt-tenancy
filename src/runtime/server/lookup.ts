@@ -1,6 +1,6 @@
+import { isPlainObject } from '../shared/directory'
 import { normalizeTenant, resolveOptions, TenancyConfigError } from '../shared/options'
 import { normalizeHost, parseAuthority } from '../shared/host'
-import { toKeySegment } from '../shared/keys'
 import { deepFreeze, matchDirectory } from '../shared/resolve'
 import type { HostMatch } from '../shared/resolve'
 import type { BareTenantId, LookupTenantInput, ResolvedTenancyOptions, Tenant } from '../shared/types'
@@ -25,67 +25,45 @@ export interface TenantResolverCacheOptions {
    */
   maxAge?: number
   /**
-   * How long a host without a tenant is kept, in seconds. Shorter than
-   * `maxAge`, so a newly added tenant is found soon.
+   * How long an explicit miss is kept, in seconds from resolution.
    *
    * @default 10
    */
   unknownMaxAge?: number
   /**
-   * A store shared by the server's instances, such as a Nitro storage mount
-   * (`useStorage('tenancy')`) backed by Redis or a KV store, or a function
-   * that returns one. Tenants the resolver found are kept there for `maxAge`
-   * and read on a miss of the in-memory cache, before the resolver is called.
-   * Hosts without a tenant stay in memory only, so a flood of unknown hosts
-   * cannot fill the store. A store that fails is logged and skipped.
+   * Maximum concurrent resolver calls on this instance. At capacity, only
+   * cached answers and calls already in progress are available.
    *
-   * The cache's keys are all below `nuxt-tenancy:`. `clearTenantCache()`
-   * makes every entry stale and, when the store has `getKeys()`, as Nitro
-   * storage does, removes them, leaving any other key alone.
+   * @default 1000
    */
-  store?: TenantCacheStore | (() => TenantCacheStore)
+  maxPending?: number
 }
 
-/**
- * The part of a Nitro (unstorage) storage that the resolver cache uses. Any
- * object with these methods works.
- */
-export interface TenantCacheStore {
-  getItem: (key: string) => unknown
-  setItem(key: string, value: unknown, options?: { ttl?: number }): unknown
-  removeItem: (key: string) => unknown
-  /** Lists keys below a base, so that `clearTenantCache()` can remove the module's keys. */
-  getKeys?: (base: string) => unknown
-}
-
-/** Which cached answers `invalidateTenant()` drops. */
+/** Which cached answers `invalidateTenantLookup()` drops. */
 export type TenantCacheTarget = { id: string, host?: never } | { host: string, id?: never }
 
 function normalizeTarget(target: TenantCacheTarget): TenantCacheTarget {
   if (typeof target === 'object' && target !== null) {
     if ('path' in target)
-      throw new TypeError('[nuxt-tenancy] Remove "path" from invalidateTenant(). Lookups are keyed by host only.')
+      throw new TypeError('[nuxt-tenancy] Remove "path" from invalidateTenantLookup(). Lookups are keyed by host only.')
     const { id, host } = target
     if (typeof id === 'string' && id && id.trim() === id && host === undefined)
       return { id }
     if (typeof host === 'string' && id === undefined) {
       const normalized = normalizeHost(host)
       if (!normalized)
-        throw new TypeError(`[nuxt-tenancy] invalidateTenant() got "${host}", which is not a host.`)
+        throw new TypeError(`[nuxt-tenancy] invalidateTenantLookup() got "${host}", which is not a host.`)
       return { host: normalized }
     }
   }
-  throw new TypeError('[nuxt-tenancy] invalidateTenant() takes { id } or { host }.')
+  throw new TypeError('[nuxt-tenancy] invalidateTenantLookup() takes { id } or { host }.')
 }
 
 /** The resolver in `server/tenancy.ts`, as `defineTenantResolver()` takes it. */
 export interface TenantResolverDefinition {
   /** Return the owner of this host alone, or null for a verified miss. */
   resolve: (address: HostMatch) => TenantLookupResult | Promise<TenantLookupResult>
-  /**
-   * How answers are cached. `false` turns the cache off, so every request
-   * calls `resolve`, while concurrent requests for a host still share a call.
-   */
+  /** Opt into local caching and concurrent sharing with an object. Both are off by default. */
   cache?: TenantResolverCacheOptions | false
 }
 
@@ -106,16 +84,12 @@ export function defineTenantResolver(definition: TenantResolverDefinition | Tena
   return typeof definition === 'function' ? { resolve: definition } : definition
 }
 
-/**
- * Where the answer of a lookup came from: the in-memory cache, the call of a
- * concurrent lookup for the same host, the cache's `store`, or a call of the
- * resolver.
- */
-export type TenantLookupSource = 'memory' | 'shared' | 'store' | 'resolver'
+/** How this instance handled a lookup. */
+export type TenantLookupSource = 'memory' | 'shared' | 'resolver' | 'rejected'
 
 /**
  * The numbers of the lookup resolver's cache on this server instance, as
- * `getTenantCacheStats()` returns them.
+ * `getTenantLookupCacheStats()` returns them.
  */
 export interface TenantCacheStats {
   /**
@@ -130,6 +104,10 @@ export interface TenantCacheStats {
   }
   /** The most answers that each of the two groups of `entries` keeps. `0` with the cache turned off. */
   maxEntries: number
+  /** Active resolver calls, including any detached by invalidation. */
+  pending: number
+  /** Resolver concurrency limit. Zero when reuse is disabled. */
+  maxPending: number
   /** How long a tenant is kept, in seconds. */
   maxAge: number
   /** How long a host without a tenant is kept, in seconds. */
@@ -140,9 +118,9 @@ export interface TenantCacheStats {
     memory: number
     /** Answered by the call of a concurrent lookup for the same host. */
     shared: number
-    /** Answered from the cache's `store`. */
-    store: number
-    /** Answered by a call of the resolver. */
+    /** Refused because all pending slots were occupied. */
+    rejected: number
+    /** Successful calls of the resolver, including explicit misses. */
     resolver: number
     /** Calls of the resolver that threw, or returned what is not a tenant. */
     failed: number
@@ -158,11 +136,10 @@ export interface TenantLookup {
    */
   lookup: (address: HostMatch, report?: (source: TenantLookupSource) => void) => Promise<LookedUpTenant | null>
   /**
-   * Drop cached answers, in memory and in the store. Lookups that started
-   * before are not cached, and later requests do not join them.
+   * Drop matching answers and detach affected pending calls on this instance.
    */
   invalidate: (target: TenantCacheTarget) => Promise<void>
-  /** Drop every cached answer, in memory and in the store. */
+  /** Drop every cached answer on this instance. */
   clear: () => Promise<void>
   /** The number of hosts in the cache. */
   readonly size: number
@@ -176,51 +153,20 @@ export interface TenantLookupOptions {
   now?: () => number
 }
 
-type ResolvedCacheOptions = Required<Omit<TenantResolverCacheOptions, 'store'>> & Pick<TenantResolverCacheOptions, 'store'>
+type ResolvedCacheOptions = Required<TenantResolverCacheOptions>
 
 const DEFAULT_CACHE: ResolvedCacheOptions = {
   maxEntries: 1000,
+  maxPending: 1000,
   maxAge: 60,
   unknownMaxAge: 10,
 }
 
-// The cache's keys in the store, all below `nuxt-tenancy:`. One per host
-// holds the tenant the resolver gave for it. Invalidations leave their
-// time at keys of their own, which lookups never write: an entry counts only
-// when its lookup started after every invalidation that covers it, so an
-// answer that may be stale never counts, whenever it lands in the store.
-const STORE_PREFIX = 'nuxt-tenancy'
-const storeKeys = {
-  host: (host: string) => `${STORE_PREFIX}:hosts:${toKeySegment(host)}`,
-  invalidated: {
-    all: `${STORE_PREFIX}:invalidated:all`,
-    tenant: (id: string) => `${STORE_PREFIX}:invalidated:tenants:${toKeySegment(id)}`,
-    host: (host: string) => `${STORE_PREFIX}:invalidated:hosts:${toKeySegment(host)}`,
-  },
-}
-
-const STORE_BASE = `${STORE_PREFIX}:hosts`
-
-interface StoredEntry {
-  id: string
-  tenant: Tenant
-  /** When the lookup that found it started. */
-  started: number
-  expires: number
-}
-
-/** What an invalidation leaves in the store: when it happened. */
-interface StoredInvalidation {
-  invalidated: number
-  expires: number
-}
-
-/** When an invalidation happened, if one did that has not expired. */
-function getInvalidated(value: unknown, now: number): number | undefined {
-  const record = value as Partial<StoredInvalidation> | null
-  return record && typeof record.invalidated === 'number' && typeof record.expires === 'number' && record.expires > now
-    ? record.invalidated
-    : undefined
+const DISABLED_CACHE: ResolvedCacheOptions = {
+  maxEntries: 0,
+  maxPending: 0,
+  maxAge: 0,
+  unknownMaxAge: 0,
 }
 
 interface Entry {
@@ -228,35 +174,20 @@ interface Entry {
   expires: number
 }
 
-/**
- * Wrap the resolver from `server/tenancy.ts` in a bounded in-memory cache that
- * keeps hosts without a tenant for a shorter time, and shares one call among
- * concurrent requests for a host. Errors are not cached.
- */
+/** One instance per effective directory. Only an explicit cache shares work. */
 export function createTenantLookup(input: unknown, options: TenantLookupOptions = {}): TenantLookup {
   const definition = toDefinition(input)
   const cache = resolveCacheOptions(definition.cache)
+  const enabled = cache.maxEntries > 0
   const now = options.now ?? Date.now
 
   const directory = options.directory ?? resolveOptions()
   const found = new Map<string, Entry>()
   const missed = new Map<string, Entry>()
   const pending = new Map<string, Promise<LookedUpTenant | null>>()
-  const lookups: TenantCacheStats['lookups'] = { memory: 0, shared: 0, store: 0, resolver: 0, failed: 0 }
-  // Counts invalidations. A lookup that started before one keeps its answer
-  // out of the cache, as it may be stale.
-  let epoch = 0
-
-  // The latest invalidation's writes to the store.
-  let invalidating: Promise<unknown> = Promise.resolve()
-  let resolvedStore: TenantCacheStore | null | undefined
-  function getStore(): TenantCacheStore | null {
-    if (resolvedStore === undefined) {
-      const store = typeof cache.store === 'function' ? cache.store() : cache.store
-      resolvedStore = cache.maxEntries > 0 && cache.maxAge > 0 && store ? store : null
-    }
-    return resolvedStore
-  }
+  const lookups: TenantCacheStats['lookups'] = { memory: 0, shared: 0, resolver: 0, failed: 0, rejected: 0 }
+  // Invalidated calls still occupy a slot until the resolver settles.
+  let active = 0
 
   // A Map iterates in insertion order. Re-inserting an entry on every hit
   // keeps the least recently used key first, which is the one evicted.
@@ -274,167 +205,88 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     return undefined
   }
 
-  function write(key: string, value: LookedUpTenant | null, expires?: number): void {
-    found.delete(key)
-    missed.delete(key)
+  function write(key: string, value: LookedUpTenant | null): void {
     const maxAge = value === null ? cache.unknownMaxAge : cache.maxAge
-    if (maxAge <= 0 || cache.maxEntries <= 0)
+    if (maxAge === 0)
       return
     const entries = value === null ? missed : found
-    while (entries.size >= cache.maxEntries)
+    if (entries.size >= cache.maxEntries)
       entries.delete(entries.keys().next().value!)
-    entries.set(key, { value, expires: Math.min(expires ?? Infinity, now() + maxAge * 1000) })
-  }
-
-  /** A tenant from the store, or `undefined` when it has none that is valid. */
-  async function readStore(store: TenantCacheStore, key: string, host: string): Promise<{ value: LookedUpTenant, expires: number } | undefined> {
-    const entry = await store.getItem(key) as Partial<StoredEntry> | null
-    if (!entry || typeof entry.id !== 'string' || typeof entry.started !== 'number' || typeof entry.expires !== 'number' || entry.expires <= now() || entry.tenant === undefined)
-      return undefined
-    // An invalidation after the lookup started may have been made because the
-    // answer changed, also when it was written to the store after it.
-    const records = [storeKeys.invalidated.all, storeKeys.invalidated.tenant(entry.id), storeKeys.invalidated.host(host)]
-    const invalidations = await Promise.all(records.map(record => store.getItem(record)))
-    if (invalidations.some(record => (getInvalidated(record, now()) ?? -Infinity) >= entry.started!))
-      return undefined
-    // The store is outside this process, so its data is checked like the
-    // resolver's own answer, and must be the tenant the entry names.
-    const value = toTenant(entry.tenant, host, directory)
-    if (!value || value.id !== entry.id)
-      return undefined
-    return { value, expires: entry.expires }
-  }
-
-  function writeStore(store: TenantCacheStore, key: string, value: LookedUpTenant, started: number): void {
-    // Its age counts from the start of the lookup, so it never outlives the
-    // invalidations that came after the start, which are kept for `maxAge`.
-    const entry: StoredEntry = { id: value.id, tenant: value, started, expires: started + cache.maxAge * 1000 }
-    // Not awaited: the request has its answer, and a store that is slow or
-    // down must not hold it up.
-    Promise.resolve()
-      .then(() => store.setItem(key, entry, { ttl: Math.ceil(cache.maxAge) }))
-      .catch(error => console.error('[nuxt-tenancy] Could not write to the tenant cache store:', error))
-  }
-
-  async function resolveFresh(address: HostMatch, storeKey: string): Promise<{ value: LookedUpTenant | null, expires?: number, stored: boolean }> {
-    try {
-      const store = getStore()
-      // An invalidation of this instance still on its way to the store goes
-      // first, so this lookup cannot read what it drops.
-      await invalidating
-      const stored = store && await readStore(store, storeKey, address.host)
-      if (stored)
-        return { ...stored, stored: true }
-    }
-    catch (error) {
-      console.error('[nuxt-tenancy] Could not read from the tenant cache store:', error)
-    }
-    const value = toTenant(await definition.resolve(address), address.host, directory)
-    return { value, stored: false }
+    entries.set(key, { value, expires: now() + maxAge * 1000 })
   }
 
   function lookup(address: HostMatch, report?: (source: TenantLookupSource) => void): Promise<LookedUpTenant | null> {
-    const count = (source: TenantLookupSource) => {
-      lookups[source]++
-      report?.(source)
-    }
     const key = address.host
-    const entry = read(key)
-    if (entry) {
-      count('memory')
-      return Promise.resolve(entry.value)
+    if (enabled) {
+      const entry = read(key)
+      if (entry) {
+        lookups.memory++
+        report?.('memory')
+        return Promise.resolve(entry.value)
+      }
+
+      const shared = pending.get(key)
+      if (shared) {
+        lookups.shared++
+        report?.('shared')
+        return shared
+      }
+      if (active >= cache.maxPending) {
+        lookups.rejected++
+        report?.('rejected')
+        return Promise.reject(new Error('[nuxt-tenancy] Tenant lookup concurrency limit reached. Check cache.maxPending.'))
+      }
     }
 
-    let promise = pending.get(key)
-    if (promise) {
-      count('shared')
-    }
-    else {
-      const started = epoch
-      const startedAt = now()
-      const storeKey = storeKeys.host(key)
-      const input = Object.freeze({ host: key, rootDomain: address.rootDomain, subdomain: address.subdomain })
-      const current: Promise<LookedUpTenant | null> = Promise.resolve()
-        .then(() => resolveFresh(input, storeKey))
-        .then(
-          ({ value, expires, stored }) => {
-            count(stored ? 'store' : 'resolver')
-            if (pending.get(key) === current)
-              pending.delete(key)
-            if (epoch === started) {
-              write(key, value, expires)
-              const store = value !== null && !stored ? resolvedStore : null
-              if (store && value !== null)
-                writeStore(store, storeKey, value, startedAt)
-            }
-            return value
-          },
-          (error: unknown) => {
-            lookups.failed++
-            report?.('resolver')
-            if (pending.get(key) === current)
-              pending.delete(key)
-            throw error
-          },
-        )
-      promise = current
-      pending.set(key, promise)
-    }
-    return promise
+    const input = Object.freeze({ host: key, rootDomain: address.rootDomain, subdomain: address.subdomain })
+    active++
+    // Register the promise before calling application code, even for a synchronous resolver.
+    const current: Promise<LookedUpTenant | null> = Promise.resolve().then(async () => {
+      try {
+        const value = toTenant(await definition.resolve(input), key, directory)
+        lookups.resolver++
+        // Only the call still registered for this host may publish its answer.
+        if (enabled && pending.get(key) === current)
+          write(key, value)
+        return value
+      }
+      catch (error) {
+        lookups.failed++
+        throw error
+      }
+      finally {
+        active--
+        if (enabled && pending.get(key) === current)
+          pending.delete(key)
+      }
+    })
+    if (enabled)
+      pending.set(key, current)
+    report?.('resolver')
+    return current
   }
 
   async function invalidate(target: TenantCacheTarget): Promise<void> {
     const { id, host } = normalizeTarget(target)
-    epoch++
-    pending.clear()
     if (id !== undefined) {
+      // Any still-unresolved host might belong to this ID.
+      pending.clear()
       for (const [key, entry] of found) {
         if (entry.value?.id === id)
           found.delete(key)
       }
     }
     else {
+      pending.delete(host)
       found.delete(host)
       missed.delete(host)
     }
-    const store = getStore()
-    if (store) {
-      const key = id !== undefined ? storeKeys.invalidated.tenant(id) : storeKeys.invalidated.host(host)
-      await track(writeInvalidations(store, [key]))
-    }
-  }
-
-  /** Leave the time of an invalidation in the store, for every instance. */
-  function writeInvalidations(store: TenantCacheStore, keys: string[]): Promise<unknown> {
-    const record: StoredInvalidation = { invalidated: now(), expires: now() + cache.maxAge * 1000 }
-    return Promise.all(keys.map(key => store.setItem(key, record, { ttl: Math.ceil(cache.maxAge) })))
-  }
-
-  /** Make lookups wait for an invalidation to reach the store, failed or not. */
-  function track(promise: Promise<unknown>): Promise<unknown> {
-    const previous = invalidating
-    invalidating = Promise.allSettled([previous, promise])
-    return promise
   }
 
   async function clear(): Promise<void> {
-    epoch++
     pending.clear()
     found.clear()
     missed.clear()
-    // The time of the clear makes every entry before it stale, also those
-    // other instances are still writing, and stores without `getKeys()`.
-    // The entries are then removed to free the store.
-    const store = getStore()
-    if (store)
-      await track(writeInvalidations(store, [storeKeys.invalidated.all]).then(() => store.getKeys && removeOwnKeys(store)))
-  }
-
-  /** Remove the module's keys from the store, and no other. */
-  async function removeOwnKeys(store: TenantCacheStore): Promise<void> {
-    const list = await store.getKeys!(STORE_BASE)
-    const keys = Array.isArray(list) ? list.filter(key => typeof key === 'string' && key.startsWith(`${STORE_BASE}:`)) : []
-    await Promise.all(keys.map(key => store.removeItem(key)))
   }
 
   return {
@@ -449,9 +301,8 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
         hosts: found.size,
         unknownHosts: missed.size,
       },
-      maxEntries: cache.maxEntries,
-      maxAge: cache.maxAge,
-      unknownMaxAge: cache.unknownMaxAge,
+      pending: active,
+      ...cache,
       lookups: { ...lookups },
     }),
   }
@@ -466,31 +317,26 @@ function toDefinition(input: unknown): TenantResolverDefinition {
 }
 
 function resolveCacheOptions(options: TenantResolverDefinition['cache']): ResolvedCacheOptions {
-  if (options === false)
-    return { ...DEFAULT_CACHE, maxEntries: 0 }
-  if (options === undefined)
-    return DEFAULT_CACHE
-  if (typeof options !== 'object' || options === null)
+  if (options === false || options === undefined)
+    return DISABLED_CACHE
+  if (!isPlainObject(options))
     throw new TenancyConfigError('The "cache" option of the tenant resolver must be an object or false.')
-  const resolved: ResolvedCacheOptions = { ...DEFAULT_CACHE }
-  const store = options.store
-  if (store !== undefined && typeof store !== 'function' && !isStore(store))
-    throw new TenancyConfigError('The "cache.store" option of the tenant resolver must be a storage with getItem, setItem and removeItem, or a function that returns one.')
-  resolved.store = store
-  for (const key of ['maxEntries', 'maxAge', 'unknownMaxAge'] as const) {
+  if ('store' in options)
+    throw new TenancyConfigError('Remove "cache.store" from the tenant resolver. Lookup caching is local to this instance.')
+  const resolved = { ...DEFAULT_CACHE }
+  for (const key of ['maxEntries', 'maxPending', 'maxAge', 'unknownMaxAge'] as const) {
     const value = options[key]
     if (value === undefined)
       continue
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
       throw new TenancyConfigError(`The "cache.${key}" option of the tenant resolver must be a number of 0 or more. Got "${String(value)}".`)
+    if (key === 'maxEntries' || key === 'maxPending') {
+      if (!Number.isSafeInteger(value) || (key === 'maxPending' && value === 0))
+        throw new TenancyConfigError(`The "cache.${key}" option must be a safe integer of at least ${key === 'maxPending' ? 1 : 0}.`)
+    }
     resolved[key] = value
   }
-  return resolved
-}
-
-function isStore(value: unknown): value is TenantCacheStore {
-  const store = value as TenantCacheStore | null
-  return typeof store === 'object' && store !== null && typeof store.getItem === 'function' && typeof store.setItem === 'function' && typeof store.removeItem === 'function'
+  return resolved.maxEntries === 0 ? DISABLED_CACHE : resolved
 }
 
 // Validate before writing either cache. A primary describes a destination,

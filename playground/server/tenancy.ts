@@ -7,9 +7,11 @@ const database = new Map([
   ['umbrella.test', { id: 'umbrella', public: { name: 'Umbrella', color: '#9333ea' }, private: { plan: 'free' as const } }],
 ])
 
-export default defineTenantResolver(async ({ host }) => {
-  // Stands in for the round trip to a database. Answers are cached per host,
-  // so only the first request to a host waits.
-  await new Promise(resolve => setTimeout(resolve, 200))
-  return database.get(host) ?? null
+export default defineTenantResolver({
+  cache: { maxAge: 30, unknownMaxAge: 3, maxEntries: 1000 },
+  async resolve({ host }) {
+    // Simulate a database round trip. A local cache hit skips this delay.
+    await new Promise(resolve => setTimeout(resolve, 200))
+    return database.get(host) ?? null
+  },
 })

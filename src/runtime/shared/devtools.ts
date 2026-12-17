@@ -21,7 +21,7 @@ export const DEVTOOLS_GLOBAL = '__NUXT_TENANCY_DEVTOOLS__'
 export const DEVTOOLS_EVENT = 'nuxt-tenancy:devtools'
 
 /** The version of the {@link DevtoolsHost} contract, raised on a breaking change. */
-export const DEVTOOLS_VERSION = 3
+export const DEVTOOLS_VERSION = 4
 
 /**
  * The sources of a route's scope, in the order they are checked. The route
@@ -107,7 +107,7 @@ export const DEVTOOLS_REPORT_KEY = '_tenancyDevtoolsReport'
 export type DevtoolsScopeReport = (scopes: DevtoolsScopeSource[]) => void
 
 /** Where the answer of a lookup came from. As `TenantLookupSource` of the server. */
-export type DevtoolsLookupSource = 'memory' | 'shared' | 'store' | 'resolver'
+export type DevtoolsLookupSource = 'memory' | 'shared' | 'rejected' | 'resolver'
 
 /** One resolver that a request was resolved with, in the order of `resolvers`. */
 export interface DevtoolsResolverStep {
@@ -186,6 +186,8 @@ export interface DevtoolsRequestsResponse {
 /** The numbers of the lookup resolver's cache. As `TenantCacheStats` of the server. */
 export interface DevtoolsCacheStats {
   entries: { hosts: number, unknownHosts: number }
+  pending: number
+  maxPending: number
   maxEntries: number
   maxAge: number
   unknownMaxAge: number

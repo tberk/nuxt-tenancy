@@ -52,27 +52,24 @@ function getLookup(directory = getOptions()): TenantLookup {
  * so the next request asks the resolver again. Call it
  * when a tenant is removed, suspended or changed, or a domain moves.
  *
- * The in-memory cache is per server instance: other instances keep their
- * answers until `maxAge` passes. With a `store` in the resolver's cache
- * options, the store's entries are removed too. Does nothing without a lookup
- * resolver.
+ * Invalidate each instance separately. Use the host for cached misses.
+ * Does nothing without a lookup resolver.
  *
  * @example
  * ```ts
  * await db.tenants.update(id, { suspended: true })
- * await invalidateTenant({ id })
+ * await invalidateTenantLookup({ id })
  * ```
  */
-export async function invalidateTenant(target: TenantCacheTarget): Promise<void> {
+export async function invalidateTenantLookup(target: TenantCacheTarget): Promise<void> {
   if (tenantResolver)
     await getLookup().invalidate(target)
 }
 
 /**
- * Drop every cached answer of the lookup resolver, in memory on this server
- * instance and in the cache's `store`. Does nothing without a lookup resolver.
+ * Drop every cached lookup on this instance. Does nothing without a resolver.
  */
-export async function clearTenantCache(): Promise<void> {
+export async function clearTenantLookupCache(): Promise<void> {
   if (tenantResolver)
     await getLookup().clear()
 }
@@ -88,10 +85,10 @@ export async function clearTenantCache(): Promise<void> {
  * @example
  * ```ts
  * // server/api/admin/tenant-cache.get.ts
- * export default defineEventHandler(() => getTenantCacheStats())
+ * export default defineEventHandler(() => getTenantLookupCacheStats())
  * ```
  */
-export function getTenantCacheStats(): TenantCacheStats | null {
+export function getTenantLookupCacheStats(): TenantCacheStats | null {
   return tenantResolver ? getLookup().stats() : null
 }
 

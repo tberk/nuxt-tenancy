@@ -1,8 +1,14 @@
-import { calls, rows } from './db'
+import { calls, held, rows } from './db'
 
-export default defineTenantResolver(async ({ host, subdomain }) => {
-  const key = subdomain ?? host
-  calls[key] = (calls[key] ?? 0) + 1
-  await new Promise(resolve => setTimeout(resolve, 20))
-  return rows[key] ?? null
+export default defineTenantResolver({
+  cache: { maxPending: 3 },
+  async resolve({ host, subdomain }) {
+    const key = subdomain ?? host
+    calls[key] = (calls[key] ?? 0) + 1
+    const row = rows[key] ?? null
+    const gate = held.get(key)
+    if (gate)
+      await gate.promise
+    return row
+  },
 })

@@ -351,7 +351,7 @@ function clear(): void {
               </div>
             </dl>
             <p class="hint">
-              The answers of <code>server/tenancy.ts</code> kept in memory, and the lookups since the dev server started. What <code>getTenantCacheStats()</code> returns.
+              The answers of <code>server/tenancy.ts</code> kept in memory, and the lookups since the dev server started. What <code>getTenantLookupCacheStats()</code> returns.
             </p>
           </template>
           <p

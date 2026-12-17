@@ -64,3 +64,14 @@ getTenantUrl({ id: 'other', primary, private: row.private }, event)
 getTenantUrl({ id: 'globex' }, event)
 // @ts-expect-error a job given a record needs the private data too
 runWithTenant({ id: 'other', public: row.public, primary }, () => {})
+
+defineTenantResolver({ resolve: () => row, cache: { maxEntries: 10, maxPending: 4, maxAge: 30, unknownMaxAge: 3 } })
+// @ts-expect-error lookup caching is local
+defineTenantResolver({ resolve: () => row, cache: { store: () => ({}) } })
+void invalidateTenantLookup({ host: 'shop.test' })
+void invalidateTenantLookup({ id: row.id })
+void clearTenantLookupCache()
+const stats = getTenantLookupCacheStats()
+stats?.lookups.shared.toFixed()
+// @ts-expect-error no shared store statistics
+void stats?.lookups.store

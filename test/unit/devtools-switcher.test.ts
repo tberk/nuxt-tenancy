@@ -10,7 +10,7 @@ const location: AppLocation = { protocol: 'http:', hostname: 'acme.localhost', p
 
 function response(rest: Partial<DevtoolsTenantsResponse> = {}): DevtoolsTenantsResponse {
   return {
-    version: 3,
+    version: 4,
     baseURL: '/',
     host: 'acme.localhost',
     options: { resolvers: ['customDomain', 'subdomain', 'lookup', 'path'], rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'], tenantHeader: 'x-tenant-id' },

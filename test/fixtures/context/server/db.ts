@@ -14,3 +14,6 @@ export const rows: Record<string, Row | null> = {
 }
 
 export const calls: Record<string, number> = {}
+
+// Pause a lookup after reading the row so the test can change its owner.
+export const held = new Map<string, ReturnType<typeof Promise.withResolvers<undefined>>>()

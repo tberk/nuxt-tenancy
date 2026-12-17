@@ -3,12 +3,10 @@ import type { RequestEvent } from 'nuxt/server'
 import { isIgnoredPath } from '../../../../src/runtime/shared/paths'
 import { normalizeHost } from '../../../../src/runtime/shared/host'
 import { isInScope, stripBase } from '../../../../src/runtime/shared/scope'
-import { matchDirectory, resolveUnmatched } from '../../../../src/runtime/shared/resolve'
-import { callTenancyHook } from '../../../../src/runtime/server/resolver'
+import { callTenancyHook, resolveHost } from '../../../../src/runtime/server/resolver'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { partition } from './partition'
 import { admitted, consume, origin } from './pin'
-import resolver from './tenancy'
 import { trace } from './state'
 
 function freeze<T>(value: T): T {
@@ -20,19 +18,9 @@ function freeze<T>(value: T): T {
   return value
 }
 
-// Call the fixture's cache:false resolver directly. 0.6's lookup wrapper
-// would still share an outstanding promise for the same host.
-async function resolve(authority: string, scheme: string, simulated?: string) {
-  const options = getOptions()
+async function resolve(event: RequestEvent, authority: string, scheme: string, simulated?: string) {
   const real = normalizeHost(authority)!
-  const host = simulated ?? real
-  const directory = matchDirectory(host, options)
-  const { match } = directory
-  const fallback = resolveUnmatched(host, directory)
-  const tenant = fallback.state === 'unknown' ? await resolver.resolve(match) : null
-  const tenancy = tenant
-    ? { state: 'tenant', tenantId: tenant.id, resolver: 'lookup', ...match }
-    : fallback
+  const { tenancy, tenant } = await resolveHost(event, getOptions(), simulated ?? real, null)
   return freeze(structuredClone({
     tenancy: simulated ? { ...tenancy, overridden: { host: real } } : tenancy,
     tenant, authority, scheme,
@@ -62,7 +50,7 @@ export function nested(event: RequestEvent, beforeHook?: (event: RequestEvent) =
     const { authority, scheme } = origin(event.req.headers)
     if (!normalizeHost(authority) || !['http', 'https'].includes(scheme))
       return new Response('Bad origin', { status: 404 })
-    const snapshot = pinned ?? await resolve(authority!, scheme, override?.host)
+    const snapshot = pinned ?? await resolve(event, authority!, scheme, override?.host)
     const { tenancy, tenant } = snapshot
     event.context.tenancy = tenancy
     event.context.tenant = tenant

@@ -5,6 +5,6 @@ export default defineEventHandler(async (event) => {
   const { key, row, invalidate } = await readBody<{ key: string, row: null | { id: string, public: { name: string } }, invalidate?: { id: string } | { host: string } }>(event)
   rows[key] = row
   if (invalidate)
-    await invalidateTenant(invalidate)
+    await invalidateTenantLookup(invalidate)
   return { ok: true }
 })

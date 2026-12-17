@@ -82,7 +82,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 3, limit: 100 })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 4, limit: 100 })
     })
 
     it('resolves no host and is not recorded itself', async () => {
@@ -173,7 +173,7 @@ describe('the DevTools tab', async () => {
       expect(request!.tenancy).toMatchObject({ tenantId: 'hooli', resolver: 'lookup' })
 
       const { cache } = await getLog()
-      expect(cache).toMatchObject({ maxEntries: 1000, maxAge: 60, unknownMaxAge: 10 })
+      expect(cache).toMatchObject({ maxEntries: 1000, pending: 0, maxPending: 1000, maxAge: 60, unknownMaxAge: 10 })
       expect(cache!.entries.hosts).toBeGreaterThanOrEqual(1)
       expect(cache!.lookups.memory).toBeGreaterThanOrEqual(1)
       expect(cache!.lookups.resolver).toBeGreaterThanOrEqual(1)
@@ -278,7 +278,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 3, host })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 4, host })
     })
 
     it('names the tenants and custom domains of the options, and the options that place them', async () => {
@@ -766,7 +766,7 @@ describe('the DevTools tab', async () => {
         expect(await text('[data-testid="setup"] [data-row="resolvers"] dd')).toBe('customDomain, then subdomain, then lookup, then path')
         expect(await text('[data-testid="setup"] [data-row="rootDomains"] dd')).toBe('localhost')
         expect(await text('[data-testid="setup"] [data-row="unknownHost"] dd')).toBe('Answered with a 404')
-        expect(await text('[data-testid="cache-text"]')).toMatch(/^\d+ of \d+ lookups were answered without calling the resolver\.$/)
+        expect(await text('[data-testid="cache-text"]')).toMatch(/^\d+ of \d+ lookups reused an answer or joined a pending call\.$/)
         expect(await text('[data-testid="cache"] [data-row="found"] dd')).toMatch(/^\d+ hosts?$/)
         const body = await tab.locator('body').textContent()
         expect(body).not.toContain('secret-plan')

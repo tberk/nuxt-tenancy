@@ -76,7 +76,7 @@ describe('the recorder of the Requests view', () => {
     const { recorder, clock } = setup()
     const recording = recorder.start(request('/', 'hooli.localhost'))
     const found = await recording.lookup('lookup', async (report) => {
-      report('store')
+      report('shared')
       clock.elapsed += 42.26
       return { id: 'hooli', public: {}, private: {} }
     })
@@ -90,7 +90,7 @@ describe('the recorder of the Requests view', () => {
     expect(id).toBe(found)
     recording.resolved(acme())
     expect(recorder.list().requests[0]!.steps).toEqual([
-      { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'store', duration: 42.3 } },
+      { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'shared', duration: 42.3 } },
       { resolver: 'lookup', result: 'none', lookup: { source: 'memory', duration: 0 } },
       { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'resolver', duration: 0 } },
     ])
