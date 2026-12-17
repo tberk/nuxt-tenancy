@@ -7,7 +7,7 @@ const tenant = useRequiredTenant()
 // Both routes are scoped to tenants in nuxt.config.ts, as the page is: the
 // scope of a page does not cover the data behind it.
 const { data: plan } = await useFetch('/api/plan')
-// The same plan through a route that calls the first one with tenantFetch.
+// Fetch the plan again through a route that calls the first one with tenantFetch.
 const { data: dashboard } = await useFetch('/api/dashboard')
 </script>
 

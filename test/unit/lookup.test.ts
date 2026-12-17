@@ -188,7 +188,8 @@ describe('createTenantLookup', () => {
 
   it.each([
     [{ maxAge: -1 }],
-    [{ maxEntries: Number.NaN }],
+    [{ maxAge: Number.NaN }],
+    [{ unknownMaxAge: Infinity }],
     [{ unknownMaxAge: '10' }],
   ])('rejects the cache options %j', (cache) => {
     expect(() => createTenantLookup({ resolve: () => null, cache } as TenantResolverDefinition)).toThrow(/must be a number of 0 or more/)
@@ -200,8 +201,12 @@ describe('createTenantLookup', () => {
     expect(store).not.toHaveBeenCalled()
   })
 
-  it.each([{ maxPending: 0 }, { maxPending: 0.1 }, { maxEntries: 1.5 }, { maxEntries: Number.MAX_SAFE_INTEGER + 1 }])('rejects invalid limits %j', (cache) => {
-    expect(() => createTenantLookup({ resolve: () => null, cache })).toThrow(TenancyConfigError)
+  it.each([-1, 0, 0.1, '2', Number.MAX_SAFE_INTEGER + 1])('rejects maxPending %j with the correct minimum', (maxPending) => {
+    expect(() => createTenantLookup({ resolve: () => null, cache: { maxPending } })).toThrow('"cache.maxPending" option must be a safe integer of at least 1')
+  })
+
+  it.each([-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])('rejects maxEntries %j with the correct minimum', (maxEntries) => {
+    expect(() => createTenantLookup({ resolve: () => null, cache: { maxEntries } })).toThrow('"cache.maxEntries" option must be a safe integer of at least 0')
   })
 
   it.each([undefined, false, { maxEntries: 0 }])('keeps simultaneous owners independent with cache %j', async (cache) => {
@@ -225,6 +230,19 @@ describe('createTenantLookup', () => {
   })
 
   describe('in-flight deduplication', () => {
+    it('still shares and limits calls when both lifetimes are zero', async () => {
+      const resolve = vi.fn().mockReturnValueOnce('acme').mockReturnValueOnce(null).mockReturnValue('globex')
+      const cache = createTenantLookup({ resolve, cache: { maxAge: 0, unknownMaxAge: 0, maxPending: 1 } })
+      const shop = address('shop.io')
+      const first = cache.lookup(shop)
+      expect(cache.lookup(shop)).toBe(first)
+      await expect(cache.lookup(address('other.io'))).rejects.toThrow(/maxPending/)
+      expect(await first).toMatchObject({ id: 'acme' })
+      expect(await cache.lookup(shop)).toBeNull()
+      expect(await cache.lookup(shop)).toMatchObject({ id: 'globex' })
+      expect(cache.size).toBe(0)
+    })
+
     it('calls the resolver once for concurrent requests to a host', async () => {
       const pending = deferred<string>()
       const resolve = vi.fn(() => pending.promise)

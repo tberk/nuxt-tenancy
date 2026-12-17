@@ -99,7 +99,12 @@ describe('describeRequest', () => {
     const row = describeRequest(request({ steps: [{ resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'memory', duration: 0 } }] }), RESOLVERS)
     expect(row.lookup).toBe('cached lookup')
     expect(describeRequest(request({ steps: [{ resolver: 'lookup', result: 'none', lookup: { source: 'shared', duration: 80 } }] }), RESOLVERS).lookup).toBe('shared lookup, 80 ms')
-    expect(describeRequest(request({ steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'rejected', duration: 3.2 } }] }), RESOLVERS).lookup).toBe('lookup rejected, 3.2 ms')
+  })
+
+  it('keeps the elapsed time for a rejected lookup in the expanded details only', () => {
+    const row = describeRequest(request({ steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'rejected', duration: 3.2 } }] }), RESOLVERS)
+    expect(row.lookup).toBe('lookup rejected')
+    expect(row.steps[0]!.detail).toContain('Pending lookup limit reached, 3.2 ms')
   })
 
   it('describes each outcome', () => {
