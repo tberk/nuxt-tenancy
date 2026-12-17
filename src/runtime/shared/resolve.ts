@@ -242,8 +242,8 @@ export function getUnvariedHeaders(options: Pick<ResolvedTenancyOptions, 'resolv
  * - `apex`: the host is a root domain and no resolver matched it.
  * - `unknown`: the host is malformed, or neither of the above.
  *
- * Expects options from `resolveOptions()`. Pure and synchronous, so the
- * `lookup` resolver is skipped: the server middleware runs it.
+ * Only the server can run a lookup. When it would run, the host stays
+ * unknown here because no later resolver can select its tenant.
  */
 export function resolveTenant(rawHost: string | null | undefined, options: ResolvedTenancyOptions, input: ResolveInput = {}): Tenancy {
   const host = normalizeHost(rawHost)
@@ -252,8 +252,11 @@ export function resolveTenant(rawHost: string | null | undefined, options: Resol
 
   const directory = matchDirectory(host, options)
   for (const name of options.resolvers) {
-    if (name === 'lookup')
+    if (name === 'lookup') {
+      if (directory.state === 'unknown')
+        break
       continue
+    }
     const tenantId = runResolver(name, host, options, input, directory)
     if (tenantId !== null) {
       const place = getHostPlace(directory.match)

@@ -111,7 +111,7 @@ describe('describeRequest', () => {
   it('describes a resolution that failed', () => {
     const row = describeRequest(request({ tenancy: null, host: 'broken.test', steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'resolver', duration: 100 } }], outcome: 'error' }), RESOLVERS)
     expect(row).toMatchObject({ kind: 'failed', state: { tone: 'bad', label: 'Failed' }, tenant: null, host: 'broken.test', scopeNote: null })
-    expect(row.text).toContain('A resolver threw')
+    expect(row.text).toContain('Tenant resolution failed')
     expect(row.steps.find(step => step.resolver === 'lookup')).toEqual({ resolver: 'lookup', tone: 'bad', result: 'Failed', detail: 'Called the resolver, 100 ms. The terminal of nuxt dev has the error.' })
   })
 
@@ -147,6 +147,10 @@ describe('describeRequest', () => {
 })
 
 describe('getStepRows', () => {
+  it('marks resolvers after a lookup miss as unreachable', () => {
+    expect(getStepRows(unknown, [...RESOLVERS, 'header']).at(-1)).toMatchObject({ resolver: 'header', result: 'Not reached' })
+  })
+
   it('lists the resolvers that were asked, then those the resolution never reached', () => {
     expect(getStepRows(request(), RESOLVERS)).toEqual([
       { resolver: 'customDomain', tone: 'muted', result: 'No tenant', detail: null },
@@ -157,7 +161,7 @@ describe('getStepRows', () => {
 
   it('says why a resolver was not asked, and how a lookup was answered', () => {
     expect(getStepRows(request({ steps: [{ resolver: 'lookup', result: 'skipped' }, { resolver: 'path', result: 'skipped' }] }), ['lookup', 'path'])).toEqual([
-      { resolver: 'lookup', tone: 'muted', result: 'Not asked', detail: 'Never asked about apexSubdomains or reservedSubdomains' },
+      { resolver: 'lookup', tone: 'muted', result: 'Not asked', detail: 'Skipped for configured addresses, roots, apex aliases and reserved hosts' },
       { resolver: 'path', tone: 'muted', result: 'Not asked', detail: 'Only asked about a first path segment on the apex' },
     ])
     expect(getStepRows(unknown, RESOLVERS).at(-1)).toEqual({ resolver: 'lookup', tone: 'muted', result: 'No tenant', detail: 'Called the resolver, 204 ms' })

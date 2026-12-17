@@ -1,4 +1,4 @@
-import { relative, resolve } from 'node:path'
+import { relative } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
@@ -36,8 +36,8 @@ export default defineNuxtModule<ModuleOptions>({
     const resolver = createResolver(import.meta.url)
 
     // The app's own server directory wins over those of its layers.
-    const serverDirs = getLayerDirectories(nuxt).map(dirs => dirs.server)
-    const resolverFile = await findResolverFile(serverDirs)
+    const resolverPaths = getLayerDirectories(nuxt).map(dirs => createResolver(dirs.server).resolve(RESOLVER_FILE))
+    const resolverFile = await findPath(resolverPaths, { extensions: RESOLVER_EXTENSIONS }, 'file')
 
     // Fails the build on invalid options. The cache and override options
     // apply at build time only, so they stay out of runtime config.
@@ -117,8 +117,8 @@ export default defineNuxtModule<ModuleOptions>({
 
     // Re-run discovery and discard cached answers when a resolver changes.
     if (nuxt.options.dev) {
-      for (const dir of serverDirs)
-        nuxt.options.watch.push(...RESOLVER_EXTENSIONS.map(extension => resolve(dir, RESOLVER_FILE + extension)))
+      for (const path of resolverPaths)
+        nuxt.options.watch.push(...RESOLVER_EXTENSIONS.map(extension => path + extension))
     }
 
     // Private runtime config, so a deployment can override the options with
@@ -496,14 +496,4 @@ function allowDevHosts(nuxt: Nuxt, hosts: string[]): void {
   if (server.allowedHosts === true || !hosts.length)
     return
   server.allowedHosts = [...new Set([...(server.allowedHosts ?? []), ...hosts])]
-}
-
-/** The resolver file in the first server directory that has one, or `null`. */
-async function findResolverFile(serverDirs: string[]): Promise<string | null> {
-  for (const dir of serverDirs) {
-    const file = await findPath(resolve(dir, RESOLVER_FILE), { extensions: RESOLVER_EXTENSIONS }, 'file')
-    if (file)
-      return file
-  }
-  return null
 }

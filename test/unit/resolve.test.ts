@@ -172,9 +172,17 @@ describe('resolveTenant', () => {
   })
 
   describe('lookup resolver', () => {
-    it('is skipped by the synchronous resolution', () => {
+    it('is skipped for configured hosts', () => {
       const withLookup = resolveOptions({ rootDomains: ['example.com'], resolvers: ['lookup', 'subdomain'], tenants: ['acme'] })
       expect(resolveTenant('acme.example.com', withLookup)).toMatchObject({ tenantId: 'acme', resolver: 'subdomain' })
+    })
+
+    it('stops before a later header only when the server would ask lookup', () => {
+      const withLookup = resolveOptions({ rootDomains: ['localhost'], resolvers: ['lookup', 'header'], tenants: ['acme', 'globex'] })
+      for (const header of ['acme', 'globex']) {
+        expect(resolveTenant('shop.test', withLookup, { header })).toMatchObject({ state: 'unknown', tenantId: null })
+        expect(resolveTenant('localhost', withLookup, { header })).toMatchObject({ tenantId: header, resolver: 'header' })
+      }
     })
   })
 

@@ -138,6 +138,18 @@ describe('describeSwitcher', () => {
     expect(ways(reversed, 'acme')).toContainEqual(['x-tenant-id: acme', 'override', expect.stringContaining('to=%2Fapp%2Fglobex%2Fsettings')])
   })
 
+  it('omits header overrides on a host where lookup runs first', () => {
+    const data = response({
+      tenants: ['acme', 'globex'].map(id => ({ id, addresses: [{ domain: `${id}.test` }] })),
+      seen: [],
+    })
+    data.options.rootDomains = []
+    data.options.resolvers = ['customDomain', 'lookup', 'header']
+    const model = describeSwitcher({ data, location, snapshot: null })
+    for (const id of ['acme', 'globex'])
+      expect(ways(model, id)?.map(way => way[0])).toEqual([`${id}.test`])
+  })
+
   it('only offers header values accepted by the override and tenant list', () => {
     const data = response({ tenants: [{ id: 'Acme Corp', addresses: [{ domain: 'acme.test' }] }, { id: 'globex.us', addresses: [{ subdomain: 'globex' }] }] })
     data.options.resolvers = ['customDomain', 'header']
