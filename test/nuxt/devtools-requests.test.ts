@@ -33,12 +33,12 @@ const unknown: DevtoolsRequest = {
 
 function response(rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
   return {
-    version: 3,
+    version: 4,
     recorderId: 'first',
     requests: [unknown, acme],
     total: 2,
     limit: 100,
-    cache: { entries: { hosts: 1, unknownHosts: 1 }, maxEntries: 1000, maxAge: 60, unknownMaxAge: 10, lookups: { memory: 3, shared: 0, store: 0, resolver: 2, failed: 0 } },
+    cache: { entries: { hosts: 1, unknownHosts: 1 }, maxEntries: 1000, pending: 0, maxPending: 1000, maxAge: 60, unknownMaxAge: 10, lookups: { memory: 3, shared: 0, rejected: 0, resolver: 2, failed: 0 } },
     options: { resolvers: ['subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' },
     ...rest,
   }
@@ -96,7 +96,7 @@ describe('the Requests view', () => {
     expect(wrapper.get('[data-testid="setup"] [data-row="resolvers"] dd').text().replace(/\s+/g, ' ')).toBe('subdomain, then lookup')
     expect(wrapper.get('[data-testid="setup"] [data-row="rootDomains"] dd').text()).toBe('localhost')
     expect(wrapper.get('[data-testid="setup"] [data-row="unknownHost"] dd').text()).toBe('Answered with a 404')
-    expect(wrapper.get('[data-testid="cache-text"]').text()).toBe('3 of 5 lookups were answered without calling the resolver.')
+    expect(wrapper.get('[data-testid="cache-text"]').text()).toBe('3 of 5 lookups reused an answer or joined a pending call.')
     expect(wrapper.get('[data-testid="cache"] [data-row="resolver"] dd').text()).toBe('2')
   })
 

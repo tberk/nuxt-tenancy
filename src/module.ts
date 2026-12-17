@@ -340,7 +340,7 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
       { name: 'tenantFetchAs', from: resolver.resolve('./runtime/server/fetch') },
       { name: 'tenantFetch', from: resolver.resolve('./runtime/server/fetch') },
       { name: 'runWithTenant', from: resolver.resolve('./runtime/server/tenant-context') },
-      ...['invalidateTenant', 'clearTenantCache', 'getTenantCacheStats'].map(name => ({
+      ...['invalidateTenantLookup', 'clearTenantLookupCache', 'getTenantLookupCacheStats'].map(name => ({
         name,
         from: resolver.resolve('./runtime/server/resolver'),
       })),

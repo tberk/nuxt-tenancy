@@ -1,4 +1,4 @@
-import { clearTenantCache } from '../../../../../src/runtime/server/resolver'
+import { clearTenantLookupCache } from '../../../../../src/runtime/server/resolver'
 import { trace } from '../state'
 import { holds, policy, rows, waiting } from '../tenancy'
 
@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
 
   const change = await readBody(event)
   if (change.clear)
-    await clearTenantCache()
+    await clearTenantLookupCache()
   for (const host in change.rows)
     rows.set(host, change.rows[host])
   Object.assign(policy, change.policy)

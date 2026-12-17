@@ -1,7 +1,6 @@
 import { counts, gate, owners, trace } from './state'
 
 export default defineTenantResolver({
-  cache: false,
   async resolve({ host }) {
     counts.lookups++
     trace.push('lookup')

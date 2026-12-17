@@ -126,7 +126,7 @@ describe('server context', async () => {
     })
   })
 
-  describe('getTenantCacheStats', () => {
+  describe('getTenantLookupCacheStats', () => {
     it('is null without a lookup resolver', async () => {
       const res = await fetchWithHost('/api/cache-stats', 'acme.localhost')
       expect(res.status).toBe(200)

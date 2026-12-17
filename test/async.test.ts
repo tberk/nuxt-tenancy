@@ -175,14 +175,14 @@ describe('lookup resolver', async () => {
     expect(bootstrap.body).not.toContain('globex.test')
   })
 
-  it('gives the numbers of the cache with getTenantCacheStats', async () => {
+  it('gives the numbers of the cache with getTenantLookupCacheStats', async () => {
     const stats = async () => JSON.parse((await fetchWithHost('/api/cache-stats', 'localhost')).body)
     // A host of its own: a call of the resolver, then an answer from memory.
     await fetchWithHost('/api/tenant', 'stats.hooli.test')
     const before = await stats()
     expect(before).toMatchObject({ maxEntries: 5, maxAge: 60, unknownMaxAge: 0.5 })
-    expect(Object.keys(before).sort()).toEqual(['entries', 'lookups', 'maxAge', 'maxEntries', 'unknownMaxAge'])
-    expect(Object.keys(before.lookups).sort()).toEqual(['failed', 'memory', 'resolver', 'shared', 'store'])
+    expect(Object.keys(before).sort()).toEqual(['entries', 'lookups', 'maxAge', 'maxEntries', 'maxPending', 'pending', 'unknownMaxAge'])
+    expect(Object.keys(before.lookups).sort()).toEqual(['failed', 'memory', 'rejected', 'resolver', 'shared'])
     // The suite before this one filled the cache and made the resolver fail.
     expect(before.entries.hosts).toBeGreaterThanOrEqual(1)
     expect(before.entries.unknownHosts).toBeLessThanOrEqual(5)

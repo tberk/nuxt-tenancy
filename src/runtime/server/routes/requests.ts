@@ -3,7 +3,7 @@ import recorder from '#nuxt-tenancy/recorder'
 import { DEVTOOLS_VERSION } from '../../shared/devtools'
 import type { DevtoolsRequestsResponse } from '../../shared/devtools'
 import { getOptions } from '../options'
-import { getTenantCacheStats } from '../resolver'
+import { getTenantLookupCacheStats } from '../resolver'
 
 /**
  * The endpoint of the Requests view of the Tenancy tab of Nuxt DevTools,
@@ -21,7 +21,7 @@ export default defineEventHandler((event): DevtoolsRequestsResponse => {
   const { resolvers, rootDomains, unknownHost } = getOptions()
   let cache: DevtoolsRequestsResponse['cache'] = null
   try {
-    cache = getTenantCacheStats()
+    cache = getTenantLookupCacheStats()
   }
   catch {
     // A resolver file that exports no resolver fails every request with its

@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { $fetch, createPage, setup, url } from '@nuxt/test-utils/e2e'
+import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 const json = async (path: string, host: string, headers: Record<string, string> = {}) =>
@@ -9,7 +9,10 @@ const json = async (path: string, host: string, headers: Record<string, string> 
 const html = { accept: 'text/html,application/xhtml+xml' }
 
 async function updateRow(body: Record<string, unknown>) {
-  await $fetch('/api/db', { method: 'POST', body, headers: { host: 'localhost' } })
+  const response = await fetchWithHost('/api/db', 'localhost', {
+    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+  })
+  expect(response.status).toBe(200)
 }
 
 describe('tenant context and lifecycle', async () => {
@@ -226,6 +229,41 @@ describe('tenant context and lifecycle', async () => {
   })
 
   describe('lookup cache invalidation', () => {
+    it('keeps new owners isolated from late answers and bounds detached work', async () => {
+      const control = async (action = 'stats', key = '') =>
+        JSON.parse((await fetchWithHost(`/api/lookup?action=${action}&key=${key}`, 'localhost', { method: 'POST' })).body)
+      const shop = 'shop.localhost'
+      const acme = { id: 'acme', public: { name: 'Acme' } }
+      const globex = { id: 'globex', public: { name: 'Globex' } }
+      const before = await control('clear')
+      await updateRow({ key: 'shop', row: acme })
+      for (const key of ['shop', 'globex', 'missing'])
+        await control('hold', key)
+      const first = json('/api/whoami', shop)
+      const second = json('/api/whoami', 'globex.localhost')
+      const third = json('/api/whoami', 'missing.localhost')
+      try {
+        await expect.poll(async () => (await control()).pending).toBe(3)
+        await updateRow({ key: 'shop', row: globex, invalidate: { host: 'SHOP.localhost:443' } })
+        const full = await fetchWithHost('/api/whoami', shop)
+        expect(full.status).toBe(500)
+        expect(full.headers['cache-control']).toBe('no-store')
+        expect(full.body).toBe('Tenant Resolution Failed')
+        expect((await control()).lookups.rejected).toBe(before.lookups.rejected + 1)
+      }
+      finally {
+        await control('release')
+      }
+      expect(await first).toMatchObject({ tenant: 'acme' })
+      expect(await second).toMatchObject({ tenant: 'globex' })
+      expect(await third).toMatchObject({ tenant: null })
+      expect((await control()).entries).toEqual({ hosts: 1, unknownHosts: 1 })
+      expect(await json('/api/whoami', shop)).toMatchObject({ tenant: 'globex' })
+      expect(await json('/api/whoami', 'acme.localhost')).toMatchObject({ tenant: 'acme' })
+      expect(await json('/api/whoami', shop)).toMatchObject({ tenant: 'globex' })
+      expect((await json('/api/calls', 'localhost')).shop).toBe(2)
+    })
+
     it('drops a tenant by id', async () => {
       expect(await json('/api/whoami', 'initech.localhost')).toMatchObject({ tenant: 'initech' })
       // Without invalidation the cached answer stays.

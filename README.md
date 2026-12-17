@@ -22,7 +22,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request a
 - 🛡 &nbsp;**Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
 - 🚦 &nbsp;**[Route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping)**: `definePageMeta({ tenancy })` and a `tenancy` route rule serve a page or a server route only to tenants or only on the apex, and answer the other side with a 404
 - 🪝 &nbsp;**[Tenant lifecycle](https://nuxt-tenancy.tberk.com/guide/tenant-context)**: `tenancy:resolved` hooks to set up services per tenant, and `runWithTenant()` for tasks and queue workers
-- 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host so one tenant's page is never served to another, plus tenant-scoped storage and cached functions
+- 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host, plus tenant-scoped storage and cached functions
 - 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` keeps the tenant on in-process API calls
 - 🔍 &nbsp;**[Nuxt SEO per tenant](https://nuxt-tenancy.tberk.com/guide/site-config)**: with `nuxt-site-config` installed, each tenant gets its own site URL and site config, so sitemaps and `robots.txt` are per tenant
 - 💻 &nbsp;**[Local development](https://nuxt-tenancy.tberk.com/guide/local-development)**: in `nuxt dev`, open a custom domain, a looked-up tenant or a tenant of the header resolver on `localhost`, with no hosts-file edits
@@ -83,6 +83,8 @@ export default defineTenantResolver(async ({ host }) => {
   return org ? { id: org.id, primary: { domain: org.primaryHostname } } : null
 })
 ```
+
+Each lookup runs independently by default. If a stale answer is acceptable, [opt into local caching](https://nuxt-tenancy.tberk.com/guide/lookup-resolver#caching) with `defineTenantResolver({ resolve, cache: {} })`. Concurrent lookups for the same host then share one call.
 
 Read the [documentation](https://nuxt-tenancy.tberk.com) for custom domains, database lookups, proxies, caching and the full API.
 

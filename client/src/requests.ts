@@ -62,7 +62,7 @@ const OUTCOMES: Record<DevtoolsRequest['outcome'], Label> = {
 const SOURCES: Record<DevtoolsLookupSource, string> = {
   memory: 'From the in-memory cache',
   shared: 'Shared the call of a concurrent request',
-  store: 'From the cache store',
+  rejected: 'Pending lookup limit reached',
   resolver: 'Called the resolver',
 }
 
@@ -70,7 +70,7 @@ const SOURCES: Record<DevtoolsLookupSource, string> = {
 const WAITS: Record<DevtoolsLookupSource, string> = {
   memory: 'cached lookup',
   shared: 'shared lookup',
-  store: 'lookup from the store',
+  rejected: 'lookup rejected',
   resolver: 'lookup',
 }
 
@@ -205,26 +205,27 @@ export interface CacheSummary {
 /** The numbers of the lookup resolver's cache, line by line. */
 export function describeCache(cache: DevtoolsCacheStats): CacheSummary {
   const { entries, lookups } = cache
-  const answered = lookups.memory + lookups.shared + lookups.store
-  const all = answered + lookups.resolver + lookups.failed
+  const answered = lookups.memory + lookups.shared
+  const all = answered + lookups.resolver + lookups.failed + lookups.rejected + cache.pending
   const off = cache.maxEntries <= 0
   let text: string
   if (!all)
     text = 'The lookup resolver has not been asked yet.'
   else if (off)
-    text = `The cache is off, so each of the ${plural(all, 'lookup')} called the resolver, unless it shared the call of a concurrent request.`
+    text = 'The cache is off. Each lookup calls the resolver independently.'
   else
-    text = `${answered} of ${plural(all, 'lookup')} were answered without calling the resolver.`
+    text = `${answered} of ${plural(all, 'lookup')} reused an answer or joined a pending call.`
   return {
     text,
     rows: [
       { key: 'found', label: 'With a tenant', value: plural(entries.hosts, 'host') },
       { key: 'unknown', label: 'Without a tenant', value: plural(entries.unknownHosts, 'host') },
       { key: 'limits', label: 'Kept', value: off ? 'Nothing: the cache is off' : `Up to ${cache.maxEntries} of each, for ${cache.maxAge} s with a tenant and ${cache.unknownMaxAge} s without` },
+      { key: 'pending', label: 'Pending calls', value: off ? String(cache.pending) : `${cache.pending} of ${cache.maxPending}` },
       { key: 'memory', label: 'From memory', value: String(lookups.memory) },
       { key: 'shared', label: 'Shared calls', value: String(lookups.shared) },
-      { key: 'store', label: 'From the store', value: String(lookups.store) },
-      { key: 'resolver', label: 'Resolver calls', value: String(lookups.resolver) },
+      { key: 'rejected', label: 'Rejected at capacity', value: String(lookups.rejected) },
+      { key: 'resolver', label: 'Successful calls', value: String(lookups.resolver) },
       { key: 'failed', label: 'Failed calls', value: String(lookups.failed) },
     ],
   }

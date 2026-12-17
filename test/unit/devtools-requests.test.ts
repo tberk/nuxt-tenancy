@@ -38,13 +38,15 @@ const unknown = request({
 const cache: DevtoolsCacheStats = {
   entries: { hosts: 1, unknownHosts: 3 },
   maxEntries: 1000,
+  pending: 0,
+  maxPending: 1000,
   maxAge: 60,
   unknownMaxAge: 10,
-  lookups: { memory: 18, shared: 1, store: 0, resolver: 4, failed: 1 },
+  lookups: { memory: 18, shared: 1, rejected: 0, resolver: 4, failed: 1 },
 }
 
 function response(requests: DevtoolsRequest[] = [unknown, request()], rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
-  return { version: 3, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
+  return { version: 4, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
 }
 
 describe('formatTime and formatDuration', () => {
@@ -97,7 +99,7 @@ describe('describeRequest', () => {
     const row = describeRequest(request({ steps: [{ resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'memory', duration: 0 } }] }), RESOLVERS)
     expect(row.lookup).toBe('cached lookup')
     expect(describeRequest(request({ steps: [{ resolver: 'lookup', result: 'none', lookup: { source: 'shared', duration: 80 } }] }), RESOLVERS).lookup).toBe('shared lookup, 80 ms')
-    expect(describeRequest(request({ steps: [{ resolver: 'lookup', result: 'none', lookup: { source: 'store', duration: 3.2 } }] }), RESOLVERS).lookup).toBe('lookup from the store, 3.2 ms')
+    expect(describeRequest(request({ steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'rejected', duration: 3.2 } }] }), RESOLVERS).lookup).toBe('lookup rejected, 3.2 ms')
   })
 
   it('describes each outcome', () => {
@@ -204,24 +206,27 @@ describe('describeCache', () => {
   const values = (stats: DevtoolsCacheStats) => Object.fromEntries(describeCache(stats).rows.map(row => [row.key, row.value]))
 
   it('says how many lookups the cache answered', () => {
-    expect(describeCache(cache).text).toBe('19 of 24 lookups were answered without calling the resolver.')
+    expect(describeCache(cache).text).toBe('19 of 24 lookups reused an answer or joined a pending call.')
     expect(values(cache)).toEqual({
       found: '1 host',
       unknown: '3 hosts',
       limits: 'Up to 1000 of each, for 60 s with a tenant and 10 s without',
+      pending: '0 of 1000',
       memory: '18',
       shared: '1',
-      store: '0',
+      rejected: '0',
       resolver: '4',
       failed: '1',
     })
   })
 
   it('says so before the first lookup, and with the cache off', () => {
-    const idle = { ...cache, lookups: { memory: 0, shared: 0, store: 0, resolver: 0, failed: 0 } }
+    const idle = { ...cache, lookups: { memory: 0, shared: 0, rejected: 0, resolver: 0, failed: 0 } }
     expect(describeCache(idle).text).toBe('The lookup resolver has not been asked yet.')
-    const off = describeCache({ ...cache, maxEntries: 0, lookups: { memory: 0, shared: 0, store: 0, resolver: 1, failed: 0 } })
-    expect(off.text).toContain('The cache is off, so each of the 1 lookup called the resolver')
+    expect(describeCache({ ...idle, pending: 1 }).text).toBe('0 of 1 lookup reused an answer or joined a pending call.')
+    expect(describeCache({ ...cache, pending: 2, lookups: { ...cache.lookups, rejected: 1 } }).text).toContain('19 of 27 lookups')
+    const off = describeCache({ ...cache, maxEntries: 0, lookups: { memory: 0, shared: 0, rejected: 0, resolver: 1, failed: 0 } })
+    expect(off.text).toContain('The cache is off. Each lookup calls the resolver independently.')
     expect(off.rows.find(row => row.key === 'limits')!.value).toBe('Nothing: the cache is off')
   })
 })
