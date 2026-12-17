@@ -9,7 +9,8 @@ export default () => {
     if (!original)
       continue
     storage[method] = (...args: unknown[]) => {
-      trace.push(method.startsWith('get') ? 'read' : 'write')
+      const remove = method === 'removeItem' || (method === 'set' && args[1] === null)
+      trace.push(remove ? 'remove' : method.startsWith('get') ? 'read' : 'write')
       return original.apply(storage, args)
     }
   }

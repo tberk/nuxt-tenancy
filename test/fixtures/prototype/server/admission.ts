@@ -1,11 +1,13 @@
 import { defineEventHandler, matchRouteRules } from 'nuxt/server'
+import type { RequestEvent } from 'nuxt/server'
+import type { TenancyOverride } from '../../../../src/runtime/shared/override'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { callTenancyHook, resolveRequest } from '../../../../src/runtime/server/resolver'
 import { isInScope, stripBase } from '../../../../src/runtime/shared/scope'
 import { trace } from './state'
 
 // Prototype just the first middleware for this fixed-base, lookup-only app.
-export default defineEventHandler(async (event) => {
+export async function admit(event: RequestEvent, override?: TenancyOverride | null) {
   const path = stripBase(new URL(event.req.url).pathname, '/app/')
   if (path === '/api/control')
     return
@@ -15,7 +17,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const options = getOptions()
-  const { tenancy, tenant } = await resolveRequest(event, options, null)
+  const { tenancy, tenant } = await resolveRequest(event, options, null, override)
   event.context.tenancy = tenancy
   event.context.tenant = tenant
   const unknown = tenancy.state === 'unknown'
@@ -27,4 +29,6 @@ export default defineEventHandler(async (event) => {
 
   if (!unknown)
     await callTenancyHook(event, tenancy, tenant)
-})
+}
+
+export default defineEventHandler(event => admit(event))

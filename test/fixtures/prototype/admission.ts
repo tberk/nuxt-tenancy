@@ -3,10 +3,11 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { addServerPlugin, addServerTemplate, createResolver, defineNuxtModule, getNitroVersion } from '@nuxt/kit'
 
-// Only the admission suite replaces the 0.6 policy. Exercise the module's
+// The qualification suites replace the 0.6 policy. Exercise the module's
 // real scannedHandlers ordering, including when Nitro replaces the list.
 export default defineNuxtModule({
-  setup(_, nuxt) {
+  defaults: { handler: './server/admission' },
+  setup({ handler }, nuxt) {
     const { resolve } = createResolver(import.meta.url)
     nuxt.hook('modules:done', () => {
       nuxt.hook('nitro:init', (nitro) => {
@@ -15,7 +16,7 @@ export default defineNuxtModule({
         const first = nitro.scannedHandlers[0]
         if (!first?.middleware || first.handler !== resolve('../../../src/runtime/server/middleware'))
           throw new Error('Expected tenancy first in scannedHandlers')
-        first.handler = resolve('./server/admission')
+        first.handler = resolve(handler)
       })
     })
 
