@@ -1,10 +1,9 @@
-import type { RequestEvent } from 'nuxt/schema'
-import { normalizeTenant, TenancyConfigError } from '../shared/options'
-import { isValidLabel, normalizeHost } from '../shared/host'
+import { normalizeTenant, resolveOptions, TenancyConfigError } from '../shared/options'
+import { normalizeHost, parseAuthority } from '../shared/host'
 import { toKeySegment } from '../shared/keys'
-import { deepFreeze } from '../shared/resolve'
+import { deepFreeze, matchDirectory } from '../shared/resolve'
 import type { HostMatch } from '../shared/resolve'
-import type { BareTenantId, LookupTenantInput, Tenant } from '../shared/types'
+import type { BareTenantId, LookupTenantInput, ResolvedTenancyOptions, Tenant } from '../shared/types'
 
 /** One host's owner, or an explicit miss. A lookup can name a single primary. */
 export type TenantLookupResult = BareTenantId | LookupTenantInput | null
@@ -14,8 +13,7 @@ export interface TenantResolverCacheOptions {
   /**
    * The most hosts kept with a tenant, and as many without one. When full,
    * the host used longest ago is dropped first, so a flood of unknown hosts
-   * cannot grow the cache or push out a tenant. Path segments that the `path`
-   * resolver asks about are counted apart from hosts, in the same way.
+   * cannot grow the cache or push out a tenant.
    *
    * @default 1000
    */
@@ -61,43 +59,12 @@ export interface TenantCacheStore {
 }
 
 /** Which cached answers `invalidateTenant()` drops. */
-export type TenantCacheTarget
-  = | {
-    /** A tenant id: every host and path that resolved to it. */
-    id: string
-    host?: never
-    path?: never
-  }
-  | {
-    /**
-     * A host, such as a custom domain that moved or was removed. Without
-     * `path`, the answers for paths on the host are dropped too.
-     */
-    host: string
-    /** A first path segment on the host, for a tenant in the path. */
-    path?: string
-    id?: never
-  }
+export type TenantCacheTarget = { id: string, host?: never } | { host: string, id?: never }
 
 /** The resolver in `server/tenancy.ts`, as `defineTenantResolver()` takes it. */
 export interface TenantResolverDefinition {
-  /**
-   * Find the tenant for a normalised host, such as with a database or API
-   * lookup. The answer is cached per host and shared by all requests to that
-   * host, so it must depend on the host alone. Concurrent requests for a host
-   * share one call, made with the first request's event.
-   *
-   * `match` says where the host sits under `rootDomains`: its `subdomain`,
-   * such as `acme` for `acme.example.com`, is the slug to look up for tenants
-   * served on subdomains.
-   *
-   * With the `path` resolver and no `tenants` list, the resolver is also asked
-   * about the first path segment on a root domain: `match.path` is then the
-   * slug to look up, such as `acme` for `example.com/acme/pricing`, and the
-   * answer is cached per host and segment. It is `null` when the question is
-   * about the host.
-   */
-  resolve: (host: string, event: RequestEvent, match: HostMatch) => TenantLookupResult | Promise<TenantLookupResult>
+  /** Return the owner of this host alone, or null for a verified miss. */
+  resolve: (address: HostMatch) => TenantLookupResult | Promise<TenantLookupResult>
   /**
    * How answers are cached. `false` turns the cache off, so every request
    * calls `resolve`, while concurrent requests for a host still share a call.
@@ -112,11 +79,9 @@ export interface TenantResolverDefinition {
  * @example
  * ```ts
  * // server/tenancy.ts
- * export default defineTenantResolver(async (host, event, { subdomain }) => {
- *   const row = subdomain
- *     ? await db.tenants.findBySlug(subdomain)
- *     : await db.tenants.findByDomain(host)
- *   return row ? { id: row.slug, public: { name: row.name }, private: { plan: row.plan } } : null
+ * export default defineTenantResolver(async ({ host }) => {
+ *   const row = await db.tenants.findByVerifiedHost(host)
+ *   return row ? { id: row.id, public: { name: row.name }, private: { plan: row.plan } } : null
  * })
  * ```
  */
@@ -145,22 +110,18 @@ export interface TenantCacheStats {
     hosts: number
     /** Hosts without a tenant. */
     unknownHosts: number
-    /** Path segments with a tenant, which the `path` resolver asked about. */
-    paths: number
-    /** Path segments without a tenant. */
-    unknownPaths: number
   }
-  /** The most answers that each of the four groups of `entries` keeps. `0` with the cache turned off. */
+  /** The most answers that each of the two groups of `entries` keeps. `0` with the cache turned off. */
   maxEntries: number
   /** How long a tenant is kept, in seconds. */
   maxAge: number
-  /** How long a host or path without a tenant is kept, in seconds. */
+  /** How long a host without a tenant is kept, in seconds. */
   unknownMaxAge: number
   /** The lookups since the server instance started, by where their answer came from. */
   lookups: {
     /** Answered from the in-memory cache. */
     memory: number
-    /** Answered by the call of a concurrent lookup for the same host or path. */
+    /** Answered by the call of a concurrent lookup for the same host. */
     shared: number
     /** Answered from the cache's `store`. */
     store: number
@@ -171,15 +132,14 @@ export interface TenantCacheStats {
   }
 }
 
-/** A tenant from the resolver: an id to look up in `tenants`, or the tenant itself. */
-export type LookedUpTenant = string | Readonly<Tenant>
+export type LookedUpTenant = Readonly<Tenant>
 
 export interface TenantLookup {
   /**
    * The resolver's answer for a normalised host, from the cache when there.
    * `report` is told where the answer came from, before the promise settles.
    */
-  lookup: (host: string, event: RequestEvent, match?: HostMatch, report?: (source: TenantLookupSource) => void) => Promise<LookedUpTenant | null>
+  lookup: (address: HostMatch, report?: (source: TenantLookupSource) => void) => Promise<LookedUpTenant | null>
   /**
    * Drop cached answers, in memory and in the store. Lookups that started
    * before are not cached, and later requests do not join them.
@@ -187,13 +147,14 @@ export interface TenantLookup {
   invalidate: (target: TenantCacheTarget) => Promise<void>
   /** Drop every cached answer, in memory and in the store. */
   clear: () => Promise<void>
-  /** The number of hosts, and paths on hosts, in the cache. */
+  /** The number of hosts in the cache. */
   readonly size: number
   /** The cache's numbers, as a copy. */
   stats: () => TenantCacheStats
 }
 
 export interface TenantLookupOptions {
+  directory?: ResolvedTenancyOptions
   /** The clock, in milliseconds. For tests. */
   now?: () => number
 }
@@ -206,32 +167,26 @@ const DEFAULT_CACHE: ResolvedCacheOptions = {
   unknownMaxAge: 10,
 }
 
-// The cache's keys in the store, all below `nuxt-tenancy:`. One per host or
-// path holds the tenant the resolver gave for it. Invalidations leave their
+// The cache's keys in the store, all below `nuxt-tenancy:`. One per host
+// holds the tenant the resolver gave for it. Invalidations leave their
 // time at keys of their own, which lookups never write: an entry counts only
 // when its lookup started after every invalidation that covers it, so an
 // answer that may be stale never counts, whenever it lands in the store.
 const STORE_PREFIX = 'nuxt-tenancy'
 const storeKeys = {
   host: (host: string) => `${STORE_PREFIX}:hosts:${toKeySegment(host)}`,
-  path: (host: string, path: string) => `${STORE_PREFIX}:paths:${toKeySegment(host)}:${toKeySegment(path)}`,
   invalidated: {
     all: `${STORE_PREFIX}:invalidated:all`,
     tenant: (id: string) => `${STORE_PREFIX}:invalidated:tenants:${toKeySegment(id)}`,
     host: (host: string) => `${STORE_PREFIX}:invalidated:hosts:${toKeySegment(host)}`,
-    // Every path on a host, as invalidating a host without a path drops.
-    paths: (host: string) => `${STORE_PREFIX}:invalidated:paths:${toKeySegment(host)}`,
-    path: (host: string, path: string) => `${STORE_PREFIX}:invalidated:paths:${toKeySegment(host)}:${toKeySegment(path)}`,
   },
 }
 
-/** The bases of the entries, which `clearTenantCache()` removes. */
-const STORE_BASES = [`${STORE_PREFIX}:hosts`, `${STORE_PREFIX}:paths`] as const
+const STORE_BASE = `${STORE_PREFIX}:hosts`
 
-/** What the store holds per host or path: the tenant, or `null` for a bare id. */
 interface StoredEntry {
   id: string
-  tenant: Tenant | null
+  tenant: Tenant
   /** When the lookup that found it started. */
   started: number
   expires: number
@@ -251,8 +206,6 @@ function getInvalidated(value: unknown, now: number): number | undefined {
     : undefined
 }
 
-const NO_MATCH: HostMatch = Object.freeze({ rootDomain: null, subdomain: null, path: null })
-
 interface Entry {
   value: LookedUpTenant | null
   expires: number
@@ -268,11 +221,9 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   const cache = resolveCacheOptions(definition.cache)
   const now = options.now ?? Date.now
 
-  // Answers are kept in four groups, each with room for `maxEntries`: hosts
-  // and paths, with and without a tenant. A flood of random paths or hosts
-  // then only pushes out other misses, never a tenant, and paths never push
-  // out hosts.
-  const groups = { host: createGroup(), path: createGroup() }
+  const directory = options.directory ?? resolveOptions()
+  const found = new Map<string, Entry>()
+  const missed = new Map<string, Entry>()
   const pending = new Map<string, Promise<LookedUpTenant | null>>()
   const lookups: TenantCacheStats['lookups'] = { memory: 0, shared: 0, store: 0, resolver: 0, failed: 0 }
   // Counts invalidations. A lookup that started before one keeps its answer
@@ -292,12 +243,8 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
 
   // A Map iterates in insertion order. Re-inserting an entry on every hit
   // keeps the least recently used key first, which is the one evicted.
-  function createGroup() {
-    return { found: new Map<string, Entry>(), missed: new Map<string, Entry>() }
-  }
-
-  function read(group: ReturnType<typeof createGroup>, key: string): Entry | undefined {
-    for (const entries of [group.found, group.missed]) {
+  function read(key: string): Entry | undefined {
+    for (const entries of [found, missed]) {
       const entry = entries.get(key)
       if (!entry)
         continue
@@ -310,43 +257,41 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     return undefined
   }
 
-  function write(group: ReturnType<typeof createGroup>, key: string, value: LookedUpTenant | null, expires?: number): void {
-    group.found.delete(key)
-    group.missed.delete(key)
+  function write(key: string, value: LookedUpTenant | null, expires?: number): void {
+    found.delete(key)
+    missed.delete(key)
     const maxAge = value === null ? cache.unknownMaxAge : cache.maxAge
     if (maxAge <= 0 || cache.maxEntries <= 0)
       return
-    const entries = value === null ? group.missed : group.found
+    const entries = value === null ? missed : found
     while (entries.size >= cache.maxEntries)
       entries.delete(entries.keys().next().value!)
     entries.set(key, { value, expires: Math.min(expires ?? Infinity, now() + maxAge * 1000) })
   }
 
   /** A tenant from the store, or `undefined` when it has none that is valid. */
-  async function readStore(store: TenantCacheStore, key: string, host: string, path: string | null): Promise<{ value: LookedUpTenant, expires: number } | undefined> {
+  async function readStore(store: TenantCacheStore, key: string, host: string): Promise<{ value: LookedUpTenant, expires: number } | undefined> {
     const entry = await store.getItem(key) as Partial<StoredEntry> | null
     if (!entry || typeof entry.id !== 'string' || typeof entry.started !== 'number' || typeof entry.expires !== 'number' || entry.expires <= now() || entry.tenant === undefined)
       return undefined
     // An invalidation after the lookup started may have been made because the
     // answer changed, also when it was written to the store after it.
-    const records = [storeKeys.invalidated.all, storeKeys.invalidated.tenant(entry.id)]
-    records.push(...(path ? [storeKeys.invalidated.paths(host), storeKeys.invalidated.path(host, path)] : [storeKeys.invalidated.host(host)]))
+    const records = [storeKeys.invalidated.all, storeKeys.invalidated.tenant(entry.id), storeKeys.invalidated.host(host)]
     const invalidations = await Promise.all(records.map(record => store.getItem(record)))
     if (invalidations.some(record => (getInvalidated(record, now()) ?? -Infinity) >= entry.started!))
       return undefined
     // The store is outside this process, so its data is checked like the
     // resolver's own answer, and must be the tenant the entry names.
-    const value = toTenant(entry.tenant ?? entry.id)
-    if (value === null || (typeof value === 'string' ? value : value.id) !== entry.id)
+    const value = toTenant(entry.tenant, host, directory)
+    if (!value || value.id !== entry.id)
       return undefined
     return { value, expires: entry.expires }
   }
 
   function writeStore(store: TenantCacheStore, key: string, value: LookedUpTenant, started: number): void {
-    const id = typeof value === 'string' ? value : value.id
     // Its age counts from the start of the lookup, so it never outlives the
     // invalidations that came after the start, which are kept for `maxAge`.
-    const entry: StoredEntry = { id, tenant: typeof value === 'string' ? null : value, started, expires: started + cache.maxAge * 1000 }
+    const entry: StoredEntry = { id: value.id, tenant: value, started, expires: started + cache.maxAge * 1000 }
     // Not awaited: the request has its answer, and a store that is slow or
     // down must not hold it up.
     Promise.resolve()
@@ -354,32 +299,30 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
       .catch(error => console.error('[nuxt-tenancy] Could not write to the tenant cache store:', error))
   }
 
-  async function resolveFresh(host: string, event: RequestEvent, match: HostMatch, storeKey: string): Promise<{ value: LookedUpTenant | null, expires?: number, stored: boolean }> {
+  async function resolveFresh(address: HostMatch, storeKey: string): Promise<{ value: LookedUpTenant | null, expires?: number, stored: boolean }> {
     try {
       const store = getStore()
       // An invalidation of this instance still on its way to the store goes
       // first, so this lookup cannot read what it drops.
       await invalidating
-      const stored = store && await readStore(store, storeKey, host, match.path)
+      const stored = store && await readStore(store, storeKey, address.host)
       if (stored)
         return { ...stored, stored: true }
     }
     catch (error) {
       console.error('[nuxt-tenancy] Could not read from the tenant cache store:', error)
     }
-    const value = toTenant(await definition.resolve(host, event, match))
+    const value = toTenant(await definition.resolve(address), address.host, directory)
     return { value, stored: false }
   }
 
-  function lookup(host: string, event: RequestEvent, match: HostMatch = NO_MATCH, report?: (source: TenantLookupSource) => void): Promise<LookedUpTenant | null> {
+  function lookup(address: HostMatch, report?: (source: TenantLookupSource) => void): Promise<LookedUpTenant | null> {
     const count = (source: TenantLookupSource) => {
       lookups[source]++
       report?.(source)
     }
-    // A host has no slash, so a host and a path on it never share a key.
-    const key = match.path ? `${host}/${match.path}` : host
-    const group = match.path ? groups.path : groups.host
-    const entry = read(group, key)
+    const key = address.host
+    const entry = read(key)
     if (entry) {
       count('memory')
       return Promise.resolve(entry.value)
@@ -392,16 +335,17 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     else {
       const started = epoch
       const startedAt = now()
-      const storeKey = match.path ? storeKeys.path(host, match.path) : storeKeys.host(host)
+      const storeKey = storeKeys.host(key)
+      const input = Object.freeze({ host: key, rootDomain: address.rootDomain, subdomain: address.subdomain })
       const current: Promise<LookedUpTenant | null> = Promise.resolve()
-        .then(() => resolveFresh(host, event, match, storeKey))
+        .then(() => resolveFresh(input, storeKey))
         .then(
           ({ value, expires, stored }) => {
             count(stored ? 'store' : 'resolver')
             if (pending.get(key) === current)
               pending.delete(key)
             if (epoch === started) {
-              write(group, key, value, expires)
+              write(key, value, expires)
               const store = value !== null && !stored ? resolvedStore : null
               if (store && value !== null)
                 writeStore(store, storeKey, value, startedAt)
@@ -422,42 +366,27 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     return promise
   }
 
-  function forget(predicate: (key: string, entry: Entry, isPath: boolean) => boolean): void {
-    for (const [isPath, group] of [[false, groups.host], [true, groups.path]] as const) {
-      for (const entries of [group.found, group.missed]) {
-        for (const [key, entry] of entries) {
-          if (predicate(key, entry, isPath))
-            entries.delete(key)
-        }
-      }
-    }
-  }
-
   async function invalidate(target: TenantCacheTarget): Promise<void> {
+    if (target && 'path' in target)
+      throw new TypeError('[nuxt-tenancy] Remove "path" from invalidateTenant(). Lookups are keyed by host only.')
     epoch++
     pending.clear()
     const records: string[] = []
     if (typeof target?.id === 'string') {
       const id = target.id
-      forget((_key, entry) => entry.value !== null && (typeof entry.value === 'string' ? entry.value : entry.value.id) === id)
+      for (const [key, entry] of found) {
+        if (entry.value?.id === id)
+          found.delete(key)
+      }
       records.push(storeKeys.invalidated.tenant(id))
     }
     else if (typeof target?.host === 'string') {
       const host = normalizeHost(target.host)
       if (!host)
         throw new TypeError(`[nuxt-tenancy] invalidateTenant() got "${target.host}", which is not a host.`)
-      // Path segments resolve only in lowercase, so `Acme` names `acme`.
-      const path = target.path ? String(target.path).toLowerCase() : ''
-      if (path && !isValidLabel(path))
-        throw new TypeError(`[nuxt-tenancy] invalidateTenant() got the path "${target.path}", which is not a first path segment such as "acme".`)
-      if (path) {
-        forget((key, _entry, isPath) => isPath && key === `${host}/${path}`)
-        records.push(storeKeys.invalidated.path(host, path))
-      }
-      else {
-        forget((key, _entry, isPath) => isPath ? key.startsWith(`${host}/`) : key === host)
-        records.push(storeKeys.invalidated.host(host), storeKeys.invalidated.paths(host))
-      }
+      found.delete(host)
+      missed.delete(host)
+      records.push(storeKeys.invalidated.host(host))
     }
     else {
       throw new TypeError('[nuxt-tenancy] invalidateTenant() takes { id } or { host }.')
@@ -483,7 +412,8 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   async function clear(): Promise<void> {
     epoch++
     pending.clear()
-    forget(() => true)
+    found.clear()
+    missed.clear()
     // The time of the clear makes every entry before it stale, also those
     // other instances are still writing, and stores without `getKeys()`.
     // The entries are then removed to free the store.
@@ -494,10 +424,8 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
 
   /** Remove the module's keys from the store, and no other. */
   async function removeOwnKeys(store: TenantCacheStore): Promise<void> {
-    const lists = await Promise.all(STORE_BASES.map(base => store.getKeys!(base)))
-    const keys = lists.flatMap((list, index) => Array.isArray(list)
-      ? list.filter((key): key is string => typeof key === 'string' && key.startsWith(`${STORE_BASES[index]}:`))
-      : [])
+    const list = await store.getKeys!(STORE_BASE)
+    const keys = Array.isArray(list) ? list.filter(key => typeof key === 'string' && key.startsWith(`${STORE_BASE}:`)) : []
     await Promise.all(keys.map(key => store.removeItem(key)))
   }
 
@@ -506,14 +434,12 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     invalidate,
     clear,
     get size() {
-      return groups.host.found.size + groups.host.missed.size + groups.path.found.size + groups.path.missed.size
+      return found.size + missed.size
     },
     stats: () => ({
       entries: {
-        hosts: groups.host.found.size,
-        unknownHosts: groups.host.missed.size,
-        paths: groups.path.found.size,
-        unknownPaths: groups.path.missed.size,
+        hosts: found.size,
+        unknownHosts: missed.size,
       },
       maxEntries: cache.maxEntries,
       maxAge: cache.maxAge,
@@ -559,14 +485,22 @@ function isStore(value: unknown): value is TenantCacheStore {
   return typeof store === 'object' && store !== null && typeof store.getItem === 'function' && typeof store.setItem === 'function' && typeof store.removeItem === 'function'
 }
 
-function toTenant(result: unknown): LookedUpTenant | null {
+// Validate before writing either cache. A primary describes a destination,
+// never a second registration or an instruction to look up another host.
+function toTenant(result: unknown, host: string, directory: ResolvedTenancyOptions): LookedUpTenant | null {
   if (result === null)
     return null
-  if (typeof result === 'string') {
-    if (!result.trim())
-      throw new TypeError('[nuxt-tenancy] The tenant resolver returned an empty tenant id.')
-    return result
-  }
-  // Never freeze the application's own row or share mutable data between requests.
-  return deepFreeze(structuredClone(normalizeTenant(result, 'lookup')))
+  const tenant = normalizeTenant(typeof result === 'string' ? { id: result } : result, 'lookup')
+  if (directory.index.byId.has(tenant.id))
+    throw new TypeError('[nuxt-tenancy] The resolver returned a configured tenant ID. Keep all addresses of a tenant in one source.')
+
+  if (!tenant.primary)
+    return deepFreeze({ ...tenant, primary: { domain: host } })
+  const { primary } = tenant
+  const hosts = primary.domain !== undefined
+    ? [primary.domain]
+    : directory.rootDomains.map(root => `${primary.subdomain}.${root}`)
+  if (!hosts.length || hosts.some(name => parseAuthority(name)?.host !== name || matchDirectory(name, directory).state !== 'unknown'))
+    throw new TypeError('[nuxt-tenancy] The resolver returned an unavailable primary. Check every expansion against the configured hosts and roots.')
+  return deepFreeze(tenant)
 }

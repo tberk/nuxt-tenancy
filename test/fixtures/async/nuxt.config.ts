@@ -9,8 +9,10 @@ export default defineNuxtConfig({
   },
   compatibilityDate: 'latest',
   tenancy: {
-    rootDomains: ['localhost'],
+    rootDomains: ['localhost', 'eu.localhost'],
+    reservedSubdomains: ['admin'],
+    ignorePaths: ['/api/ignored'],
     // `lookup` is added after these, because the app has a server/tenancy.ts.
-    tenants: ['acme'],
+    tenants: ['acme', { id: 'Fixed', addresses: [{ domain: 'fixed.test' }, { domain: 'brand.eu.localhost' }] }],
   },
 })

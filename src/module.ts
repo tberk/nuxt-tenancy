@@ -52,11 +52,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     if (resolved.resolvers.includes('lookup') && !resolverFile)
       throw new TenancyConfigError(`"resolvers" lists "lookup", but there is no "${RESOLVER_FILE}" file with a resolver in the server directory, such as "server/${RESOLVER_FILE}.ts".`)
-    // Without a `tenants` list, the `path` resolver asks the lookup resolver.
-    const pathLookup = resolved.resolvers.includes('path') && !resolved.tenants
-    if (pathLookup && !resolverFile)
-      throw new TenancyConfigError(`"resolvers" lists "path", which needs to know the tenants: any first path segment would be one otherwise. Set "tenants", or add a "${RESOLVER_FILE}" file with a resolver to the server directory, such as "server/${RESOLVER_FILE}.ts".`)
-    if (resolverFile && !resolved.resolvers.includes('lookup') && !pathLookup)
+    if (resolverFile && !resolved.resolvers.includes('lookup'))
       logger.warn(`"${relative(nuxt.options.rootDir, resolverFile)}" is not used, because "resolvers" does not list "lookup".`)
 
     // Requests of a tenant in the path are handled again without the prefix,
@@ -105,15 +101,24 @@ export default defineNuxtModule<ModuleOptions>({
       allowDevHosts(nuxt, hosts)
     }
 
-    // Creating or removing the resolver file changes the build, so restart.
-    if (nuxt.options.dev) {
-      nuxt.hook('builder:watch', (event, relativePath) => {
-        if (event !== 'add' && event !== 'unlink')
-          return
-        const path = resolve(nuxt.options.srcDir, relativePath)
-        if (serverDirs.some(dir => RESOLVER_EXTENSIONS.some(extension => path === resolve(dir, RESOLVER_FILE + extension))))
-          return nuxt.callHook('restart')
+    // Bundle layer resolvers so they can use server aliases and imports.
+    if (resolverFile)
+      nuxt.options.build.transpile.push(resolverFile)
+
+    // Nitro v2 discovers .mts modules but its esbuild defaults omit TypeScript for them.
+    if (nitroVersion === 2 && resolverFile?.endsWith('.mts')) {
+      nuxt.hook('nitro:config', (config) => {
+        const v2 = config as { esbuild?: { options?: { loaders?: Record<string, string | false> } } }
+        const options = (v2.esbuild ??= {}).options ??= {}
+        const loaders = options.loaders ??= {}
+        loaders['.mts'] ??= 'ts'
       })
+    }
+
+    // Re-run discovery and discard cached answers when a resolver changes.
+    if (nuxt.options.dev) {
+      for (const dir of serverDirs)
+        nuxt.options.watch.push(...RESOLVER_EXTENSIONS.map(extension => resolve(dir, RESOLVER_FILE + extension)))
     }
 
     // Private runtime config, so a deployment can override the options with

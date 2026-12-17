@@ -51,6 +51,9 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}, hasLookup =
   if (options.wildcardSubdomains && (!rootDomains.length || options.tenants || resolvers.includes('lookup')))
     throw new TenancyConfigError('"wildcardSubdomains" requires a root domain and cannot be combined with "tenants" or a lookup resolver.')
 
+  if (resolvers.includes('path') && !options.tenants)
+    throw new TenancyConfigError('The "path" resolver requires "tenants". Database lookups now accept hosts only. Move dynamic tenants to hosts.')
+
   const wildcardSubdomains = options.wildcardSubdomains ?? false
   const tenants = options.tenants
     ? Array.from(options.tenants, (entry: unknown) => {

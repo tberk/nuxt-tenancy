@@ -2,7 +2,7 @@ import { owners, trace } from './state'
 
 export default defineTenantResolver({
   cache: false,
-  resolve(host) {
+  resolve({ host }) {
     trace.push('lookup:' + host)
     const id = owners.get(host)
     if (!id)

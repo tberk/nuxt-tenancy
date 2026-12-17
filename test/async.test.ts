@@ -24,7 +24,7 @@ describe('lookup resolver', async () => {
     const res = await fetchWithHost('/api/tenant', 'initech.localhost')
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({
-      tenant: { id: 'initech', public: { name: 'Initech' }, private: { secret: 'initech-server-only-secret' } },
+      tenant: { id: 'initech', primary: { domain: 'initech.localhost' }, public: { name: 'Initech' }, private: { secret: 'initech-server-only-secret' } },
       tenancy: { state: 'tenant', tenantId: 'initech', host: 'initech.localhost', resolver: 'lookup', rootDomain: 'localhost', subdomain: 'initech' },
     })
   })
@@ -110,10 +110,69 @@ describe('lookup resolver', async () => {
     expect((await calls())['broken.test']).toBe(2)
   })
 
-  it('renders the error page when the resolver fails', async () => {
-    const res = await fetchWithHost('/', 'broken.test', { headers: { accept: 'text/html' } })
-    expect(res.status).toBe(500)
-    expect(res.headers['content-type']).toContain('text/html')
+  it('stops failures before error rendering or response caching and retries each time', async () => {
+    for (const host of ['broken.test', 'implicit.test', 'static-id.test', 'static-row.test', 'static-host.test', 'expanded.test']) {
+      const before = (await calls())[host] ?? 0
+      for (const path of ['/?token=private', '/api/cached', '/api/cached']) {
+        const res = await fetchWithHost(path, host, { headers: { accept: 'text/html' } })
+        expect(res.status, host).toBe(500)
+        expect(res.headers.location).toBeUndefined()
+        expect(res.headers['cache-control']).toBe('no-store')
+        expect(res.body).toBe('Tenant Resolution Failed')
+      }
+      expect((await calls())[host]).toBe(before + 3)
+    }
+  })
+
+  it('sanitizes lookup errors from explicit resolution and URL checks', async () => {
+    for (const [path, host] of [['/api/ignored', 'broken.test'], ['/api/link', 'acme.localhost']] as const) {
+      const response = await fetchWithHost(path, host)
+      expect(response.status).toBe(500)
+      expect(response.headers.location).toBeUndefined()
+      expect(response.body).not.toContain('private database diagnostic')
+    }
+  })
+
+  it('keeps concurrent tenant snapshots immutable on fresh and cached reads', async () => {
+    for (const [host, id, name] of [
+      ['initech.localhost', 'initech', 'Initech'],
+      ['umbrella.localhost', 'umbrella', 'Umbrella'],
+    ] as const) {
+      const snapshots = await Promise.all([fetchWithHost('/api/snapshot', host), fetchWithHost('/api/snapshot', host)])
+      for (const result of snapshots)
+        expect(JSON.parse(result.body)).toEqual({ id, name, frozen: true, mutable: false })
+      const { tenant } = JSON.parse((await fetchWithHost('/api/tenant', host)).body)
+      expect(tenant.private.secret).toBe(`${id}-server-only-secret`)
+    }
+  })
+
+  it('never sends registered, apex or reserved hosts to lookup', async () => {
+    for (const host of ['fixed.test', 'brand.eu.localhost', 'acme.eu.localhost', 'eu.localhost', 'www.eu.localhost', 'admin.eu.localhost']) {
+      expect((await fetchWithHost('/api/tenant', host)).status).toBe(200)
+      expect((await calls())[host]).toBeUndefined()
+    }
+  })
+
+  it('supplies only a normalized address under the longest matching root', async () => {
+    for (const [raw, host, rootDomain, subdomain] of [
+      ['PROBE.EU.localhost.:3210', 'probe.eu.localhost', 'eu.localhost', 'probe'],
+      ['probe.other.eu.localhost', 'probe.other.eu.localhost', 'eu.localhost', null],
+      ['probe.test', 'probe.test', null, null],
+    ] as const) {
+      const response = await fetchWithHost('/api/tenant?secret=value', raw, { headers: { cookie: 'visitor=one' } })
+      const { tenant } = JSON.parse(response.body)
+      expect(JSON.parse(tenant.public.name)).toEqual({ host, rootDomain, subdomain })
+    }
+  })
+
+  it('keeps the alias and the declared destination independent', async () => {
+    const alias = await fetchWithHost('/api/tenant', 'alias.test')
+    expect(JSON.parse(alias.body).tenant).toEqual({ id: 'Org_1', primary: { domain: 'globex.test' }, public: {}, private: {} })
+    const destination = await fetchWithHost('/api/tenant', 'globex.test')
+    expect(JSON.parse(destination.body).tenant).toEqual({ id: 'globex', primary: { domain: 'globex.test' }, public: {}, private: {} })
+    const bootstrap = await fetchWithHost('/__tenancy', 'alias.test')
+    expect(JSON.parse(bootstrap.body).tenant).toEqual({ id: 'Org_1', public: {} })
+    expect(bootstrap.body).not.toContain('globex.test')
   })
 
   it('gives the numbers of the cache with getTenantCacheStats', async () => {

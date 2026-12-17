@@ -75,6 +75,15 @@ const tenant = useTenant()
 </template>
 ```
 
+For database tenants, add a resolver in `server/tenancy.ts`. Query by the normalized host and return `null` for a miss. Keep each tenant’s ID and all its addresses in one source.
+
+```ts
+export default defineTenantResolver(async ({ host }) => {
+  const org = await findActiveOrganizationByVerifiedHost(host)
+  return org ? { id: org.id, primary: { domain: org.primaryHostname } } : null
+})
+```
+
 Read the [documentation](https://nuxt-tenancy.tberk.com) for custom domains, database lookups, proxies, caching and the full API.
 
 ## Contributing

@@ -10,7 +10,7 @@ const location: AppLocation = { protocol: 'http:', hostname: 'acme.localhost', p
 
 function response(rest: Partial<DevtoolsTenantsResponse> = {}): DevtoolsTenantsResponse {
   return {
-    version: 2,
+    version: 3,
     baseURL: '/',
     host: 'acme.localhost',
     options: { resolvers: ['customDomain', 'subdomain', 'lookup', 'path'], rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'], tenantHeader: 'x-tenant-id' },
@@ -136,13 +136,6 @@ describe('describeSwitcher', () => {
     data.options.resolvers = ['header', 'path']
     const reversed = describeSwitcher(input)
     expect(ways(reversed, 'acme')).toContainEqual(['x-tenant-id: acme', 'override', expect.stringContaining('to=%2Fapp%2Fglobex%2Fsettings')])
-  })
-
-  it('avoids a possible lookup prefix on the apex and keeps a recorded path alias', () => {
-    const data = response({ tenants: null, seen: [{ tenantId: 'globex', resolver: 'path', host: 'localhost', pathPrefix: '/team' }] })
-    const model = describeSwitcher({ data, location, snapshot: snapshot(acme, '/team/settings') })
-    expect(ways(model, null)).toEqual([['localhost', 'link', 'http://localhost:3000/__tenancy/override?clear&to=%2F']])
-    expect(ways(model, 'globex')).toEqual([['localhost/team', 'link', 'http://localhost:3000/__tenancy/override?clear&to=%2Fteam%2Fteam%2Fsettings']])
   })
 
   it('only offers header values accepted by the override and tenant list', () => {

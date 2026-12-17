@@ -21,7 +21,7 @@ export function resolveDeployment(config: unknown, capabilities: BuildCapabiliti
   const path = options.resolvers.includes('path')
   if (path && !capabilities.path)
     throw new TenancyConfigError('Path resolution was not built. Set "resolvers" in nuxt.config and rebuild.')
-  if (!capabilities.lookup && (options.resolvers.includes('lookup') || (path && !options.tenants)))
+  if (!capabilities.lookup && options.resolvers.includes('lookup'))
     throw new TenancyConfigError('Lookup requires a server/tenancy resolver at build time.')
 
   if (variedHeaders) {

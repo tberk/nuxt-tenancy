@@ -201,10 +201,6 @@ export interface CacheSummary {
   rows: Row[]
 }
 
-function countEntries(hosts: number, paths: number): string {
-  return paths ? `${plural(hosts, 'host')}, ${plural(paths, 'path')}` : plural(hosts, 'host')
-}
-
 /** The numbers of the lookup resolver's cache, line by line. */
 export function describeCache(cache: DevtoolsCacheStats): CacheSummary {
   const { entries, lookups } = cache
@@ -221,8 +217,8 @@ export function describeCache(cache: DevtoolsCacheStats): CacheSummary {
   return {
     text,
     rows: [
-      { key: 'found', label: 'With a tenant', value: countEntries(entries.hosts, entries.paths) },
-      { key: 'unknown', label: 'Without a tenant', value: countEntries(entries.unknownHosts, entries.unknownPaths) },
+      { key: 'found', label: 'With a tenant', value: plural(entries.hosts, 'host') },
+      { key: 'unknown', label: 'Without a tenant', value: plural(entries.unknownHosts, 'host') },
       { key: 'limits', label: 'Kept', value: off ? 'Nothing: the cache is off' : `Up to ${cache.maxEntries} of each, for ${cache.maxAge} s with a tenant and ${cache.unknownMaxAge} s without` },
       { key: 'memory', label: 'From memory', value: String(lookups.memory) },
       { key: 'shared', label: 'Shared calls', value: String(lookups.shared) },

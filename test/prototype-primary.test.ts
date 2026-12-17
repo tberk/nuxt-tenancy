@@ -169,12 +169,15 @@ async function unsafeDestinations(admitted: string[]) {
     { domain: 'acme.localhost\r\nLocation: https://other.test' },
   ]) {
     await configure({ clear: true, rows: { [shop]: { id: 'acme', primary } } })
-    rejected(await request())
-    await check('lookup:' + shop, ...admitted, 'verify')
+    const result = await request()
+    stayed(result, 503)
+    expect(result.body).toBe('Resolution failed')
+    expect(result.headers['cache-control']).toBe('no-store')
+    await check('lookup:' + shop)
   }
   await configure({ clear: true, rows: { [shop]: { ...row, id: 'north' } } })
-  rejected(await request())
-  await check('lookup:' + shop, ...admitted, 'verify')
+  stayed(await request(), 503)
+  await check('lookup:' + shop)
   for (const path of ['//other.test', 'https://other.test', '/\\other.test', '/../outside', '/%2e%2e/outside', '/x\nLocation: bad']) {
     await configure({ policy: { path } })
     rejected(await request('old.localhost'))

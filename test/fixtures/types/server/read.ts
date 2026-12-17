@@ -1,4 +1,4 @@
-import type { Tenant, TenantLookupResult, TenantRecordInput } from '#tenancy'
+import type { HostMatch, Tenant, TenantLookupResult, TenantRecordInput } from '#tenancy'
 import type { RequestEvent } from 'nuxt/server'
 
 declare const event: RequestEvent
@@ -16,7 +16,21 @@ void trial
 const row = { id: 'other', public: { name: 'Other' }, private: { plan: 'pro' } } as const
 const primary = { domain: 'other.test' }
 const configured = { ...row, addresses: [primary] } as const satisfies TenantRecordInput
-defineTenantResolver(async () => ({ ...row, primary }))
+defineTenantResolver(async (address) => {
+  const match: HostMatch = address
+  const host: string = match.host
+  const root: string | null = address.rootDomain
+  const label: string | null = address.subdomain
+  // @ts-expect-error lookup has no path
+  void address.path
+  // @ts-expect-error lookup has no event
+  void address.event
+  return host && root && label ? { ...row, primary } : null
+})
+// @ts-expect-error positional resolvers are no longer supported
+defineTenantResolver((_host: string, _event: RequestEvent) => null)
+// @ts-expect-error the short form also takes an address
+defineTenantResolver((_host: string) => null)
 defineTenantResolver({ resolve: () => null })
 // @ts-expect-error wrong private field type
 defineTenantResolver(() => ({ ...row, private: { plan: 'trial' } }))

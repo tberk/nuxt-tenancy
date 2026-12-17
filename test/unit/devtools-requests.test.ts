@@ -36,7 +36,7 @@ const unknown = request({
 })
 
 const cache: DevtoolsCacheStats = {
-  entries: { hosts: 1, unknownHosts: 3, paths: 0, unknownPaths: 0 },
+  entries: { hosts: 1, unknownHosts: 3 },
   maxEntries: 1000,
   maxAge: 60,
   unknownMaxAge: 10,
@@ -44,7 +44,7 @@ const cache: DevtoolsCacheStats = {
 }
 
 function response(requests: DevtoolsRequest[] = [unknown, request()], rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
-  return { version: 2, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
+  return { version: 3, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
 }
 
 describe('formatTime and formatDuration', () => {
@@ -211,10 +211,6 @@ describe('describeCache', () => {
       resolver: '4',
       failed: '1',
     })
-  })
-
-  it('counts the paths of the path resolver when there are any', () => {
-    expect(values({ ...cache, entries: { hosts: 2, unknownHosts: 0, paths: 1, unknownPaths: 4 } })).toMatchObject({ found: '2 hosts, 1 path', unknown: '0 hosts, 4 paths' })
   })
 
   it('says so before the first lookup, and with the cache off', () => {

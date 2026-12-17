@@ -150,7 +150,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
           if (found === null)
             request.steps.push({ resolver, result: 'none', lookup: lookup() })
           else
-            request.steps.push({ resolver, result: 'tenant', tenantId: typeof found === 'string' ? found : found.id, lookup: lookup() })
+            request.steps.push({ resolver, result: 'tenant', tenantId: found.id, lookup: lookup() })
           return found
         }
         catch (error) {

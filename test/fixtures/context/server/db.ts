@@ -1,5 +1,5 @@
 // A stand-in for a database of tenants, which tests change through
-// /api/db. `calls` counts resolver calls per host or path.
+// /api/db. `calls` counts resolver calls per slug or host.
 interface Row { id: string, public: { name: string }, site?: { url: string } }
 
 export const rows: Record<string, Row | null> = {

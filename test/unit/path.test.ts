@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { getCacheHeaders, getOptionWarnings, getPathSegment, getUnvariedHeaders, joinPath, PATH_TENANT_HEADER, prefixLocation, resolveOptions, resolveTenant, stripPathPrefix } from '../../src/runtime/shared'
 import { varyCacheRulesByHost } from '../../src/cache'
-import { createTenantLookup } from '../../src/runtime/server/lookup'
 
 const options = resolveOptions({
   rootDomains: ['example.com', 'localhost'],
@@ -131,9 +130,9 @@ describe('path resolver', () => {
     expect(resolveTenant('acme.io', options, { path: 'globex' })).toMatchObject({ tenantId: 'acme', resolver: 'customDomain' })
   })
 
-  it('never matches without a tenants list, which the lookup resolver stands in for', () => {
-    const open = resolveOptions({ rootDomains: ['example.com'], resolvers: ['path'] })
-    expect(resolveTenant('example.com', open, { path: 'acme' })).toMatchObject({ state: 'apex' })
+  it('requires a list even when the app has a lookup resolver', () => {
+    for (const hasLookup of [true, false])
+      expect(() => resolveOptions({ rootDomains: ['example.com'], resolvers: ['path'] }, hasLookup)).toThrow(/requires "tenants".*hosts only/)
   })
 
   it('warns without root domains', () => {
@@ -162,28 +161,5 @@ describe('cache headers', () => {
     const rules = { '/cached': { swr: 60 } as Record<string, unknown> }
     varyCacheRulesByHost(rules, { headers: getCacheHeaders(options), varyHeader: true, internalHeaders: [PATH_TENANT_HEADER] })
     expect(rules['/cached']).toMatchObject({ cache: { varies: ['host', PATH_TENANT_HEADER] }, headers: { vary: 'host' } })
-  })
-})
-
-describe('lookup resolver for paths', () => {
-  const event = { context: {} } as never
-
-  it('caches a path apart from its host', async () => {
-    const resolve = vi.fn((_host: string, _event: unknown, match: { path: string | null }) => match.path === 'acme' ? 'acme' : null)
-    const { lookup } = createTenantLookup({ resolve })
-    const host = { rootDomain: 'example.com', subdomain: null, path: null }
-    expect(await lookup('example.com', event, host)).toBeNull()
-    expect(await lookup('example.com', event, { ...host, path: 'acme' })).toBe('acme')
-    expect(await lookup('example.com', event, { ...host, path: 'globex' })).toBeNull()
-    expect(await lookup('example.com', event, host)).toBeNull()
-    expect(await lookup('example.com', event, { ...host, path: 'acme' })).toBe('acme')
-    expect(resolve).toHaveBeenCalledTimes(3)
-  })
-
-  it('keeps the same path on two hosts apart', async () => {
-    const resolve = vi.fn((host: string, _event: unknown, match: { path: string | null }) => `${host}:${match.path}`)
-    const { lookup } = createTenantLookup({ resolve })
-    expect(await lookup('a.com', event, { rootDomain: 'a.com', subdomain: null, path: 'acme' })).toBe('a.com:acme')
-    expect(await lookup('b.com', event, { rootDomain: 'b.com', subdomain: null, path: 'acme' })).toBe('b.com:acme')
   })
 })

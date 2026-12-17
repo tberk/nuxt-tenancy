@@ -9,11 +9,28 @@ const rows: Record<string, { id: string, public: { name: string }, private: { se
 export const calls: Record<string, number> = {}
 
 export default defineTenantResolver({
-  async resolve(host, _event, { subdomain }) {
+  async resolve(address) {
+    const { host, subdomain } = address
+    if (arguments.length !== 1 || Object.keys(address).sort().join() !== 'host,rootDomain,subdomain')
+      throw new Error('Unexpected resolver input')
     calls[host] = (calls[host] ?? 0) + 1
     await new Promise(resolve => setTimeout(resolve, 100))
     if (host === 'broken.test')
-      throw new Error('database down')
+      throw Object.assign(new Error('private database diagnostic'), { status: 302, headers: { location: 'https://other.test' } })
+    if (host === 'implicit.test')
+      return undefined as never
+    if (host === 'static-id.test')
+      return 'acme'
+    if (host === 'static-row.test')
+      return { id: 'Fixed', public: { name: 'private database diagnostic' } }
+    if (host === 'static-host.test')
+      return { id: 'dynamic', primary: { domain: 'FIXED.TEST.' } }
+    if (host === 'expanded.test')
+      return { id: 'dynamic', primary: { subdomain: 'BRAND' } }
+    if (host === 'alias.test')
+      return { id: 'Org_1', primary: { domain: 'GLOBEX.TEST.' } }
+    if (host.startsWith('probe.'))
+      return { id: 'probe', public: { name: JSON.stringify(address) } }
     // Tenants served on subdomains, looked up by their slug.
     if (subdomain === 'umbrella')
       return { id: 'umbrella', public: { name: 'Umbrella' }, private: { secret: 'umbrella-server-only-secret' } }

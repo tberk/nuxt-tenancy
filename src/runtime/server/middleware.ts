@@ -15,10 +15,15 @@ import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { applyApexSiteConfig, applyTenantSiteConfig } from './site-config'
 import type { PathTenancy } from './dispatch/types'
 import { getOptions } from './options'
-import { callTenancyHook, readRequestHost, resolveRequest, toResolutionError } from './resolver'
+import { callTenancyHook, readRequestHost, resolveRequest } from './resolver'
 import type { RequestRecording } from './recorder'
 import { primaryOrigin } from './url'
 import type { Resolved } from './resolver'
+
+// Terminate in middleware. Rendering Nuxt's error page would retry the lookup.
+function resolutionFailure() {
+  return new Response('Tenant Resolution Failed', { status: 500, headers: { 'cache-control': 'no-store' } })
+}
 
 function getURL(event: { url?: URL, req: Request }): URL | null {
   // Reading `event.url` parses the request URL, which throws when the `Host`
@@ -183,12 +188,9 @@ export default defineEventHandler(async (event) => {
   try {
     result = await resolveRequest(event, options, segment, override, recording)
   }
-  catch (error) {
+  catch {
     recording?.failed()
-    // The error page of a failed resolution renders without a tenant.
-    if (isErrorPage)
-      return
-    throw toResolutionError(error)
+    return resolutionFailure()
   }
   recording?.resolved(result.tenancy)
 
@@ -199,9 +201,9 @@ export default defineEventHandler(async (event) => {
     try {
       location = await getPrimaryHostRedirect(event, options, result, url)
     }
-    catch (error) {
+    catch {
       recording?.outcome('error')
-      throw toResolutionError(error)
+      return resolutionFailure()
     }
     if (location) {
       // The redirect comes before the scope of a route rule: the primary

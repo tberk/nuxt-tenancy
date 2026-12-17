@@ -82,7 +82,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 2, limit: 100 })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 3, limit: 100 })
     })
 
     it('resolves no host and is not recorded itself', async () => {
@@ -117,7 +117,6 @@ describe('the DevTools tab', async () => {
         { resolver: 'customDomain', result: 'none' },
         { resolver: 'subdomain', result: 'none' },
         { resolver: 'lookup', result: 'none', lookup: { source: expect.stringMatching(/^(?:resolver|memory)$/), duration: expect.any(Number) } },
-        { resolver: 'path', result: 'skipped' },
       ])
       expect(Math.abs(Date.now() - request!.time)).toBeLessThan(60_000)
       // Its error page is a second request for the same visit.
@@ -276,7 +275,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 2, host })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 3, host })
     })
 
     it('names the tenants and custom domains of the options, and the options that place them', async () => {
