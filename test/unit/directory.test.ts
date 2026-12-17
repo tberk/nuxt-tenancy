@@ -64,6 +64,33 @@ describe('static host ownership', () => {
     expect(resolveOptions(JSON.parse(JSON.stringify(config))).index).toEqual(index)
   })
 
+  it('omits undefined object fields in both config and snapshots without changing the input', () => {
+    const theme = { logo: undefined, color: null }
+    const entry = { id: 'acme', public: { themes: [theme] }, private: { settings: theme }, site: { url: undefined } }
+    const { index, ...config } = resolveOptions({ rootDomains, tenants: [entry, 'globex'] })
+    const data = { public: { themes: [{ color: null }] }, private: { settings: { color: null } }, site: {} }
+    expect(config.tenants![0]).toStrictEqual({ ...data, id: 'acme', addresses: [{ subdomain: 'acme' }] })
+    expect(index.byId.get('acme')).toStrictEqual({ ...data, id: 'acme', primary: { subdomain: 'acme' } })
+    expect(resolveOptions(JSON.parse(JSON.stringify(config))).index).toStrictEqual(index)
+    expect(theme).toHaveProperty('logo')
+  })
+
+  it('rejects undefined array elements, holes and cycles in configuration data', () => {
+    const cycle: unknown[] = []
+    cycle.push(cycle)
+    for (const items of [[undefined], Array(1), cycle]) {
+      const entry = { id: 'acme', public: { items } }
+      expect(() => resolveOptions({ rootDomains, tenants: [entry] })).toThrow(/non-serializable/)
+    }
+  })
+
+  it('keeps an exact tenant domain out of the apex when customDomain is disabled', () => {
+    const options = resolveOptions({ rootDomains, tenants, resolvers: ['subdomain'] })
+    expect(resolveTenant('eu.example.com', options).state).toBe('unknown')
+    expect(resolveTenant('example.com', options).state).toBe('apex')
+    expect(resolveTenant('shop.eu.example.com', options).tenantId).toBe('Org_1')
+  })
+
   it('keeps shorthand case and replaces it completely with an explicit list', () => {
     const known = resolveOptions({ rootDomains, tenants: ['AcMe', { id: 'Globex', addresses: [{ domain: 'globex.test' }] }] })
     expect(resolveTenant('acme.example.com', known).tenantId).toBe('AcMe')
@@ -128,7 +155,7 @@ describe('static host ownership', () => {
 })
 
 describe('deployment overrides', () => {
-  const capabilities = { lookup: false, path: false }
+  const capabilities = { lookup: false, path: false, hasTenantList: true }
   const { index, ...config } = resolveOptions({ rootDomains: ['localhost'], tenants: ['acme', 'globex'] })
 
   it('rebuilds aliases and IDs without retaining old hosts', () => {
@@ -152,7 +179,17 @@ describe('deployment overrides', () => {
     expect(() => resolveDeployment({ ...config, ...overrides }, capabilities, ['host'])).toThrow(TenancyConfigError)
   })
 
+  it('allows absent list representations only when the build omitted the list', () => {
+    for (const tenants of [undefined, null, '']) {
+      const input = { ...config, tenants }
+      expect(() => resolveDeployment(input, capabilities, null)).toThrow(/requires a "tenants" list/)
+      expect(resolveDeployment(input, { ...capabilities, hasTenantList: false }, null).tenants).toBeNull()
+    }
+    for (const hasTenantList of [true, false])
+      expect(resolveDeployment({ ...config, tenants: [] }, { ...capabilities, hasTenantList }, null).tenants).toEqual([])
+  })
+
   it('checks for a discovered resolver even if an override omits lookup', () => {
-    expect(() => resolveDeployment({ ...config, tenants: null, wildcardSubdomains: true }, { ...capabilities, lookup: true }, null)).toThrow(/server\/tenancy/)
+    expect(() => resolveDeployment({ ...config, tenants: null, wildcardSubdomains: true }, { ...capabilities, hasTenantList: false, lookup: true }, null)).toThrow(/server\/tenancy/)
   })
 })

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { setup, startServer } from '@nuxt/test-utils/e2e'
+import { getNitroVersion } from '@nuxt/kit'
+import { setup, startServer, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 // Built without trustForwardedHost, so cached routes vary by Host alone, then
@@ -56,6 +57,55 @@ describe('deployment host index', async () => {
       expect((await fetchWithHost('/api/tenant', host)).status).toBe(500)
   })
 })
+
+for (const tenants of [['acme', 'initech'], []]) {
+  describe(`deployment with ${tenants.length} configured tenants`, async () => {
+    await setup({
+      rootDir: fileURLToPath(new URL('./fixtures/path-lookup', import.meta.url)),
+      nuxtConfig: { tenancy: { tenants, resolvers: ['header', 'path', 'lookup'] } },
+    })
+
+    async function checkList(ids: string[]) {
+      for (const id of ['acme', 'globex']) {
+        const header = await fetchWithHost('/__tenancy', 'localhost', { headers: { 'x-tenant-id': id } })
+        expect(header.status).toBe(200)
+        expect(JSON.parse(header.body).tenancy.tenantId).toBe(ids.includes(id) ? id : null)
+        const path = await fetchWithHost(`/${id}/api/tenant`, 'localhost')
+        expect(path.status).toBe(ids.includes(id) ? 200 : 404)
+        if (ids.includes(id))
+          expect(JSON.parse(path.body).tenant).toBe(id)
+      }
+    }
+
+    it('never hands registered hosts to lookup when subdomain resolution is disabled', async () => {
+      for (const host of ['acme.localhost', 'initech.localhost', 'other.localhost'])
+        expect((await fetchWithHost('/__tenancy', host)).status).toBe(404)
+      const calls: string[] = JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body)
+      expect(calls).toContain('other.localhost')
+      for (const id of ['acme', 'initech'])
+        expect(calls.includes(`${id}.localhost`)).toBe(!tenants.includes(id))
+    })
+
+    it('keeps header and path selection closed across deployment overrides', async () => {
+      await checkList(tenants)
+      await startServer({ env: { NUXT_TENANCY_TENANTS: '' } })
+      if (getNitroVersion(useTestContext().nuxt!) === 2) {
+        for (const id of ['acme', 'globex']) {
+          expect((await fetchWithHost('/__tenancy', 'localhost', { headers: { 'x-tenant-id': id } })).status).toBe(500)
+          expect((await fetchWithHost(`/${id}/api/tenant`, 'localhost')).status).toBe(500)
+        }
+      }
+      else {
+        // Nitro v3 discards the empty string for an array default.
+        await checkList(tenants)
+      }
+      await startServer({ env: { NUXT_TENANCY_TENANTS: '[]' } })
+      await checkList([])
+      await startServer({ env: { NUXT_TENANCY_TENANTS: '[{"id":"globex"}]' } })
+      await checkList(['globex'])
+    })
+  })
+}
 
 describe('roots without a tenant list', async () => {
   await setup({ rootDir: fileURLToPath(new URL('./fixtures/hosts', import.meta.url)) })

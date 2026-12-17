@@ -18,15 +18,20 @@ export function deepFreeze<T>(value: T): T {
   return value
 }
 
-function serializable(value: unknown, parents = new Set<object>()): boolean {
+/** Omit undefined object fields before compiling snapshots. Array positions must survive JSON unchanged. */
+function normalizeConfigData(value: unknown, invalid: (problem: string) => never, parents = new Set<object>()): unknown {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
-    return true
+    return value
   if ((!Array.isArray(value) && !isPlainObject(value)) || parents.has(value))
-    return false
+    return invalid('non-serializable data. Use plain JSON values.')
   parents.add(value)
-  const valid = Object.values(value).every(child => serializable(child, parents))
+  const normalized = Array.isArray(value)
+    ? Array.from(value, child => normalizeConfigData(child, invalid, parents))
+    : Object.fromEntries(Object.entries(value)
+        .filter(([, child]) => child !== undefined)
+        .map(([key, child]) => [key, normalizeConfigData(child, invalid, parents)]))
   parents.delete(value)
-  return valid
+  return normalized
 }
 
 function normalizeAddress(value: unknown, field: string, invalid: (problem: string) => never): TenantAddress {
@@ -91,16 +96,15 @@ export function normalizeTenant(value: unknown, source: 'config' | 'lookup' | 'j
     private: value.private ?? {},
     ...(value.site !== undefined && { site: value.site }),
   } as Omit<Tenant, 'primary'>
-  if (source === 'config' && !serializable(data))
-    invalid('non-serializable data. Use plain JSON values.')
-
   if (source === 'config' || addresses !== undefined) {
     const list = addresses === undefined ? [{ subdomain: id }] : addresses
     if (!Array.isArray(list) || !list.length)
       return invalid('an invalid "addresses" list. Supply at least one address.')
     const normalized = Array.from(list, (address, i) => normalizeAddress(address, `addresses[${i}]`, invalid))
-    if (source === 'config')
-      return { ...data, addresses: normalized as [TenantAddress, ...TenantAddress[]] }
+    if (source === 'config') {
+      const config = normalizeConfigData(data, invalid) as typeof data
+      return { ...config, addresses: normalized as [TenantAddress, ...TenantAddress[]] }
+    }
     return { ...data, primary: normalized[0]! }
   }
   if (source === 'lookup')
