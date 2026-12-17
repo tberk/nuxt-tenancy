@@ -126,6 +126,9 @@ describe('the DevTools tab', async () => {
     it('records a failed primary host lookup on the original request', async () => {
       const res = await fetchWithHost('/dashboard', 'alias.localhost', html)
       expect(res.status).toBe(500)
+      expect(res.body).toBe('Tenant Resolution Failed')
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect((await fetchWithHost('/__tenancy/requests', 'localhost')).body).not.toContain('Primary host lookup failed')
       expect(await findRequest('alias.localhost', '/dashboard')).toMatchObject({
         tenancy: { state: 'tenant', tenantId: 'alias' },
         outcome: 'error',
@@ -750,7 +753,7 @@ describe('the DevTools tab', async () => {
         await request.locator('summary').click()
         expect((await request.locator('[data-resolver="subdomain"]').textContent())?.replace(/\s+/g, ' ')).toContain('No tenant')
         expect((await request.locator('[data-resolver="lookup"]').textContent())?.replace(/\s+/g, ' ')).toContain('Called the resolver')
-        expect((await request.locator('[data-resolver="path"]').textContent())?.replace(/\s+/g, ' ')).toContain('Not asked')
+        expect((await request.locator('[data-resolver="path"]').textContent())?.replace(/\s+/g, ' ')).toContain('Not reached')
         expect(await tab.locator('body').textContent()).not.toContain('query-secret')
         await page.close()
       })

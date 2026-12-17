@@ -20,6 +20,18 @@ describe('module options', () => {
     expect(resolveOptions(options).resolvers).toEqual(['customDomain', 'subdomain'])
   })
 
+  it('watches each resolver extension using Nuxt paths on Windows', async () => {
+    const cwd = fileURLToPath(new URL('../fixtures/hosts', import.meta.url))
+    const nuxt = await loadNuxt({ cwd, dev: true, overrides: { serverDir: 'C:/demo/server', tenancy: { tenants: ['acme'] } } })
+    try {
+      for (const extension of ['ts', 'mts', 'js', 'mjs'])
+        expect(nuxt.options.watch).toContain(`C:/demo/server/tenancy.${extension}`)
+    }
+    finally {
+      await nuxt.close()
+    }
+  })
+
   it('adds only exact domains outside the Vite root patterns and preserves app hosts', async () => {
     const cwd = fileURLToPath(new URL('../fixtures/hosts', import.meta.url))
     const nuxt = await loadNuxt({

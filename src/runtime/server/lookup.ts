@@ -61,6 +61,23 @@ export interface TenantCacheStore {
 /** Which cached answers `invalidateTenant()` drops. */
 export type TenantCacheTarget = { id: string, host?: never } | { host: string, id?: never }
 
+function normalizeTarget(target: TenantCacheTarget): TenantCacheTarget {
+  if (typeof target === 'object' && target !== null) {
+    if ('path' in target)
+      throw new TypeError('[nuxt-tenancy] Remove "path" from invalidateTenant(). Lookups are keyed by host only.')
+    const { id, host } = target
+    if (typeof id === 'string' && id && id.trim() === id && host === undefined)
+      return { id }
+    if (typeof host === 'string' && id === undefined) {
+      const normalized = normalizeHost(host)
+      if (!normalized)
+        throw new TypeError(`[nuxt-tenancy] invalidateTenant() got "${host}", which is not a host.`)
+      return { host: normalized }
+    }
+  }
+  throw new TypeError('[nuxt-tenancy] invalidateTenant() takes { id } or { host }.')
+}
+
 /** The resolver in `server/tenancy.ts`, as `defineTenantResolver()` takes it. */
 export interface TenantResolverDefinition {
   /** Return the owner of this host alone, or null for a verified miss. */
@@ -367,33 +384,24 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   }
 
   async function invalidate(target: TenantCacheTarget): Promise<void> {
-    if (target && 'path' in target)
-      throw new TypeError('[nuxt-tenancy] Remove "path" from invalidateTenant(). Lookups are keyed by host only.')
+    const { id, host } = normalizeTarget(target)
     epoch++
     pending.clear()
-    const records: string[] = []
-    if (typeof target?.id === 'string') {
-      const id = target.id
+    if (id !== undefined) {
       for (const [key, entry] of found) {
         if (entry.value?.id === id)
           found.delete(key)
       }
-      records.push(storeKeys.invalidated.tenant(id))
-    }
-    else if (typeof target?.host === 'string') {
-      const host = normalizeHost(target.host)
-      if (!host)
-        throw new TypeError(`[nuxt-tenancy] invalidateTenant() got "${target.host}", which is not a host.`)
-      found.delete(host)
-      missed.delete(host)
-      records.push(storeKeys.invalidated.host(host))
     }
     else {
-      throw new TypeError('[nuxt-tenancy] invalidateTenant() takes { id } or { host }.')
+      found.delete(host)
+      missed.delete(host)
     }
     const store = getStore()
-    if (store)
-      await track(writeInvalidations(store, records))
+    if (store) {
+      const key = id !== undefined ? storeKeys.invalidated.tenant(id) : storeKeys.invalidated.host(host)
+      await track(writeInvalidations(store, [key]))
+    }
   }
 
   /** Leave the time of an invalidation in the store, for every instance. */

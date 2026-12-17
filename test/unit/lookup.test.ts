@@ -425,11 +425,27 @@ describe('createTenantLookup', () => {
       expect(lookup.size).toBe(0)
     })
 
-    it('rejects a target that is neither an id nor a host', async () => {
-      const lookup = createTenantLookup({ resolve: () => null })
+    it('rejects invalid targets without detaching or discarding pending answers', async () => {
+      const gate = deferred<undefined>()
+      const resolve = vi.fn(async ({ host }: { host: string }) => {
+        await gate.promise
+        return host === 'acme.io' ? 'acme' : 'globex'
+      })
+      const lookup = createTenantLookup({ resolve })
+      const acme = lookup.lookup(address('acme.io'))
+      const globex = lookup.lookup(address('globex.io'))
+
+      for (const target of ['acme', null, {}, { id: '' }, { id: ' acme' }, { id: 'acme', host: 'globex.io' }])
+        await expect(lookup.invalidate(target as never)).rejects.toThrow('[nuxt-tenancy] invalidateTenant() takes { id } or { host }.')
       await expect(lookup.invalidate({ host: 'example.com', path: 'acme' } as never)).rejects.toThrow(/Remove "path"/)
-      await expect(lookup.invalidate({} as never)).rejects.toThrow(TypeError)
-      await expect(lookup.invalidate({ host: 'not a host' })).rejects.toThrow(TypeError)
+      await expect(lookup.invalidate({ host: 'not a host' })).rejects.toThrow(/not a host/)
+
+      expect(lookup.lookup(address('acme.io'))).toBe(acme)
+      gate.resolve(undefined)
+      await Promise.all([acme, globex])
+      expect(await lookup.lookup(address('acme.io'))).toMatchObject({ id: 'acme' })
+      expect(await lookup.lookup(address('globex.io'))).toMatchObject({ id: 'globex' })
+      expect(resolve).toHaveBeenCalledTimes(2)
     })
   })
 

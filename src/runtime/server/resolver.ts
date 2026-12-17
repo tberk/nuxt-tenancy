@@ -1,3 +1,4 @@
+import { Console } from 'node:console'
 import { createError, useServerHooks } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 // The default export of the app's `server/tenancy.ts`, or `null` without one.
@@ -13,6 +14,24 @@ import { createTenantLookup } from './lookup'
 import { getOptions } from './options'
 import type { TenantCacheStats, TenantCacheTarget, TenantLookup } from './lookup'
 import type { ResolutionTrace } from './recorder'
+
+// Nuxt can embed global console output in development HTML. Keep resolver
+// diagnostics on the server, including when a page catches a failed URL check.
+const resolverLog = new Console(process.stderr)
+
+function reportResolverError(error: unknown) {
+  // Avoid dumping arbitrary objects or extra properties such as request headers.
+  let detail = 'The resolver threw a value without an error message.'
+  try {
+    const message = error instanceof Error ? error.stack ?? error.message : error
+    if (typeof message === 'string' && message)
+      detail = message
+  }
+  catch {
+    // Even reading the stack of an application error can throw.
+  }
+  resolverLog.error('[nuxt-tenancy] The tenant resolver failed:', detail)
+}
 
 // URL checks may filter the resolver list, but share the same compiled directory.
 const lookups = new WeakMap<ResolvedTenancyOptions['index'], TenantLookup>()
@@ -144,7 +163,8 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
           ? await trace.lookup(name, report => getLookup(options).lookup(match, report))
           : await getLookup(options).lookup(match)
       }
-      catch {
+      catch (error) {
+        reportResolverError(error)
         // Other callers, including URL checks and on-demand resolution, can
         // run outside the middleware. Never forward a resolver's error.
         throw createError({ status: 500, statusText: 'Tenant Resolution Failed' })

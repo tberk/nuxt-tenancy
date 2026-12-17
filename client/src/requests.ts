@@ -76,7 +76,7 @@ const WAITS: Record<DevtoolsLookupSource, string> = {
 
 /** Why a resolver is not asked about a host it is listed for. */
 const SKIPPED: Record<string, string> = {
-  lookup: 'Never asked about apexSubdomains or reservedSubdomains',
+  lookup: 'Skipped for configured addresses, roots, apex aliases and reserved hosts',
   path: 'Only asked about a first path segment on the apex',
 }
 
@@ -124,7 +124,8 @@ export function getStepRows(request: DevtoolsRequest, resolvers: readonly string
   if (request.carried)
     return []
   const asked = request.steps.map(toStepRow)
-  const ended = request.steps.some(step => step.result === 'tenant' || step.result === 'failed')
+  const ended = request.steps.some(step => step.result === 'tenant' || step.result === 'failed'
+    || (step.resolver === 'lookup' && step.result === 'none'))
   const rest = resolvers
     .filter(name => !request.steps.some(step => step.resolver === name))
     .map((name): StepRow => ({ resolver: name, tone: 'muted', result: ended ? 'Not reached' : 'Not asked', detail: null }))
@@ -136,7 +137,7 @@ export function describeRequest(request: DevtoolsRequest, resolvers: readonly st
   const { tenancy } = request
   const summary = tenancy
     ? describeState({ state: { tenant: null, tenancy }, route: null, error: null })
-    : { kind: 'failed', tone: 'bad' as const, label: 'Failed', text: 'A resolver threw, so the host was not resolved and the request got a 500. The terminal of nuxt dev has the error.' }
+    : { kind: 'failed', tone: 'bad' as const, label: 'Failed', text: 'Tenant resolution failed and the request got a 500. The terminal of nuxt dev has the error.' }
   const tenant = tenancy?.state === 'tenant' ? { id: tenancy.tenantId, resolver: tenancy.resolver } : null
   const called = request.steps.find(step => step.lookup)
 
