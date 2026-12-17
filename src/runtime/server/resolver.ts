@@ -7,26 +7,30 @@ import devOverride from '#nuxt-tenancy/override'
 import { normalizeHost, requestProtocol } from '../shared/host'
 import { TenancyConfigError } from '../shared/options'
 import type { TenancyOverride } from '../shared/override'
-import { bareTenant, getHostPlace, getPathRoot, getRequestHost, getTenantById, matchDirectory, resolveUnmatched, runResolver } from '../shared/resolve'
+import { bareTenant, getHostPlace, getRequestHost, getTenantById, matchDirectory, resolveUnmatched, runResolver } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, TenancyResolvedContext, TenancyUnknownContext, Tenant } from '../shared/types'
 import { createTenantLookup } from './lookup'
-import type { LookedUpTenant, TenantCacheStats, TenantCacheTarget, TenantLookup } from './lookup'
+import { getOptions } from './options'
+import type { TenantCacheStats, TenantCacheTarget, TenantLookup } from './lookup'
 import type { ResolutionTrace } from './recorder'
 
-// One cache for the life of the server. Left unset when the resolver is
-// invalid, so every request fails with the same error.
-let lookup: TenantLookup | undefined
+// URL checks may filter the resolver list, but share the same compiled directory.
+const lookups = new WeakMap<ResolvedTenancyOptions['index'], TenantLookup>()
 
-export function getLookup(): TenantLookup {
+function getLookup(directory = getOptions()): TenantLookup {
   if (!tenantResolver)
-    throw new TenancyConfigError('"resolvers" lists "lookup", or "path" with no "tenants" list, but the app has no "server/tenancy" file with a resolver.')
-  lookup ??= createTenantLookup(tenantResolver)
+    throw new TenancyConfigError('Lookup requires a server/tenancy resolver.')
+  let lookup = lookups.get(directory.index)
+  if (!lookup) {
+    lookup = createTenantLookup(tenantResolver, { directory })
+    lookups.set(directory.index, lookup)
+  }
   return lookup
 }
 
 /**
  * Drop the lookup resolver's cached answers for a tenant id, or for a host
- * (and a path on it), so the next request asks the resolver again. Call it
+ * so the next request asks the resolver again. Call it
  * when a tenant is removed, suspended or changed, or a domain moves.
  *
  * The in-memory cache is per server instance: other instances keep their
@@ -134,48 +138,29 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
         trace?.step(name)
         continue
       }
-      const found = trace
-        ? await trace.lookup(name, report => getLookup().lookup(host, event, match, report))
-        : await getLookup().lookup(host, event, match)
-      if (found === null)
-        continue
-      const tenant = typeof found === 'string' ? getTenantById(found, options) ?? bareTenant(found) : found
+      let tenant: Readonly<Tenant> | null
+      try {
+        tenant = trace
+          ? await trace.lookup(name, report => getLookup(options).lookup(match, report))
+          : await getLookup(options).lookup(match)
+      }
+      catch {
+        // Other callers, including URL checks and on-demand resolution, can
+        // run outside the middleware. Never forward a resolver's error.
+        throw createError({ status: 500, statusText: 'Tenant Resolution Failed' })
+      }
+      if (tenant === null)
+        break
       return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, ...place }, tenant, rawHost }
-    }
-    if (name === 'path') {
-      // Only on a root domain or a subdomain in `apexSubdomains`, so every
-      // other host is still checked.
-      const rootDomain = input.path ? getPathRoot(host, options) : null
-      if (!rootDomain || !input.path) {
-        trace?.step(name)
-        continue
-      }
-      const pathPrefix = `/${input.path}`
-      const pathMatch = { rootDomain, subdomain: null, path: input.path }
-      // With a `tenants` list the segment is one of them. Without one, the
-      // lookup resolver says whether the segment is a tenant.
-      let found: LookedUpTenant | null
-      if (options.tenants) {
-        found = runResolver(name, host, options, input, directory)
-        trace?.step(name, found)
-      }
-      else {
-        found = trace
-          ? await trace.lookup(name, report => getLookup().lookup(host, event, pathMatch, report))
-          : await getLookup().lookup(host, event, pathMatch)
-      }
-      if (found === null)
-        continue
-      const tenant = typeof found === 'string' ? getTenantById(found, options) ?? bareTenant(found) : found
-      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, ...place, pathPrefix }, tenant, rawHost }
     }
     const id = runResolver(name, host, options, input, directory)
     trace?.step(name, id)
     if (id !== null) {
-      const tenant = name !== 'header' && directory.state === 'tenant'
+      const tenant = name !== 'header' && name !== 'path' && directory.state === 'tenant'
         ? directory.tenant
         : getTenantById(id, options) ?? bareTenant(id)
-      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place }, tenant, rawHost }
+      const prefix = name === 'path' ? { pathPrefix: `/${input.path}` } : {}
+      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place, ...prefix }, tenant, rawHost }
     }
   }
 
@@ -209,12 +194,4 @@ export async function callTenancyHook(event: RequestEvent, tenancy: Tenancy, ten
     await hooks.callHook('tenancy:unknown', { event, tenancy })
   else
     await hooks.callHook('tenancy:resolved', { event, tenant, tenancy })
-}
-
-/** A resolver error as the response: a config error as it is, anything else as a 500. */
-export function toResolutionError(error: unknown): unknown {
-  if (error instanceof TenancyConfigError)
-    return error
-  console.error('[nuxt-tenancy] The tenant resolver failed:', error)
-  return createError({ status: 500, statusText: 'Tenant Resolution Failed' })
 }

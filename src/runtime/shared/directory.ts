@@ -19,17 +19,17 @@ export function deepFreeze<T>(value: T): T {
 }
 
 /** Omit undefined object fields before compiling snapshots. Array positions must survive JSON unchanged. */
-function normalizeConfigData(value: unknown, invalid: (problem: string) => never, parents = new Set<object>()): unknown {
+function normalizeData(value: unknown, invalid: (problem: string) => never, parents = new Set<object>()): unknown {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
     return value
   if ((!Array.isArray(value) && !isPlainObject(value)) || parents.has(value))
     return invalid('non-serializable data. Use plain JSON values.')
   parents.add(value)
   const normalized = Array.isArray(value)
-    ? Array.from(value, child => normalizeConfigData(child, invalid, parents))
+    ? Array.from(value, child => normalizeData(child, invalid, parents))
     : Object.fromEntries(Object.entries(value)
         .filter(([, child]) => child !== undefined)
-        .map(([key, child]) => [key, normalizeConfigData(child, invalid, parents)]))
+        .map(([key, child]) => [key, normalizeData(child, invalid, parents)]))
   parents.delete(value)
   return normalized
 }
@@ -102,14 +102,13 @@ export function normalizeTenant(value: unknown, source: 'config' | 'lookup' | 'j
       return invalid('an invalid "addresses" list. Supply at least one address.')
     const normalized = Array.from(list, (address, i) => normalizeAddress(address, `addresses[${i}]`, invalid))
     if (source === 'config') {
-      const config = normalizeConfigData(data, invalid) as typeof data
+      const config = normalizeData(data, invalid) as typeof data
       return { ...config, addresses: normalized as [TenantAddress, ...TenantAddress[]] }
     }
     return { ...data, primary: normalized[0]! }
   }
-  if (source === 'lookup')
-    return primary === undefined ? data : { ...data, primary: primary as TenantAddress }
-  return primary === undefined ? data : { ...data, primary: normalizeAddress(primary, 'primary', invalid) }
+  const record = source === 'lookup' ? normalizeData(data, invalid) as typeof data : data
+  return primary === undefined ? record : { ...record, primary: normalizeAddress(primary, 'primary', invalid) }
 }
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {

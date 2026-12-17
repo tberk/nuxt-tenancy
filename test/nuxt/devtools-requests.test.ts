@@ -33,12 +33,12 @@ const unknown: DevtoolsRequest = {
 
 function response(rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
   return {
-    version: 2,
+    version: 3,
     recorderId: 'first',
     requests: [unknown, acme],
     total: 2,
     limit: 100,
-    cache: { entries: { hosts: 1, unknownHosts: 1, paths: 0, unknownPaths: 0 }, maxEntries: 1000, maxAge: 60, unknownMaxAge: 10, lookups: { memory: 3, shared: 0, store: 0, resolver: 2, failed: 0 } },
+    cache: { entries: { hosts: 1, unknownHosts: 1 }, maxEntries: 1000, maxAge: 60, unknownMaxAge: 10, lookups: { memory: 3, shared: 0, store: 0, resolver: 2, failed: 0 } },
     options: { resolvers: ['subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' },
     ...rest,
   }

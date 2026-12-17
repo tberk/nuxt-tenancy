@@ -20,4 +20,4 @@ export function resolve({ host }: { host: string }) {
   }
 }
 
-export default defineTenantResolver({ cache: false, resolve: host => resolve({ host }) })
+export default defineTenantResolver({ cache: false, resolve })

@@ -29,9 +29,9 @@ async function resolve(authority: string, scheme: string, simulated?: string) {
   const directory = matchDirectory(host, options)
   const { match } = directory
   const fallback = resolveUnmatched(host, directory)
-  const tenant = fallback.state === 'unknown' ? await resolver.resolve(host) : null
+  const tenant = fallback.state === 'unknown' ? await resolver.resolve(match) : null
   const tenancy = tenant
-    ? { state: 'tenant', host, tenantId: tenant.id, resolver: 'lookup', ...match }
+    ? { state: 'tenant', tenantId: tenant.id, resolver: 'lookup', ...match }
     : fallback
   return freeze(structuredClone({
     tenancy: simulated ? { ...tenancy, overridden: { host: real } } : tenancy,

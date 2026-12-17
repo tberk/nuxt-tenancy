@@ -11,9 +11,7 @@ import type { RequestEvent } from 'nuxt/schema'
  * - `lookup`: calls the resolver in `server/tenancy.ts`, such as a database
  *   or API lookup.
  * - `path`: takes the first path segment on a root domain, such as `acme` in
- *   `example.com/acme/pricing`, when it is in `tenants` or, without a
- *   `tenants` list, when the resolver in `server/tenancy.ts` knows it. The
- *   app sees the path without the prefix.
+ *   `example.com/acme/pricing`, when it is in `tenants`.
  */
 export type TenantResolverName = 'customDomain' | 'subdomain' | 'header' | 'lookup' | 'path'
 

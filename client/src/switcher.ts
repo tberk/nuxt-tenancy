@@ -133,7 +133,6 @@ function routingOptions(data: DevtoolsTenantsResponse): ResolvedTenancyOptions {
   })
 }
 
-/** Without a tenant list, only the server lookup can rule out a path tenant. */
 function maySelectPathTenant(options: ResolvedTenancyOptions, host: string, header: string | undefined, path: string): boolean {
   const segment = getPathSegment(path)
   if (!segment || !options.resolvers.includes('path') || !getPathRoot(host, options))
@@ -143,7 +142,7 @@ function maySelectPathTenant(options: ResolvedTenancyOptions, host: string, head
       continue
     const match = runResolver(name, host, options, { header, path: segment })
     if (name === 'path')
-      return !options.tenants || match !== null
+      return match !== null
     if (match !== null)
       return false
   }
@@ -250,7 +249,7 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
   function toRow(id: string | null, source: SwitchRow['source'], targets: Target[]): SwitchRow {
     const ways = new Map<string, Way>()
     for (const target of targets) {
-      // Recorded hosts and path aliases may only be known to the server lookup.
+      // Recorded hosts may only be known to the server lookup.
       if ((source !== 'seen' || target.kind === 'header') && !matchesDestination(target, id))
         continue
       const way = toWay(target, id)

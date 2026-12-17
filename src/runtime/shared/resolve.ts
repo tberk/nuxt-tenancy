@@ -88,20 +88,16 @@ export const HEADER_TENANT_RE = /^[a-z0-9][\w.-]{0,127}$/i
 
 /** Where a host sits under the root domains. */
 export interface HostMatch {
+  /** Normalized hostname without scheme or port. */
+  readonly host: string
   /** The root domain the host is, or is under. `null` for any other host. */
-  rootDomain: string | null
-  /**
-   * The first path segment, such as `acme` for `example.com/acme/pricing`,
-   * when the `path` resolver asks whether it names a tenant on this host.
-   * `null` when the resolver is asked about the host.
-   */
-  path: string | null
+  readonly rootDomain: string | null
   /**
    * The single label directly under the root domain, such as `acme` for
    * `acme.example.com`. `null` for the root domain itself, for deeper hosts
    * such as `eu.acme.example.com` and for hosts outside the root domains.
    */
-  subdomain: string | null
+  readonly subdomain: string | null
 }
 
 /**
@@ -111,16 +107,16 @@ export interface HostMatch {
  */
 export function matchHost(host: string, rootDomains: readonly string[]): HostMatch {
   if (rootDomains.includes(host))
-    return { rootDomain: host, subdomain: null, path: null }
+    return { host, rootDomain: host, subdomain: null }
   let rootDomain: string | null = null
   for (const root of rootDomains) {
     if ((!rootDomain || root.length > rootDomain.length) && host.endsWith(`.${root}`))
       rootDomain = root
   }
   if (!rootDomain)
-    return { rootDomain: null, subdomain: null, path: null }
+    return { host, rootDomain: null, subdomain: null }
   const label = host.slice(0, -(rootDomain.length + 1))
-  return { rootDomain, subdomain: label.includes('.') ? null : label, path: null }
+  return { host, rootDomain, subdomain: label.includes('.') ? null : label }
 }
 
 type DirectoryMatch = { match: HostMatch } & (
@@ -277,7 +273,7 @@ export function getTenantList(options: ResolvedTenancyOptions): readonly Readonl
   return options.index.list
 }
 
-/** A bare result from lookup, header or wildcard resolution. */
+/** A bare result from header or wildcard resolution. */
 export function bareTenant(id: string, primary?: TenantAddress): Readonly<Tenant> {
   return deepFreeze({ id, public: {}, private: {}, ...(primary && { primary }) } as Tenant)
 }

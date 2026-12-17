@@ -81,17 +81,17 @@ describe('the recorder of the Requests view', () => {
       return { id: 'hooli', public: {}, private: {} }
     })
     expect(found).toEqual({ id: 'hooli', public: {}, private: {} })
-    const none = await recording.lookup('path', async (report) => {
+    const none = await recording.lookup('lookup', async (report) => {
       report('memory')
       return null
     })
     expect(none).toBeNull()
-    const id = await recording.lookup('lookup', async () => 'hooli')
-    expect(id).toBe('hooli')
+    const id = await recording.lookup('lookup', async () => found)
+    expect(id).toBe(found)
     recording.resolved(acme())
     expect(recorder.list().requests[0]!.steps).toEqual([
       { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'store', duration: 42.3 } },
-      { resolver: 'path', result: 'none', lookup: { source: 'memory', duration: 0 } },
+      { resolver: 'lookup', result: 'none', lookup: { source: 'memory', duration: 0 } },
       { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'resolver', duration: 0 } },
     ])
   })
