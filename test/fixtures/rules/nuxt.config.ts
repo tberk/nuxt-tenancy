@@ -7,9 +7,18 @@ export default defineNuxtConfig({
     nuxt.hook('nitro:config', (config) => {
       config.routeRules!['/zone/module'] = { tenancy: 'apex', swr: 43, appMiddleware: ['mark'] }
     })
+    nuxt.hook('nitro:init', async (nitro) => {
+      await nitro.updateConfig({
+        routeRules: {
+          ...nitro.options.routeRules,
+          '/zone/updated': { tenancy: 'any', swr: 19, appMiddleware: { mark: false } },
+        },
+      })
+    })
   }],
   app: { baseURL: '/app/' },
   routeRules: {
+    '/zone/named': { appMiddleware: ['mark'], swr: 31 },
     '/zone/open': { tenancy: 'any', cache: false, appMiddleware: { mark: false } },
     '/inline-cache': { tenancy: 'tenant', appMiddleware: 'mark' },
     '/exact': { tenancy: 'tenant', swr: 37, appMiddleware: 'mark' },
@@ -19,7 +28,5 @@ export default defineNuxtConfig({
   tenancy: {
     rootDomains: ['localhost'],
     tenants: ['acme', 'globex'],
-    // The probe applies variation to both initial and late rules.
-    cache: { varyByHost: false },
   },
 })

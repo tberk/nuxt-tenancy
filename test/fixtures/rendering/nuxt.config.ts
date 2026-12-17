@@ -14,6 +14,7 @@ export default defineNuxtConfig({
     '/account/added': { tenancy: 'any' },
     '/account/open': { tenancy: 'any' },
     '/account/spa': { tenancy: 'any', ssr: false },
+    '/app/repeated': { tenancy: 'tenant', ssr: false },
     '/only': { tenancy: 'tenant', ssr: false },
     '/shared': { prerender: true },
   },
@@ -21,6 +22,7 @@ export default defineNuxtConfig({
   compatibilityDate: 'latest',
   nitro: {
     prerender: {
+      failOnError: false,
       crawlLinks: generate || process.env.RENDER_PROBE === 'crawl',
       routes: generate ? ['/account/billing', '/only/_payload.json', '/account/spa/_payload.json'] : [],
     },

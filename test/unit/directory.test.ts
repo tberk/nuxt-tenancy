@@ -155,7 +155,7 @@ describe('static host ownership', () => {
 })
 
 describe('deployment overrides', () => {
-  const capabilities = { lookup: false, hasTenantList: true }
+  const capabilities = { lookup: false, hasTenantList: true, ignorePaths: ['/health'] }
   const { index, ...config } = resolveOptions({ rootDomains: ['localhost'], tenants: ['acme', 'globex'] })
 
   it('rebuilds aliases and IDs without retaining old hosts', () => {
@@ -176,6 +176,13 @@ describe('deployment overrides', () => {
     { rootDomains: ['acme.localhost', 'localhost'] },
   ])('rejects invalid overrides %j', (overrides) => {
     expect(() => resolveDeployment({ ...config, ...overrides }, capabilities, ['host'])).toThrow(TenancyConfigError)
+  })
+
+  it('allows narrowing a checked exclusion but rejects newly skipped paths', () => {
+    const deploy = (path: string) => resolveDeployment({ ...config, ignorePaths: [path] }, capabilities, null)
+    expect(deploy('/health/live').ignorePaths).toEqual(['/health/live'])
+    expect(() => deploy('/healthz')).toThrow('ignorePaths')
+    expect(() => deploy('/')).toThrow('ignorePaths')
   })
 
   it('rejects the removed path resolver even without cached routes', () => {

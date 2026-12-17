@@ -51,6 +51,8 @@ async function probe(inline: number | false) {
     ['/zone/inherited', 'tenant', 71],
     ['/zone/module', 'apex', 43],
     ['/zone/open', 'any', false],
+    ['/zone/named', 'tenant', 31],
+    ['/zone/updated', 'any', 19],
     ['/inline-cache', 'tenant', inline],
     ['/exact', 'tenant', 37],
   ] as const
@@ -118,11 +120,24 @@ async function probe(inline: number | false) {
 }
 
 describe('effective rules in a Node build', async () => {
-  await setup({ rootDir: fixture, dev: false, browser: true })
+  let update: () => Promise<void>
+  await setup({
+    rootDir: fixture,
+    dev: false,
+    browser: true,
+    nuxtConfig: {
+      hooks: {
+        'nitro:init': (nitro) => {
+          update = async () => nitro.updateConfig({ routeRules: {} })
+        },
+      },
+    },
+  })
 
   it('agrees across the server, generated payloads and navigation', async () => {
     await assertBuild(useTestContext().nuxt!.options.nitro.output!.dir!)
     await probe(23)
+    await expect(update()).rejects.toThrow('Restart required')
   }, 60_000)
 })
 
@@ -191,15 +206,20 @@ describe('unsafe rule combinations', () => {
     await expect(configure({ routeRules: { '/zone/post': { prerender: true } } }, dev)).rejects.toThrow('conflicts with prerender')
     await expect(configure({ nitro: { prerender: { routes: ['/exact'] } } }, dev)).rejects.toThrow('conflicts with prerender')
     await expect(configure({ tenancy: { ignorePaths: ['/zone/health'] } }, dev)).rejects.toThrow('conflicts with exclusion')
+    await expect(configure({ tenancy: { ignorePaths: ['/__tenancy'] } }, dev)).rejects.toThrow('conflicts with exclusion')
+    await expect(configure({ tenancy: { ignorePaths: ['/exact/_payload.json'] } }, dev)).rejects.toThrow('conflicts with exclusion')
     await expect(configure({ routeRules: { '/exact/_payload.json': { cache: false } } }, dev)).rejects.toThrow('Explicit payload rule')
-    const dir = join(rootDir, 'public/zone')
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, 'asset.txt'), 'public')
-    try {
-      await expect(configure({}, dev)).rejects.toThrow('conflicts with static file')
-    }
-    finally {
-      await rm(dir, { recursive: true })
+    for (const path of ['public/zone', 'layer/public/exact', 'assets']) {
+      const dir = join(rootDir, path)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'index.html'), 'public')
+      const overrides = path === 'assets' ? { nitro: { publicAssets: [{ dir, baseURL: '/exact' }] } } : {}
+      try {
+        await expect(configure(overrides, dev), path).rejects.toThrow('conflicts with static file')
+      }
+      finally {
+        await rm(dir, { recursive: true })
+      }
     }
   })
 
@@ -212,7 +232,9 @@ describe('unsafe rule combinations', () => {
     const build = () => promisify(execFile)(process.execPath, [cli, 'build', rootDir])
     await writeFile(file, original.replace('swr: 23', 'tenancy: "any"'))
     await expect(build()).rejects.toThrow('Inline tenancy')
+    await writeFile(file, original.replace('swr: 23', 'tenancy: someScope'))
+    await expect(build()).rejects.toThrow('unextractable route rules')
     await writeFile(file, original.replace('swr: 23', 'redirect: "/"'))
     await expect(build()).rejects.toThrow('conflicts with redirect')
-  })
+  }, 90_000)
 })

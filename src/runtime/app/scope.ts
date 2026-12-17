@@ -74,10 +74,9 @@ export function findScopeError(to: RouteLocationNormalized): NuxtError | undefin
   if (!isTenancyScope(pageScope) && scopes.includes(pageScope))
     warnInvalidScope(`The page meta "tenancy" of "${to.matched.at(-1)?.path ?? to.path}"`, pageScope)
 
-  // A prerendered page is one file for every host, so its scope cannot hold
-  // on the server: the browser checks it once it knows the tenant.
+  // Defense in depth for page metadata computed only at runtime.
   if (import.meta.prerender)
-    console.warn(`[nuxt-tenancy] "${to.path}" is prerendered and has the tenancy scope ${[...new Set(scopes.map(scope => JSON.stringify(scope)))].join(' and ')}. A prerendered page is served to every host, which gets the 404 only once the page has loaded in the browser. Render the page on the server to keep it from the other hosts.`)
+    return pageNotFound(to.path, false)
 
   // Without a resolution there is nothing to check the scope against: on
   // ignored paths, while prerendering, and in the browser on a prerendered

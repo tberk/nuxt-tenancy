@@ -26,6 +26,21 @@ describe('the tenancy page meta at build time', () => {
       await expect(nuxt.callHook('pages:resolved', pages(scope))).resolves.toBeUndefined()
   })
 
+  it('rejects scopes on ignored pages and inherited scopes on aliases', async () => {
+    nuxt = await loadNuxt({ cwd: rootDir })
+    for (const page of [
+      { path: '/ignored', meta: { tenancy: 'tenant' } },
+      { path: '/parent', meta: { tenancy: 'apex' }, children: [{ path: 'child', alias: '/ignored' }] },
+    ]) {
+      await expect(nuxt.callHook('pages:resolved', [page])).rejects.toThrow('conflicts with exclusion')
+    }
+    await expect(nuxt.callHook('pages:resolved', [{
+      path: '/parent',
+      meta: { tenancy: 'tenant' },
+      children: [{ path: '/ignored', meta: { tenancy: 'any' } }],
+    }])).resolves.toBeUndefined()
+  })
+
   it('fails the build on a value that is not a scope', async () => {
     nuxt = await loadNuxt({ cwd: rootDir })
     await expect(nuxt.callHook('pages:resolved', pages('tenants'))).rejects.toThrow('[nuxt-tenancy] The page meta "tenancy" of "/pricing" (pages/pricing.vue) must be one of "tenant", "apex", "any". Got "tenants".')

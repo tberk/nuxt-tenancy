@@ -1,22 +1,19 @@
 import NuxtTenancy from '../../../src/module'
 
-// Built by the test with the Nuxt CLI, to read what the build logs.
+const target = process.env.SCOPED_TARGET
+
 export default defineNuxtConfig({
-  modules: [
-    NuxtTenancy,
-  ],
+  modules: [NuxtTenancy],
   routeRules: {
-    // Prerendered with a scope from the page, from a rule, and with none.
-    '/account': { prerender: true },
     '/dashboard/**': { tenancy: 'tenant' },
-    '/dashboard/static': { prerender: true },
     '/dashboard/open': { tenancy: 'any', prerender: true },
-    '/dashboard/both': { prerender: true },
     '/about': { prerender: true },
+    '/dynamic': { ssr: false },
   },
   compatibilityDate: 'latest',
+  nitro: { prerender: { routes: target ? [target] : [] } },
   tenancy: {
     rootDomains: ['localhost'],
-    tenants: ['acme'],
+    tenants: ['acme', 'globex'],
   },
 })

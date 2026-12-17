@@ -111,6 +111,7 @@ interface CommonOptions {
   /**
    * Paths relative to `app.baseURL` that skip tenant resolution and host
    * validation, such as health checks. Each entry also covers its children.
+   * Keep scoped routes and /__tenancy outside exclusions. Rebuild to add one.
    *
    * @example ['/healthz']
    */

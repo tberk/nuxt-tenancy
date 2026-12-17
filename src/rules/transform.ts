@@ -1,0 +1,170 @@
+import { isDeepStrictEqual } from 'node:util'
+import { varyCacheRulesByHost } from '../cache'
+import type { CacheableRouteRule, VaryCacheRulesOptions } from '../cache'
+import { checkScopeRules, getScopePath, isIgnoredPath, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from '../runtime/shared'
+
+export type Rules = Record<string, CacheableRouteRule>
+export interface RuleInputs {
+  ignorePaths: readonly string[]
+  files: string[]
+  payloadExtraction: boolean
+  prerender: string[]
+  pages: Map<string, unknown>
+  vary?: VaryCacheRulesOptions
+}
+
+const PAYLOAD_SUFFIX = '/_payload.json'
+const DYNAMIC = /[:*?()[\]{}%\\]/
+
+export function publicPages(pages: RuleInputs['pages']) {
+  return [...pages].filter(([path, scope]) => scope === 'any' && !DYNAMIC.test(path)).map(([path]) => path)
+}
+
+function normalize(path: string) {
+  // Nitro v3 also accepts method-specific rules. They can still intercept
+  // a scoped page even though tenancy itself must cover every method.
+  return path.replace(/^[a-z]+\s+(?=\/)/i, '').toLowerCase().replace(/\/+$/, '') || '/'
+}
+
+// Check segment boundaries. Bound unverified patterns (including Vue route
+// parameters) by their static prefix, so an uncertain overlap fails closed.
+function pattern(path: string) {
+  const value = normalize(path)
+  const parts = value.split('/')
+  const index = parts.findIndex(part => DYNAMIC.test(part))
+  return { path: index < 0 ? value : parts.slice(0, index).join('/') || '/', subtree: index >= 0 }
+}
+
+type Pattern = ReturnType<typeof pattern>
+
+function isPayload(path: string) {
+  const value = normalize(path)
+  return getScopePath(value) !== value
+}
+
+function contains(a: Pattern, b: Pattern) {
+  return a.subtree ? isIgnoredPath(b.path, [a.path]) : !b.subtree && a.path === b.path
+}
+
+export function checkConflicts(rules: Rules, inputs: RuleInputs) {
+  const scopes = new Map<string, Pattern>()
+  const resets: Pattern[] = []
+  const pages = [...inputs.pages].filter(([, scope]) => scope !== 'any').map(([route]) => ({ route, match: pattern(route) }))
+  const conflicts: [string, string][] = []
+  for (const [path, rule] of Object.entries(rules)) {
+    if (isPayload(path))
+      continue
+    if (rule.tenancy !== undefined) {
+      if (!path.startsWith('/') || DYNAMIC.test(path.replace(/\/\*\*$/, '')))
+        throw new TenancyConfigError(`Use a literal path or a final "/**" for the "tenancy" route rule at "${path}".`)
+      if (rule.tenancy === 'any')
+        resets.push(pattern(path))
+      else
+        scopes.set(path, pattern(path))
+    }
+    for (const key of ['redirect', 'proxy', 'prerender']) {
+      if (rule[key])
+        conflicts.push([path, key])
+    }
+  }
+  for (const path of inputs.ignorePaths)
+    conflicts.push([path.replace(/\/+$/, '') + '/**', 'exclusion'])
+  for (const path of inputs.prerender)
+    conflicts.push([path.split(/[?#]/)[0]!, 'prerender'])
+  for (const file of inputs.files) {
+    conflicts.push([file, 'static file'])
+    const plain = file.replace(/\.(?:gz|br)$/, '')
+    if (plain !== file)
+      conflicts.push([plain, 'static file'])
+    if (plain.endsWith('/index.html'))
+      conflicts.push([plain.slice(0, -'/index.html'.length) || '/', 'static file'])
+  }
+
+  for (const [target, reason] of conflicts) {
+    const match = pattern(target)
+    // An exclusion or file at a payload can bypass the page's exact rule.
+    match.path = getScopePath(match.path)
+    function conflict(scope: string) {
+      throw new TenancyConfigError(`Scope "${scope}" conflicts with ${reason} at "${target}". Keep scoped routes dynamic and outside ignorePaths.`)
+    }
+    if (contains(match, pattern(TENANCY_ENDPOINT)))
+      conflict(TENANCY_ENDPOINT)
+    for (const page of pages) {
+      if (overlaps(page.match, match))
+        conflict(page.route)
+    }
+    for (const [scope, parent] of scopes) {
+      if (!overlaps(parent, match))
+        continue
+      // An exact reset opens only that path. An exclusion covers descendants
+      // too, and therefore requires a reset of the entire subtree.
+      if (!resets.some(open => contains(parent, open) && contains(open, match) && !contains(open, parent)))
+        conflict(scope)
+    }
+  }
+}
+
+function overlaps(a: Pattern, b: Pattern) {
+  return contains(a, b) || contains(b, a)
+}
+
+/**
+ * Work on a fresh rule set. Nuxt passes the previous projection back through
+ * updateConfig, then fills in cache and SSR fields at Nitro build:before.
+ * Recreate our fields from the page each time, including explicit resets.
+ */
+export function transformRules(input: Rules, options: RuleInputs, previous: Rules = {}, generated = false) {
+  const errors = checkScopeRules(input)
+  if (errors.length)
+    throw new TenancyConfigError(errors.map(issue => issue.message).join(' '))
+
+  const pages: Rules = {}
+  const payloads: Rules = {}
+  for (const [path, rule] of Object.entries(input)) {
+    if (!isPayload(path)) {
+      pages[path] = { ...rule }
+      continue
+    }
+    if (generated && options.payloadExtraction) {
+      payloads[path] = { ...rule }
+      continue
+    }
+    // Nitro v2 adds undefined redirect and proxy fields during normalization.
+    const fields = Object.fromEntries(Object.entries(rule).filter(([, value]) => value !== undefined))
+    if (!isDeepStrictEqual(fields, previous[path]))
+      throw new TenancyConfigError(`Explicit payload rule at "${path}". Configure the page instead.`)
+  }
+  checkConflicts(pages, options)
+  const projected = withScopeMiddleware(pages)
+  for (const [path, rule] of Object.entries(projected)) {
+    // Nuxt forces extraction off for global ssr: false. There is no
+    // generated payload rule to seed or compare in that case.
+    if (!options.payloadExtraction || path.endsWith('/**'))
+      continue
+    const key = path.replace(/\/+$/, '') + PAYLOAD_SUFFIX
+    const payload = payloads[key]
+    if (generated && payload) {
+      for (const field of ['cache', 'tenancy', 'appMiddleware', 'redirect', 'proxy']) {
+        if (!isDeepStrictEqual(rule[field], payload[field]))
+          throw new TenancyConfigError(`Generated payload "${key}" disagrees with "${path}" on "${field}". Configure the page instead.`)
+      }
+    }
+    if (rule.tenancy === undefined && !rule.appMiddleware)
+      continue
+    payloads[key] = {
+      ...payloads[key],
+      ...rule.tenancy !== undefined && { tenancy: rule.tenancy },
+      appMiddleware: rule.appMiddleware,
+    }
+  }
+  if (generated) {
+    for (const key of Object.keys(payloads)) {
+      const path = getScopePath(key)
+      if (path === key || !(path in pages || path + '/' in pages))
+        throw new TenancyConfigError(`Unexpected generated payload rule at "${key}". Configure the page instead.`)
+    }
+  }
+  const rules = { ...projected, ...payloads }
+  const { varied, isr } = options.vary ? varyCacheRulesByHost(rules, options.vary) : { varied: [], isr: [] }
+  return { rules, payloads, varied, isr }
+}

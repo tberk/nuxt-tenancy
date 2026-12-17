@@ -52,6 +52,8 @@ export default defineNuxtConfig({
 
 All hosts use one Nuxt route tree and one fixed `app.baseURL`. Keep workspace parameters and locale prefixes in your routes. To move from the 0.6 path resolver, [give each tenant a host](https://nuxt-tenancy.tberk.com/guide/resolving-tenants#routes-and-the-app-base).
 
+Use `definePageMeta({ tenancy: 'tenant' })` for a page or set `tenancy` in `routeRules` in `nuxt.config` for pages, JSON payloads and APIs. Keep scoped routes dynamic. The build rejects inline tenancy in `defineRouteRules` and scoped prerenders, including crawled pages.
+
 Keep the same case-sensitive ID when adding a domain. For example, replace the list above with this one to make `acme.io` primary and keep serving Acme under both roots.
 
 ```ts

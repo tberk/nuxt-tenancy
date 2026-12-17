@@ -19,6 +19,9 @@ describe('a tenancy route rule on every path', async () => {
       routeRules: {
         '/**': { tenancy: 'tenant' },
         '/api/both': { tenancy: 'any' },
+        '/healthz/**': { tenancy: 'any' },
+        '/ignored/**': { tenancy: 'any' },
+        '/static-open': { tenancy: 'any' },
       } as Record<string, object>,
     },
   })

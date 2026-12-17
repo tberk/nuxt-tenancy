@@ -1,10 +1,10 @@
 import { relative } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
-import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
-import type { CacheableRouteRule } from './cache'
+import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG } from './cache'
+import { setupRules } from './rules'
 import { setupDevtools } from './devtools'
-import { checkScopePages, checkScopeRules, getCacheHeaders, getOptionWarnings, isOverrideEnabled, matchHost, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
+import { getOptionWarnings, isOverrideEnabled, matchHost, OVERRIDE_ENDPOINT, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 import type { BuildCapabilities } from './runtime/shared/deployment'
 
@@ -135,83 +135,23 @@ export default defineNuxtModule<ModuleOptions>({
       nodeTsConfig.include = [...new Set([...(nodeTsConfig.include ?? []), ...sharedDeclarations])]
     })
 
-    // The `tenancy` route rule is read by the server middleware. Its values
-    // are checked once all modules have added their own route rules, and each
-    // scope is written into the rule's `appMiddleware`, which is the part of
-    // a route rule that Nuxt gives the app: the route middleware reads it
-    // there, so a rule on a page's path also holds for navigation in the
-    // browser.
-    nuxt.hook('modules:done', () => {
-      nuxt.hook('nitro:config', (nitroConfig) => {
-        const { errors, warnings } = checkScopeRules(nitroConfig.routeRules ?? {})
-        if (errors.length)
-          throw new TenancyConfigError(errors.map(issue => issue.message).join(' '))
-        for (const warning of warnings)
-          logger.warn(warning.message)
-        if (nitroConfig.routeRules)
-          nitroConfig.routeRules = withScopeMiddleware(nitroConfig.routeRules)
-      })
+    const getVariedHeaders = setupRules(nuxt, {
+      resolved,
+      varyByHost: cacheOptions.varyByHost,
+      overrideEnabled,
+      nitroVersion,
+      prerenderHandler: resolver.resolve('./runtime/server/prerender'),
     })
-    // Route rules that pages set with `defineRouteRules` reach Nitro later,
-    // as an update of its config.
-    nuxt.hook('nitro:init', (nitro) => {
-      const updateConfig = nitro.updateConfig.bind(nitro)
-      nitro.updateConfig = config => updateConfig(config.routeRules ? { ...config, routeRules: withScopeMiddleware(config.routeRules) } : config)
-    })
-
-    // The scope a page sets with `definePageMeta({ tenancy })` is read at
-    // build time too, so a value that is not a scope fails the build like one
-    // in a route rule. In development it is reported and the server stays up.
-    const extractionKeys = (nuxt.options.experimental.extraPageMetaExtractionKeys ||= [])
-    if (!extractionKeys.includes('tenancy'))
-      extractionKeys.push('tenancy')
-    nuxt.hook('pages:resolved', (pages) => {
-      const errors = checkScopePages(pages, file => relative(nuxt.options.rootDir, file))
-      if (!errors.length)
-        return
-      const message = errors.map(issue => issue.message).join(' ')
-      if (!nuxt.options.dev)
-        throw new TenancyConfigError(message)
-      logger.error(message)
-    })
-
-    // The headers that cached route rules vary by, or `null` when no route
-    // rule was changed. The server checks options overridden by environment
-    // variables against it, as they cannot change the rules after the build.
-    let variedHeaders: string[] | null = null
     const capabilities: BuildCapabilities = {
       lookup: !!resolverFile,
       hasTenantList: resolved.tenants !== null,
+      ignorePaths: resolved.ignorePaths,
     }
     addServerTemplate({
       filename: CACHE_TEMPLATE,
-      getContents: () => `export const variedHeaders = ${JSON.stringify(variedHeaders)}
+      getContents: () => `export const variedHeaders = ${JSON.stringify(getVariedHeaders())}
 export const capabilities = ${JSON.stringify(capabilities)}`,
     })
-
-    if (cacheOptions.varyByHost) {
-      // Registered once all modules are set up, so route rules that other
-      // modules add in their own `nitro:config` hooks are covered too.
-      nuxt.hook('modules:done', () => {
-        nuxt.hook('nitro:config', (nitroConfig) => {
-          if (!nitroConfig.routeRules)
-            return
-          const headers = getCacheHeaders(resolved)
-          // An overridden request has the real host, so its cache entry is
-          // kept apart by the override, which the server sets as a header.
-          const cacheHeaders = overrideEnabled ? [...headers, OVERRIDE_HEADER] : headers
-          const { varied, isr } = varyCacheRulesByHost(nitroConfig.routeRules as Record<string, CacheableRouteRule>, {
-            headers: cacheHeaders,
-            varyHeader: nitroVersion === 2,
-            // Set by the server, so no cache in front of it can vary by it.
-            internalHeaders: [OVERRIDE_HEADER],
-          })
-          variedHeaders = varied.length ? headers : null
-          if (isr.length)
-            logger.warn(`These route rules use \`isr\`, which the hosting platform caches outside Nitro, so nuxt-tenancy cannot add the host to its cache key: ${isr.join(', ')}. Check that your platform keeps one cache per host, or use \`swr\` or \`cache\` instead.`)
-        })
-      })
-    }
 
     // @nuxtjs/sitemap keeps its own cache of sitemaps, keyed by the first
     // `X-Forwarded-Host` value or else the `Host` header. Any client can send

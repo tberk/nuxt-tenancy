@@ -92,19 +92,11 @@ describe('the tenancy page meta', async () => {
   })
 
   describe('pages rendered without a resolution', () => {
-    it('renders a page on an ignored path whatever its scope', async () => {
+    it('renders an unscoped page on an ignored path', async () => {
       const res = await fetchWithHost('/ignored', 'localhost', { headers: html })
       expect(res.status).toBe(200)
       expect(text(res, 'page')).toBe('ignored')
       expect(text(res, 'state')).toBe('unresolved')
-    })
-
-    it('prerenders a page with a scope, and serves the file to every host', async () => {
-      for (const host of ['acme.localhost', 'localhost']) {
-        const res = await fetchWithHost('/static', host, { headers: html })
-        expect(res.status).toBe(200)
-        expect(text(res, 'page')).toBe('static')
-      }
     })
   })
 

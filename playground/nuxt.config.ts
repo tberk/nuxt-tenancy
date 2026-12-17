@@ -13,7 +13,8 @@ export default defineNuxtConfig({
     '/api/plan': { tenancy: 'tenant' },
     '/api/dashboard': { tenancy: 'tenant' },
     '/settings/**': { tenancy: 'tenant' },
-    '/settings/help': { tenancy: 'any' },
+    // Open this page and its JSON payload on every host.
+    '/settings/help': { tenancy: 'any', cache: false },
   },
   compatibilityDate: 'latest',
   nitro: {

@@ -79,11 +79,6 @@ describe('the tenancy route rule on pages', async () => {
       expect((await fetchWithHost('/guarded', 'localhost', { headers: html })).status).toBe(404)
     })
 
-    it('reads a rule that a page sets with defineRouteRules', async () => {
-      expect(text(await fetchWithHost('/inline', 'acme.localhost', { headers: html }), 'page')).toBe('inline')
-      expect((await fetchWithHost('/inline', 'localhost', { headers: html })).status).toBe(404)
-    })
-
     it('answers a page outside the scope of a rule like a page that does not exist', async () => {
       const scoped = await fetchWithHost('/dashboard?tab=1', 'localhost', { headers: html })
       const missing = await fetchWithHost('/missing?tab=1', 'localhost', { headers: html })
@@ -219,16 +214,6 @@ describe('the tenancy route rule on pages', async () => {
     })
   })
 
-  describe('as a prerendered file', () => {
-    it('serves the prerendered file of a page with a rule to every host', async () => {
-      for (const host of ['acme.localhost', 'localhost']) {
-        const res = await fetchWithHost('/dashboard/static', host, { headers: html })
-        expect(res.status).toBe(200)
-        expect(text(res, 'page')).toBe('dashboard-static')
-      }
-    })
-  })
-
   describe('in the browser', () => {
     it('shows the 404 page at the new URL for a page outside the scope of a rule', async () => {
       const { page } = await openPage('/links', 'localhost')
@@ -291,16 +276,6 @@ describe('the tenancy route rule on pages', async () => {
       await apex.page.close()
     })
 
-    it('reads a rule that a page sets with defineRouteRules', async () => {
-      const apex = await openPage('/links', 'localhost')
-      await follow(apex.page, 'inline', 404)
-      await apex.page.close()
-
-      const tenant = await openPage('/links', 'acme.localhost')
-      await follow(tenant.page, 'inline', 'inline')
-      await tenant.page.close()
-    })
-
     it('keeps a reserved subdomain out of pages with a tenant or an apex rule', async () => {
       const { page } = await openPage('/links', 'admin.localhost')
       await follow(page, 'pricing', 404)
@@ -308,26 +283,6 @@ describe('the tenancy route rule on pages', async () => {
       await follow(page, 'dashboard', 404)
       await backToLinks(page)
       await follow(page, 'dashboard-public', 'dashboard-public')
-      await page.close()
-    })
-
-    it.each(['/static', '/dashboard/static'])('shows the 404 page on the prerendered page %s once the tenant has arrived', async (path) => {
-      const { page, messages } = await openPage(path, 'localhost')
-      await page.waitForSelector('#error')
-      expect((await page.textContent('#error'))?.trim()).toBe('404')
-      expect((await page.textContent('#message'))?.trim()).toBe(`Page not found: ${path}`)
-      expect(await page.$('#page')).toBeNull()
-      expect(new URL(page.url()).pathname).toBe(path)
-      expect(messages.filter(text => /hydration/i.test(text))).toEqual([])
-      await page.close()
-    })
-
-    it.each(['/static', '/dashboard/static'])('keeps the prerendered page %s for a host inside its scope', async (path) => {
-      const { page, messages } = await openPage(path, 'acme.localhost')
-      await page.waitForFunction(() => document.querySelector('#state')?.textContent?.trim() === 'tenant')
-      expect((await page.textContent('#tenant'))?.trim()).toBe('acme')
-      expect(await page.$('#error')).toBeNull()
-      expect(messages).toEqual([])
       await page.close()
     })
 

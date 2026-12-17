@@ -95,29 +95,15 @@ export interface ScopeRuleIssue {
   message: string
 }
 
-/**
- * Check the `tenancy` rules of a set of route rules. An invalid value is an
- * error. A scope next to `redirect` or `proxy` is a warning: Nitro answers
- * those rules before the tenant is resolved, so the scope is never checked.
- */
-export function checkScopeRules(routeRules: Record<string, unknown>): { errors: ScopeRuleIssue[], warnings: ScopeRuleIssue[] } {
+/** Validate authored scopes before projecting them into the app. */
+export function checkScopeRules(routeRules: Record<string, unknown>): ScopeRuleIssue[] {
   const errors: ScopeRuleIssue[] = []
-  const warnings: ScopeRuleIssue[] = []
   for (const [route, value] of Object.entries(routeRules)) {
-    const rule = (value ?? {}) as { tenancy?: unknown, redirect?: unknown, proxy?: unknown }
-    if (rule.tenancy === undefined)
-      continue
-    if (!isTenancyScope(rule.tenancy)) {
-      errors.push({ route, message: `The "tenancy" route rule of "${route}" must be one of ${TENANCY_SCOPES.map(scope => `"${scope}"`).join(', ')}. Got ${JSON.stringify(rule.tenancy) ?? String(rule.tenancy)}.` })
-      continue
-    }
-    if (rule.tenancy === 'any')
-      continue
-    const answered = (['redirect', 'proxy'] as const).filter(name => rule[name] !== undefined && rule[name] !== false)
-    if (answered.length)
-      warnings.push({ route, message: `The route rule of "${route}" sets "tenancy" next to ${answered.map(name => `"${name}"`).join(' and ')}. Nitro answers that rule before the tenant is resolved, so the scope is not checked there and every host gets the ${answered.join(' and ')}.` })
+    const scope = (value as { tenancy?: unknown } | undefined)?.tenancy
+    if (scope !== undefined && !isTenancyScope(scope))
+      errors.push({ route, message: `The "tenancy" route rule of "${route}" must be one of ${TENANCY_SCOPES.map(scope => `"${scope}"`).join(', ')}. Got ${JSON.stringify(scope) ?? String(scope)}.` })
   }
-  return { errors, warnings }
+  return errors
 }
 
 /** The `appMiddleware` route rule as a record, however it was written. */
@@ -142,16 +128,17 @@ export function withScopeMiddleware<T extends Record<string, unknown>>(routeRule
   const result: Record<string, unknown> = { ...routeRules }
   for (const [route, value] of Object.entries(routeRules)) {
     const rule = (value ?? {}) as { tenancy?: unknown, appMiddleware?: unknown }
-    if (!isTenancyScope(rule.tenancy))
+    if (!rule.appMiddleware && rule.tenancy === undefined)
       continue
-    result[route] = {
-      ...rule,
-      appMiddleware: {
-        ...toMiddlewareRecord(rule.appMiddleware),
-        [SCOPE_MIDDLEWARE.tenant]: rule.tenancy === 'tenant',
-        [SCOPE_MIDDLEWARE.apex]: rule.tenancy === 'apex',
-      },
+    if (rule.tenancy !== undefined && !isTenancyScope(rule.tenancy))
+      continue
+    // Strip previous markers so removing a scope also restores inheritance.
+    const { [SCOPE_MIDDLEWARE.tenant]: tenant, [SCOPE_MIDDLEWARE.apex]: apex, ...entries } = toMiddlewareRecord(rule.appMiddleware)
+    if (rule.tenancy !== undefined) {
+      entries[SCOPE_MIDDLEWARE.tenant] = rule.tenancy === 'tenant'
+      entries[SCOPE_MIDDLEWARE.apex] = rule.tenancy === 'apex'
     }
+    result[route] = { ...rule, appMiddleware: entries }
   }
   return result as T
 }

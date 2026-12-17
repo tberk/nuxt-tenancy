@@ -128,7 +128,7 @@ describe('the tenancy route rule', async () => {
       expect((await fetchWithHost('/__tenancy', 'acme.localhost')).status).toBe(200)
     })
 
-    it('serves ignored paths whatever their rule', async () => {
+    it('serves unscoped ignored paths', async () => {
       expect((await fetchWithHost('/healthz', 'localhost')).status).toBe(200)
       expect((await fetchWithHost('/healthz', 'evil.test')).status).toBe(200)
     })

@@ -401,9 +401,7 @@ describe('scoped generation', () => {
     await writeFile(logFile, '')
     // Crawl from /shared in the Node build. Also seed explicit routes
     // in the static CLI, which may discover additional pages itself.
-    const blocked = command === 'generate'
-      ? [billing, '/only/_payload.json', spa + '/_payload.json']
-      : [billing, '/account/login/_payload.json', spa, spa + '/_payload.json', '/only', '/only/_payload.json']
+    const blocked = [billing, '/account/login/_payload.json', spa, spa + '/_payload.json', '/only', '/only/_payload.json']
     const output = join(rootDir, '.output/public')
     await rm(output, { recursive: true, force: true })
     const result = await promisify(execFile)(process.execPath, [cli, command, rootDir], {
@@ -411,14 +409,20 @@ describe('scoped generation', () => {
     }).catch((error: { code: number, stdout: string, stderr: string }) => error)
     const log = result.stdout + result.stderr
     expect('code' in result && result.code, log).toBe(1)
+    if (command === 'generate') {
+      expect(log).toContain('conflicts with prerender')
+      expect(await readFile(logFile, 'utf8')).toBe('')
+      await expect(readdir(output)).rejects.toMatchObject({ code: 'ENOENT' })
+      return
+    }
     expect(log).toContain('failed to prerender')
     // v2 retains the base in crawled route names, v3 strips it.
-    const lines = log.replaceAll('/app/', '/').split('\n')
+    const lines = log.split('\n').map(line => line.replace(/^(\s*)\/app\/(?=account|only|app\/repeated)/, '$1/'))
+    expect(lines.some(line => line.trimStart().startsWith('/app/repeated (403')), log).toBe(true)
     for (const route of blocked) {
       const line = lines.findIndex(l => l.trimStart().startsWith(route + ' (403'))
       expect(line, route + log).toBeGreaterThanOrEqual(0)
-      if (command === 'build')
-        expect(lines[line + 1]).toContain('/shared')
+      expect(lines[line + 1]).toContain('/shared')
     }
     const setups = await readFile(logFile, 'utf8')
     expect(setups).toContain('/shared|shared')
@@ -428,6 +432,8 @@ describe('scoped generation', () => {
     const files = await readdir(output, { recursive: true })
     expect(files).toContain('shared/index.html')
     expect(files).toContain('shared/_payload.json')
+    expect(await readFile(join(output, 'repeated/index.html'), 'utf8')).toContain('Unscoped page')
+    expect(files.some(path => path.startsWith('app/repeated'))).toBe(false)
     const scoped = files.filter(p => /^(?:app\/)?(?:account|only)(?:\/|\.|$)/.test(p))
     for (const file of scoped)
       expect(file).toMatch(/^(?:app\/)?account(?:\/open(?:\/.*)?)?$/)

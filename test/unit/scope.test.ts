@@ -97,43 +97,16 @@ describe('checkScopeRules', () => {
       '/old': { redirect: '/new' },
       '/empty': {},
       '/missing': undefined,
-    })).toEqual({ errors: [], warnings: [] })
+    })).toEqual([])
   })
 
   it.each(['tenants', 'TENANT', '', true, null, 1, ['tenant']])('reports the invalid scope %j', (tenancy) => {
-    const { errors, warnings } = checkScopeRules({ '/dashboard/**': { tenancy } })
-    expect(warnings).toEqual([])
+    const errors = checkScopeRules({ '/dashboard/**': { tenancy } })
     expect(errors).toHaveLength(1)
     expect(errors[0]!.route).toBe('/dashboard/**')
     expect(errors[0]!.message).toContain('"/dashboard/**"')
     expect(errors[0]!.message).toContain('"tenant", "apex", "any"')
     expect(errors[0]!.message).toContain(JSON.stringify(tenancy))
-  })
-
-  it('warns about a scope next to a redirect or a proxy', () => {
-    const { errors, warnings } = checkScopeRules({
-      '/old': { tenancy: 'tenant', redirect: '/new' },
-      '/proxied/**': { tenancy: 'apex', proxy: { to: 'https://example.com/**' } },
-      '/both': { tenancy: 'tenant', redirect: { to: '/new', status: 301 }, proxy: 'https://example.com' },
-    })
-    expect(errors).toEqual([])
-    expect(warnings.map(warning => warning.route)).toEqual(['/old', '/proxied/**', '/both'])
-    expect(warnings[0]!.message).toContain('"redirect"')
-    expect(warnings[1]!.message).toContain('"proxy"')
-    expect(warnings[2]!.message).toContain('"redirect" and "proxy"')
-  })
-
-  it('reports an invalid scope next to a redirect as an error alone', () => {
-    const { errors, warnings } = checkScopeRules({ '/old': { tenancy: 'tenants', redirect: '/new' } })
-    expect(errors.map(error => error.route)).toEqual(['/old'])
-    expect(warnings).toEqual([])
-  })
-
-  it('does not warn when the scope is "any" or the redirect is off', () => {
-    expect(checkScopeRules({
-      '/old': { tenancy: 'any', redirect: '/new' },
-      '/kept': { tenancy: 'tenant', redirect: false },
-    }).warnings).toEqual([])
   })
 })
 
@@ -164,9 +137,9 @@ describe('withScopeMiddleware', () => {
     expect(rules['/c'].appMiddleware).toEqual({ auth: true, audit: false, ...scope })
   })
 
-  it('leaves rules without a scope, and with an invalid one, as they are', () => {
+  it('leaves unrelated rules and invalid scopes alone', () => {
     const rules = {
-      '/blog/**': { swr: 60, appMiddleware: 'auth' },
+      '/blog/**': { swr: 60 },
       '/typo': { tenancy: 'tenants' },
       '/empty': undefined,
     }
