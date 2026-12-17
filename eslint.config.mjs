@@ -18,6 +18,7 @@ export default createConfigForNuxt({
       './playground/pages',
       './test/fixtures/basic/pages',
       './test/fixtures/site-config/pages',
+      './test/fixtures/seo/pages',
       './test/fixtures/path/pages',
       './test/fixtures/path-lookup/pages',
       './test/fixtures/path-i18n/pages',

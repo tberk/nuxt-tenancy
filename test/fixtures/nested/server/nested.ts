@@ -1,4 +1,5 @@
 import { defineEventHandler, matchRouteRules } from 'nuxt/server'
+import type { RequestEvent } from 'nuxt/server'
 import { isIgnoredPath } from '../../../../src/runtime/shared/paths'
 import { normalizeHost } from '../../../../src/runtime/shared/host'
 import { isInScope, stripBase } from '../../../../src/runtime/shared/scope'
@@ -37,7 +38,7 @@ async function resolve(authority: string, scheme: string, simulated?: string) {
   }))
 }
 
-export default defineEventHandler((event) => {
+export function nested(event: RequestEvent, beforeHook?: (event: RequestEvent) => void) {
   const pinned = consume(event)
   if (pinned === false) {
     trace.push('invalid')
@@ -71,6 +72,9 @@ export default defineEventHandler((event) => {
       return new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
 
     admitted.set(event.context, snapshot)
+    beforeHook?.(event)
     await callTenancyHook(event, tenancy, tenant)
   })
-})
+}
+
+export default defineEventHandler(event => nested(event))

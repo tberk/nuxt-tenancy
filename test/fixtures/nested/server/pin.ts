@@ -10,7 +10,7 @@ import { getOptions } from '../../../../src/runtime/server/options'
 import { trace } from './state'
 
 export function origin(headers: Headers) {
-  const scheme = headers.get('x-forwarded-proto') ?? 'http'
+  const scheme = (getOptions().trustForwardedProto && headers.get('x-forwarded-proto')) || 'http'
   const authority = getRequestHost(headers, getOptions())
   return { scheme, authority }
 }
