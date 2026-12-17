@@ -1,9 +1,14 @@
 import { fileURLToPath } from 'node:url'
-import { loadNuxt } from '@nuxt/kit'
-import { describe, expect, it } from 'vitest'
+import { getNitroVersion, loadNuxt } from '@nuxt/kit'
+import { describe, expect, it, vi } from 'vitest'
 import type { Nuxt } from '@nuxt/schema'
 import NuxtTenancy from '../../src/module'
 import { getDefaultResolvers, resolveOptions } from '../../src/runtime/shared'
+
+vi.mock(import('@nuxt/kit'), async (importOriginal) => {
+  const kit = await importOriginal()
+  return { ...kit, getNitroVersion: vi.fn(kit.getNitroVersion) }
+})
 
 function fakeNuxt(tenancy: Record<string, unknown>) {
   return { options: { tenancy } } as unknown as Nuxt
@@ -26,6 +31,18 @@ describe('module options', () => {
     const nuxt = await loadNuxt({ cwd, ready: false, overrides: { tenancy: tenancy as never } })
     try {
       await expect(nuxt.ready()).rejects.toThrow(/Remove "path" from "resolvers".*subdomains or custom domains.*Nuxt routes/)
+    }
+    finally {
+      await nuxt.close()
+    }
+  })
+
+  it('rejects an unsupported Nitro major before choosing a runtime adapter', async () => {
+    const cwd = fileURLToPath(new URL('../fixtures/hosts', import.meta.url))
+    const nuxt = await loadNuxt({ cwd, ready: false })
+    try {
+      vi.mocked(getNitroVersion).mockReturnValueOnce(4)
+      await expect(nuxt.runWithContext(() => NuxtTenancy({ tenants: ['acme'] }, nuxt))).rejects.toThrow('Use a Nuxt server builder with Nitro v2 or v3.')
     }
     finally {
       await nuxt.close()

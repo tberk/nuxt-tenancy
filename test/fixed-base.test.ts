@@ -62,6 +62,23 @@ describe('one fixed app base for every host', async () => {
     expect(res.body).not.toContain('acme-server-only-secret')
   })
 
+  it('matches the full server route when its first segment repeats the app base', async () => {
+    for (const id of ['acme', 'globex']) {
+      const res = await fetchWithHost('/app/app/owner', `${id}.localhost`)
+      expect(res.status).toBe(200)
+      expect(JSON.parse(res.body)).toEqual({ tenant: id })
+    }
+    expect((await fetchWithHost('/app/app/owner', 'localhost')).status).toBe(404)
+  })
+
+  it('renders the app error page for an unknown host below the base', async () => {
+    const res = await fetchWithHost('/app/acme/settings', 'unknown.localhost', { headers: html })
+    expect(res.status).toBe(404)
+    expect(text(res, 'error')).toBe('404')
+    expect(text(res, 'tenant')).toBe('none')
+    expect(href(res, 'home')).toBe('/app/')
+  })
+
   it('never uses a workspace to admit an unknown host or the apex to a tenant route', async () => {
     expect((await fetchWithHost('/app/acme/settings', 'unknown.localhost')).status).toBe(404)
     expect((await fetchWithHost('/app/tenant-only', 'localhost')).status).toBe(404)

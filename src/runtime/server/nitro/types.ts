@@ -14,6 +14,8 @@ export interface NitroCachedFunctionOptions {
 
 /** Request and storage APIs that differ between Nitro v2 and v3. */
 export interface NitroRuntime {
+  /** Return the route relative to the app base for the current builder. */
+  appPath: (pathname: string, base: string) => string
   fetch: (path: string, init: RequestInit) => Promise<Response>
   setRequestHeader: (event: RequestEvent, name: string, value: string | null) => void
   useStorage: (base?: string) => NitroStorage

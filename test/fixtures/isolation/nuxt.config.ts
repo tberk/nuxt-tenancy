@@ -17,7 +17,7 @@ export default defineNuxtConfig({
     reservedSubdomains: ['admin'],
     trustForwardedHost: true,
     trustForwardedProto: true,
-    ignorePaths: ['/api/control', '/app/api/control'],
+    ignorePaths: ['/api/control'],
     // Replace the 0.6 header projection for this experiment.
     cache: { varyByHost: false },
   },

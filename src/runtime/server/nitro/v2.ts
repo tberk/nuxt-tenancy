@@ -8,6 +8,8 @@ import type { NitroRuntime } from './types'
 const runtime: NitroRuntime = {
   useStorage,
   defineCachedFunction,
+  // The h3 v1 middleware mount already removed the app base.
+  appPath: pathname => pathname,
   fetch: (path, init) => useNitroApp().localFetch(path, init),
   setRequestHeader(event, name, value) {
     // nuxt/server wraps the h3 v1 event. Nitro reads the Node headers for caching.

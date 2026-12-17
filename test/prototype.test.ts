@@ -17,6 +17,12 @@ describe('prototype fixture', async () => {
     await control('reset')
   })
 
+  it('calls the unknown hook only once when Nuxt renders its error page', async () => {
+    const res = await fetchWithHost('/app/', 'unknown.localhost', { headers: { accept: 'text/html' } })
+    expect(res.status).toBe(404)
+    expect((await control()).unknown).toBe(1)
+  })
+
   it('runs the same handler once on the cached route and twice on the uncached route', async () => {
     expect(await request('cached', 'acme.localhost')).toEqual({ tenant: 'acme', run: 1 })
     expect(await request('cached', 'acme.localhost')).toEqual({ tenant: 'acme', run: 1 })

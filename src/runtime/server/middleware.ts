@@ -8,7 +8,7 @@ import devOverride from '#nuxt-tenancy/override'
 import recorder from '#nuxt-tenancy/recorder'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
-import { getScopePath, isInScope, OUT_OF_SCOPE_KEY, stripBase } from '../shared/scope'
+import { getScopePath, isInScope, OUT_OF_SCOPE_KEY } from '../shared/scope'
 import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { applyApexSiteConfig, applyTenantSiteConfig } from './site-config'
 import { getOptions } from './options'
@@ -114,22 +114,20 @@ export default defineEventHandler(async (event) => {
 
   const url = getURL(event)
   // A request URL that does not parse is not one of the ignored paths.
-  const pathname = url?.pathname ?? ''
+  const path = nitro.appPath(url?.pathname ?? '', useRuntimeConfig().app.baseURL)
 
-  if (isIgnoredPath(pathname, options.ignorePaths))
+  if (isIgnoredPath(path, options.ignorePaths))
     return
-
-  const isErrorPage = pathname === NUXT_ERROR_PATH
 
   // The development override's endpoint answers on every host, also on one
   // that has no tenant, so an override that leads nowhere can be cleared.
-  const basePath = stripBase(pathname, useRuntimeConfig().app.baseURL)
-  if (devOverride?.isEndpoint(basePath) || recorder?.isEndpoint(basePath))
+  if (devOverride?.isEndpoint(path) || recorder?.isEndpoint(path))
     return
 
   // The error page is a second request for a visit that is recorded already.
+  const isErrorPage = path === NUXT_ERROR_PATH
   const recording = recorder && !isErrorPage
-    ? recorder.start({ method: event.req.method, path: basePath, host: normalizeHost(readRequestHost(event, options)) })
+    ? recorder.start({ method: event.req.method, path, host: normalizeHost(readRequestHost(event, options)) })
     : null
 
   let result: Resolved
@@ -169,7 +167,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const rejected = result.tenancy.state === 'unknown' && (options.unknownHost === '404' || result.tenancy.reason === 'malformed-host')
-  const outOfScope = !rejected && checkScope(event, result.tenancy, basePath, recording)
+  const outOfScope = !rejected && checkScope(event, result.tenancy, path, recording)
   if (rejected)
     recording?.outcome('unknown-host')
 

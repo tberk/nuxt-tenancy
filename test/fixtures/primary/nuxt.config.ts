@@ -30,7 +30,7 @@ export default defineNuxtConfig({
     rootDomains: roots,
     tenants,
     reservedSubdomains: ['admin'],
-    ignorePaths: ['/api/control', '/app/api/control'],
+    ignorePaths: ['/api/control'],
     cache: { varyByHost: false },
   },
 })
