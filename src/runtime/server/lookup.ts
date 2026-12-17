@@ -4,10 +4,10 @@ import { isValidLabel, normalizeHost } from '../shared/host'
 import { toKeySegment } from '../shared/keys'
 import { deepFreeze } from '../shared/resolve'
 import type { HostMatch } from '../shared/resolve'
-import type { BareTenantId, Tenant, TenantAddress, TenantInput } from '../shared/types'
+import type { BareTenantId, LookupTenantInput, Tenant } from '../shared/types'
 
 /** One host's owner, or an explicit miss. A lookup can name a single primary. */
-export type TenantLookupResult = BareTenantId | (TenantInput & { primary?: TenantAddress, addresses?: never }) | null
+export type TenantLookupResult = BareTenantId | LookupTenantInput | null
 
 /** How the resolver's answers are cached in memory, per server instance. */
 export interface TenantResolverCacheOptions {

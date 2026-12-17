@@ -177,45 +177,62 @@ function resolveTenants(definitions: readonly TenantDefinition[]): Tenant[] {
   // Ids listed as plain strings may repeat; a tenant with data may not.
   const withData = new Set<string>()
   for (const definition of definitions as unknown[]) {
-    const isObject = isPlainObject(definition)
-    const id = isObject ? definition.id : definition
-    if (typeof id !== 'string' || !id.trim())
+    const shorthand = typeof definition === 'string'
+    if (shorthand && !definition.trim())
       throw new TenancyConfigError('"tenants" contains an empty tenant id.')
-    if (tenants.has(id) && (isObject || withData.has(id)))
+    const tenant = normalizeTenant(shorthand ? { id: definition } : definition, 'config')
+    const { id } = tenant
+    if (tenants.has(id) && (!shorthand || withData.has(id)))
       throw new TenancyConfigError(`"tenants" lists "${id}" more than once.`)
 
-    if (isObject)
+    if (!shorthand)
       withData.add(id)
-    tenants.set(id, normalizeTenant(isObject ? definition : { id }, 'config'))
+    tenants.set(id, tenant)
   }
   return [...tenants.values()]
 }
 
 /** Validate the module-owned shape. Application fields are erased by TypeScript. */
 export function normalizeTenant(value: unknown, source: 'config' | 'lookup' | 'job'): Tenant {
-  function invalid(message: string): never {
+  const caller = source === 'lookup' ? 'The tenant resolver returned' : 'runWithTenant() got'
+  if (!isPlainObject(value) || typeof value.id !== 'string' || !value.id.trim()) {
+    const hint = 'Supply a plain object with a nonempty "id".'
     if (source === 'config')
-      throw new TenancyConfigError(`"tenants" entry ${message}`)
-    const caller = source === 'lookup' ? 'The tenant resolver returned' : 'runWithTenant() got'
-    throw new TypeError(`[nuxt-tenancy] ${caller} ${message}`)
+      throw new TenancyConfigError(`"tenants" contains an invalid entry. ${hint}`)
+    throw new TypeError(`[nuxt-tenancy] ${caller} an invalid tenant. ${hint}`)
   }
 
-  if (!isPlainObject(value) || typeof value.id !== 'string' || !value.id.trim())
-    return invalid('an invalid tenant. Supply a plain object with a nonempty "id".')
+  const { id, addresses, primary } = value
+  function invalid(problem: string): never {
+    if (source === 'config')
+      throw new TenancyConfigError(`"tenants" entry "${id}" has ${problem}`)
+    throw new TypeError(`[nuxt-tenancy] ${caller} tenant "${id}" with ${problem}`)
+  }
 
-  // Jobs can receive an existing record from either source.
+  // Jobs can receive a record from either source. An undefined optional field is absent.
+  if (source === 'config' && primary !== undefined)
+    invalid('a "primary" field. Set "addresses" on configured tenants instead.')
+  if (source === 'lookup' && addresses !== undefined)
+    invalid('an "addresses" field. A lookup can supply a single "primary" address.')
+  if (addresses !== undefined && primary !== undefined)
+    invalid('both "addresses" and "primary". Supply only one of them.')
   for (const key of Object.keys(value)) {
-    if (key === 'id' || key === 'public' || key === 'private' || key === 'site')
+    if (key === 'id' || key === 'public' || key === 'private' || key === 'site' || key === 'addresses' || key === 'primary')
       continue
-    if ((key === 'addresses' && source !== 'lookup') || (key === 'primary' && source !== 'config'))
-      continue
-    invalid(`"${value.id}" has an unexpected field "${key}". Move application data under "private" or "public".`)
+    invalid(`an unexpected field "${key}". Move application data under "private" or "public".`)
   }
   for (const key of ['public', 'private', 'site']) {
     if (value[key] !== undefined && !isPlainObject(value[key]))
-      invalid(`"${value.id}" has a "${key}" field that is not an object. Supply a plain object.`)
+      invalid(`a "${key}" field that is not a plain object.`)
   }
-  return { ...value, public: value.public ?? {}, private: value.private ?? {} } as Tenant
+  return {
+    id,
+    public: value.public ?? {},
+    private: value.private ?? {},
+    ...(value.site !== undefined && { site: value.site }),
+    ...(addresses !== undefined && { addresses }),
+    ...(primary !== undefined && { primary }),
+  } as Tenant
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

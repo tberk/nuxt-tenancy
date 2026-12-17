@@ -37,3 +37,6 @@ void ({ id: 'acme', public: data, private: billing, plan: 'pro' } satisfies Tena
 void ({ ...tenants[0], addresses: [] } satisfies TenantDefinition)
 // @ts-expect-error one address cannot be both absolute and relative
 void ({ ...tenants[0], addresses: [{ domain: 'acme.test', subdomain: 'acme' }] } satisfies TenantDefinition)
+const lookup = { ...tenants[1], primary: { domain: 'globex.test' } }
+// @ts-expect-error even a previously loaded record cannot supply a lookup primary in config
+defineNuxtConfig({ tenancy: { tenants: [lookup] } })

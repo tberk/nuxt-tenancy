@@ -45,12 +45,12 @@ export default defineNuxtModule<ModuleOptions>({
     // The development override exists in `nuxt dev` only: a production build
     // holds none of its code.
     const overrideEnabled = isOverrideEnabled(devOverride, nuxt.options.dev)
-    if (requestOptions.wildcardSubdomains && resolverFile)
-      throw new TenancyConfigError('"wildcardSubdomains" cannot be combined with a server/tenancy resolver.')
     const resolved = resolveOptions({
       ...requestOptions,
       resolvers: requestOptions.resolvers ?? getDefaultResolvers({ lookup: !!resolverFile, tenants: requestOptions.tenants }),
     })
+    if (requestOptions.wildcardSubdomains && resolverFile)
+      throw new TenancyConfigError('"wildcardSubdomains" cannot be combined with a server/tenancy resolver.')
     for (const warning of getOptionWarnings(resolved))
       logger.warn(warning)
 

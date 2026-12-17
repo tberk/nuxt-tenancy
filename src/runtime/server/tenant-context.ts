@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { normalizeTenant, TenancyConfigError } from '../shared/options'
 import { deepFreeze, getTenantById } from '../shared/resolve'
-import type { Tenant, TenantDefinition } from '../shared/types'
+import type { Tenant, TenantRecordInput } from '../shared/types'
 import { getOptions } from './options'
 
 // The tenant that code outside a request runs as. Each call of
@@ -45,11 +45,11 @@ export function getContextTenant(): Readonly<Tenant> | null {
  * })
  * ```
  */
-export function runWithTenant<T>(tenant: string | TenantDefinition, fn: () => T): T {
+export function runWithTenant<T>(tenant: string | TenantRecordInput, fn: () => T): T {
   return storage.run(toContextTenant(tenant), fn)
 }
 
-function toContextTenant(input: string | TenantDefinition): Readonly<Tenant> {
+function toContextTenant(input: string | TenantRecordInput): Readonly<Tenant> {
   const options = getOptions()
   if (typeof input === 'string') {
     const id = input.trim()

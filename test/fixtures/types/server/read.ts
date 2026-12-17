@@ -1,4 +1,4 @@
-import type { Tenant, TenantLookupResult } from '#tenancy'
+import type { Tenant, TenantLookupResult, TenantRecordInput } from '#tenancy'
 import type { RequestEvent } from 'nuxt/server'
 
 declare const event: RequestEvent
@@ -14,7 +14,9 @@ const trial: 'trial' = tenant.private.plan
 void trial
 
 const row = { id: 'other', public: { name: 'Other' }, private: { plan: 'pro' } } as const
-defineTenantResolver(async () => ({ ...row, primary: { domain: 'other.test' } }))
+const primary = { domain: 'other.test' }
+const configured = { ...row, addresses: [primary] } as const satisfies TenantRecordInput
+defineTenantResolver(async () => ({ ...row, primary }))
 defineTenantResolver({ resolve: () => null })
 // @ts-expect-error wrong private field type
 defineTenantResolver(() => ({ ...row, private: { plan: 'trial' } }))
@@ -32,9 +34,19 @@ void ({ ...row, addresses: [{ domain: 'other.test' }] } satisfies TenantLookupRe
 runWithTenant('acme', () => requireTenant().private.plan)
 runWithTenant(tenant, () => requireTenant().private.plan)
 runWithTenant(row, () => requireTenant().public.name)
+runWithTenant(configured, () => requireTenant().public.name)
+runWithTenant({ ...row, primary }, () => requireTenant().primary)
 getTenantUrl('globex', event)
 getTenantUrl(tenant, event)
+getTenantUrl(configured, event)
+getTenantUrl({ ...row, primary }, event)
+// @ts-expect-error a job cannot mix configured addresses and a lookup primary
+runWithTenant({ ...configured, primary }, () => {})
+// @ts-expect-error a link cannot mix configured addresses and a lookup primary
+getTenantUrl({ ...configured, primary }, event)
+// @ts-expect-error a lookup primary does not replace required tenant data
+getTenantUrl({ id: 'other', primary, private: row.private }, event)
 // @ts-expect-error a record without the required data is not an ID reference
 getTenantUrl({ id: 'globex' }, event)
 // @ts-expect-error a job given a record needs the private data too
-runWithTenant({ id: 'other', public: row.public }, () => {})
+runWithTenant({ id: 'other', public: row.public, primary }, () => {})

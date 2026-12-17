@@ -8,7 +8,9 @@ declare module '#tenancy' {
 
 const tenants = ['acme', { id: 'globex' }, { id: 'other', private: { plan: 'free' } }] as const satisfies readonly TenantDefinition[]
 defineNuxtConfig({ tenancy: { tenants } })
-defineNuxtConfig({ tenancy: { rootDomains: ['localhost'], wildcardSubdomains: true } })
+const rootDomains = ['localhost'] as const
+void ({ rootDomains, wildcardSubdomains: true } satisfies ModuleOptions)
+defineNuxtConfig({ tenancy: { rootDomains, wildcardSubdomains: true } })
 // @ts-expect-error wildcard mode needs at least one root
 void ({ rootDomains: [], wildcardSubdomains: true } satisfies ModuleOptions)
 // @ts-expect-error wildcard mode and lists cannot be combined

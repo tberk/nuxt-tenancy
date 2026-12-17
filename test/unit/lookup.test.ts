@@ -72,11 +72,23 @@ describe('createTenantLookup', () => {
     expect(await lookup('acme.io', event)).toEqual({ id: 'acme', public: {}, private: {} })
   })
 
+  it('ignores undefined address fields and keeps a lookup primary', async () => {
+    const primary = { domain: 'acme.io' }
+    const { lookup } = createTenantLookup(() => ({ id: 'acme', addresses: undefined, primary }))
+    expect(await lookup('acme.io', event)).toStrictEqual({ id: 'acme', public: {}, private: {}, primary })
+  })
+
+  it('directs a resolver with static addresses to the primary field', async () => {
+    const { lookup } = createTenantLookup(() => ({ id: 'acme', addresses: [{ domain: 'acme.io' }] } as never))
+    await expect(lookup('acme.io', event)).rejects.toThrow(/The tenant resolver returned tenant "acme" with an "addresses" field.*"primary"/)
+  })
+
   it.each([
     ['an implicit miss', undefined],
     ['private data that is null', { id: 'acme', private: null }],
     ['private data that is a list', { id: 'acme', private: [] }],
     ['a misplaced field', { id: 'acme', plan: 'pro' }],
+    ['a date as site config', { id: 'acme', site: new Date() }],
     ['an empty id', ' '],
     ['a number', 42],
     ['an object without an id', { public: {} }],

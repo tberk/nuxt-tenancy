@@ -25,6 +25,7 @@ export type {
   TenantDefinition,
   TenantPrivateData,
   TenantPublicData,
+  TenantRecordInput,
   TenantResolverName,
   TenantSiteConfig,
   UnknownHostMode,

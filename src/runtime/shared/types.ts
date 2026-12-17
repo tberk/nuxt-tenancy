@@ -27,7 +27,7 @@ export type ModuleOptions = CommonOptions & (
   | (Empty extends TenantFields ? {
     /** Wildcard tenants have no application data. */
     wildcardSubdomains: true
-    rootDomains: [string, ...string[]]
+    rootDomains: readonly [string, ...string[]]
     tenants?: never
   } : never)
 )
@@ -41,7 +41,7 @@ interface CommonOptions {
    *
    * @example ['example.com', 'localhost']
    */
-  rootDomains?: string[]
+  rootDomains?: readonly string[]
 
   /**
    * Resolvers to try, in order. The first one that finds a tenant wins.
@@ -288,11 +288,17 @@ export type PublicFields = DataField<'public', TenantPublicData>
 
 type TenantFields = PublicFields & DataField<'private', TenantPrivateData>
 
-export type TenantInput = { id: string, site?: TenantSiteConfig } & TenantFields
+type TenantInput = { id: string, site?: TenantSiteConfig } & TenantFields
+type ConfiguredTenantInput = TenantInput & { addresses?: TenantAddresses, primary?: never }
+export type LookupTenantInput = TenantInput & { primary?: TenantAddress, addresses?: never }
+
+/** A record passed to a job or URL helper, from config or a lookup. */
+export type TenantRecordInput = ConfiguredTenantInput | LookupTenantInput
+
 export type BareTenantId<Fields = TenantFields> = Empty extends Fields ? string : never
 
 /** A configured tenant. Only data-free definitions can use ID shorthand. */
-export type TenantDefinition = BareTenantId | (TenantInput & { addresses?: TenantAddresses })
+export type TenantDefinition = BareTenantId | ConfiguredTenantInput
 
 /** Options after validation: hosts normalised and lists deduplicated. */
 export interface ResolvedTenancyOptions {

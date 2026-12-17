@@ -2,7 +2,7 @@ import { getRequestProtocol } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { getHostPort, isValidLabel, normalizeHost } from '../shared/host'
 import { getTenantById, matchHost } from '../shared/resolve'
-import type { ResolvedTenancyOptions, TenantDefinition } from '../shared/types'
+import type { ResolvedTenancyOptions, TenantRecordInput } from '../shared/types'
 import type { TenancyEvent } from './context'
 import { getOptions } from './options'
 import { readRequestHost, resolveHost } from './resolver'
@@ -30,7 +30,7 @@ export async function primaryOrigin(event: RequestEvent, options: ResolvedTenanc
 }
 
 /** A tenant's HTTP(S) origin, or null without an unambiguous, verified host. */
-export async function getTenantUrl(input: string | TenantDefinition, event: TenancyEvent, rootDomain?: string): Promise<string | null> {
+export async function getTenantUrl(input: string | TenantRecordInput, event: TenancyEvent, rootDomain?: string): Promise<string | null> {
   const options = getOptions()
   const tenant = typeof input === 'string' ? getTenantById(input, options) : input
   const { id } = tenant
