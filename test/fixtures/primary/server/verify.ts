@@ -1,6 +1,6 @@
 import type { RequestEvent } from 'nuxt/server'
 import { getHostPort, isValidLabel, normalizeHost } from '../../../../src/runtime/shared/host'
-import { matchHost, resolveUnmatched } from '../../../../src/runtime/shared/resolve'
+import { matchDirectory, matchHost } from '../../../../src/runtime/shared/resolve'
 import { getOptions } from '../../../../src/runtime/server/options'
 import type { Address } from './tenancy'
 import { resolve } from './tenancy'
@@ -25,10 +25,8 @@ function concrete(host: string, address: Address | undefined, dynamic: boolean) 
     requireValid(typeof name === 'string' && !name.includes(':') && name === name.trim())
     const normalized = normalizeHost(name)
     requireValid(normalized && new URL('https://' + normalized).hostname === normalized)
-    if (dynamic) {
-      requireValid(!Object.hasOwn(options.customDomains, normalized))
-      requireValid(resolveUnmatched(normalized, options).state === 'unknown')
-    }
+    if (dynamic)
+      requireValid(matchDirectory(normalized, options).state === 'unknown')
     return normalized
   }
   if ('domain' in address)
@@ -61,12 +59,12 @@ export async function getVerifiedPrimaryUrl(event: RequestEvent, { path }: { pat
     return null
 
   const { host, tenantId } = tenancy
-  const { customDomains, tenants } = getOptions()
+  const { byId, byHost } = getOptions().index
   requireValid(typeof tenantId === 'string' && tenantId && tenantId === tenantId.trim())
   const dynamic = tenancy.resolver === 'lookup'
   if (dynamic)
-    requireValid(!tenants?.some(record => record.id === tenantId))
-  const target = concrete(host, dynamic ? tenant.primary : tenant.addresses[0], dynamic)
+    requireValid(!byId.has(tenantId))
+  const target = concrete(host, tenant.primary, dynamic)
   if (!target || target === host)
     return null
 
@@ -77,8 +75,8 @@ export async function getVerifiedPrimaryUrl(event: RequestEvent, { path }: { pat
     requireValid(owner && owner.id === tenantId && concrete(target, owner.primary, true) === target)
   }
   else {
-    requireValid(customDomains[host] === tenantId && customDomains[target] === tenantId)
-    requireValid(concrete(target, tenant.addresses[0], false) === target)
+    requireValid(byHost.get(host)?.tenant.id === tenantId && byHost.get(target)?.tenant.id === tenantId)
+    requireValid(concrete(target, tenant.primary, false) === target)
   }
   return destination(event, host, target, path)
 }

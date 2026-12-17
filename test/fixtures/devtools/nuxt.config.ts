@@ -24,12 +24,9 @@ export default defineNuxtConfig({
     redirectToPrimaryHost: true,
     rootDomains: ['localhost'],
     tenants: [
-      { id: 'acme', public: { name: 'Acme', color: '#e11d48' }, private: { plan: 'secret-plan' } },
+      { id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.test' }], public: { name: 'Acme', color: '#e11d48' }, private: { plan: 'secret-plan' } },
       { id: 'globex', public: { name: 'Globex', color: '#2563eb' }, private: { plan: 'secret-plan' } },
     ],
-    // A custom domain that does not resolve on this machine, which the
-    // Tenants view opens through the development override.
-    customDomains: { 'acme.test': 'acme' },
     resolvers: ['customDomain', 'subdomain', 'lookup', 'path'],
     reservedSubdomains: ['admin'],
     ignorePaths: ['/_lookups'],

@@ -224,12 +224,11 @@ describe('tenants in the path', async () => {
       expect(text(await second(false), 'render')).toBe(text(http, 'render'))
     })
 
-    it('varies by the normalized scheme and falls back to the transport for invalid values', async () => {
+    it('varies by the scheme and rejects invalid trusted values', async () => {
       const http = await fetchWithHost('/cached', 'localhost')
       const invalid = await fetchWithHost('/cached', 'localhost', { headers: { 'x-forwarded-proto': 'other' } })
       expect(String(http.headers.vary).toLowerCase()).toContain('x-forwarded-proto')
-      expect(text(invalid, 'scheme')).toBe('http:')
-      expect(text(invalid, 'render')).toBe(text(http, 'render'))
+      expect(invalid.status).toBe(404)
     })
 
     it('serves each tenant its own cached page', async () => {

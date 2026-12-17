@@ -252,7 +252,7 @@ async function probe(phase: string) {
   await configure({ clear: true, rows: { 'alias.test': row } })
   for (const host of ['north.localhost', 'south.test', 'outside.test', 'alias.test', acme, globex, 'localhost', 'admin.localhost']) {
     stayed(await request(host))
-    const lookup = ['alias.test', acme, globex, 'localhost'].includes(host) ? ['lookup:' + host] : []
+    const lookup = ['alias.test', acme, globex].includes(host) ? ['lookup:' + host] : []
     await check(...lookup, ...admitted, 'verify', 'key', 'read', 'render', 'write')
   }
   stayed(await request('unknown.test'), 404)

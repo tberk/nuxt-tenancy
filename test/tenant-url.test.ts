@@ -8,15 +8,15 @@ describe('getTenantUrl', async () => {
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
     nuxtConfig: {
       tenancy: {
-        rootDomains: ['localhost', 'example.com'],
+        rootDomains: ['example.com'],
         reservedSubdomains: ['admin'],
         trustForwardedProto: true,
         tenants: [
-          { id: 'primary', site: { url: 'https://acme.test' } },
-          'solo', 'alias',
+          { id: 'primary', addresses: [{ domain: 'acme.test' }, { domain: 'also.test' }] },
+          { id: 'solo', addresses: [{ domain: 'solo.test' }] },
+          { id: 'alias', addresses: [{ domain: 'one.test' }, { domain: 'two.test' }] },
           { id: 'wrong', site: { url: 'https://acme.test' } },
         ],
-        customDomains: { 'acme.test': 'primary', 'also.test': 'primary', 'solo.test': 'solo', 'one.test': 'alias', 'two.test': 'alias' },
       },
     },
   })
@@ -27,15 +27,16 @@ describe('getTenantUrl', async () => {
     return JSON.parse(response.body)
   }
 
-  it('uses the verified primary and declines ambiguous or mismatched hosts', async () => {
-    expect(await urls('localhost:3000')).toEqual(['https://acme.test', 'http://globex.localhost:3000', null, null, null, null, 'http://solo.test'])
-    expect(await urls('acme.test')).toEqual(['https://acme.test', null, null, null, null, null, 'http://solo.test'])
+  it('uses the first address even with several aliases and independent SEO metadata', async () => {
+    expect(await urls('localhost:3000')).toEqual(['https://acme.test', 'http://globex.localhost:3000', 'https://one.test', 'http://wrong.localhost:3000', null, null, 'https://solo.test'])
+    expect(await urls('acme.test')).toEqual(['http://acme.test', null, 'https://one.test', null, null, null, 'https://solo.test'])
   })
 
   it('uses the request root and trusted scheme or a specific configured root', async () => {
-    expect((await urls('acme.example.com', '', { 'x-forwarded-proto': 'https' }))[1]).toBe('https://globex.example.com')
-    expect((await urls('localhost:3000', '?root=localhost'))[0]).toBe('http://primary.localhost:3000')
-    expect((await urls('localhost:3000', '?root=example.com'))[1]).toBe('http://globex.example.com')
+    const headers = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'acme.localhost:3000' }
+    expect((await urls('acme.example.com:8443', '', headers))[1]).toBe('https://globex.example.com:8443')
+    expect((await urls('localhost:3000', '?root=localhost'))[0]).toBe('https://acme.test')
+    expect((await urls('localhost:3000', '?root=example.com'))[1]).toBe('https://globex.example.com')
     expect(await urls('localhost', '?root=other.test')).toEqual(Array(7).fill(null))
   })
 })

@@ -1,11 +1,12 @@
 import { getRequestProtocol } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import { getHostPort, isValidLabel, normalizeHost } from '../shared/host'
-import { getTenantById, matchHost } from '../shared/resolve'
+import { primaryHost } from '../shared/directory'
+import { hostOrigin, isValidLabel, normalizeHost, parseAuthority, requestProtocol } from '../shared/host'
+import { getTenantById, matchHost, resolveTenant } from '../shared/resolve'
 import type { ResolvedTenancyOptions, TenantRecordInput } from '../shared/types'
 import type { TenancyEvent } from './context'
 import { getOptions } from './options'
-import { readRequestHost, resolveHost } from './resolver'
+import { getHeaders, readRequestHost, resolveHost } from './resolver'
 
 /** Only a host that resolves to this tenant without a header or path can be linked. */
 async function verify(event: RequestEvent, options: ResolvedTenancyOptions, host: string, id: string) {
@@ -32,31 +33,34 @@ export async function primaryOrigin(event: RequestEvent, options: ResolvedTenanc
 /** A tenant's HTTP(S) origin, or null without an unambiguous, verified host. */
 export async function getTenantUrl(input: string | TenantRecordInput, event: TenancyEvent, rootDomain?: string): Promise<string | null> {
   const options = getOptions()
-  const tenant = typeof input === 'string' ? getTenantById(input, options) : input
-  const { id } = tenant
+  const id = typeof input === 'string' ? input : input.id
+  const configured = getTenantById(id, options)
   const request = event as RequestEvent
   const raw = readRequestHost(request, options)
-  const host = normalizeHost(raw)
-  const currentRoot = host && matchHost(host, options.rootDomains).rootDomain
-  let destination: string
-  if (rootDomain === undefined && tenant.site?.url)
-    return primaryOrigin(request, options, id, tenant.site.url)
-
-  const aliases = rootDomain === undefined && options.resolvers.includes('customDomain')
-    ? Object.keys(options.customDomains).filter(key => options.customDomains[key] === id)
-    : []
-  if (aliases.length > 1)
+  const authority = parseAuthority(raw)
+  if (!authority)
     return null
-  if (aliases.length) {
-    destination = aliases[0]!
-  }
-  else {
-    const root = rootDomain ?? currentRoot ?? (options.rootDomains.length === 1 ? options.rootDomains[0] : null)
-    if (!root || !options.rootDomains.includes(root) || !isValidLabel(id))
+  const { host, port } = authority
+  const currentRoot = matchHost(host, options.rootDomains).rootDomain
+  const transport = getRequestProtocol(request, { xForwardedProto: false })
+  const protocol = requestProtocol(getHeaders(request), options, transport === 'https' ? 'https' : 'http')
+  if (!protocol)
+    return null
+
+  if (configured?.primary) {
+    const destination = primaryHost(configured.primary, options.rootDomains, rootDomain ?? currentRoot)
+    if (!destination || resolveTenant(destination, options).tenantId !== configured.id)
       return null
-    destination = `${id}.${root}`
+    const local = destination === host || (currentRoot && matchHost(destination, options.rootDomains).rootDomain === currentRoot)
+    return hostOrigin(destination, local ? protocol : 'https', local ? port : null)
   }
 
+  if (typeof input !== 'string' && rootDomain === undefined && input.site?.url)
+    return primaryOrigin(request, options, id, input.site.url)
+  const root = rootDomain ?? currentRoot ?? (options.rootDomains.length === 1 ? options.rootDomains[0] : null)
+  if (!root || !options.rootDomains.includes(root) || !isValidLabel(id))
+    return null
+  const destination = `${id}.${root}`
   const target = await verify(request, options, destination, id)
   if (!target)
     return null
@@ -64,8 +68,5 @@ export async function getTenantUrl(input: string | TenantRecordInput, event: Ten
   if (rootDomain === undefined && target.site?.url)
     return primaryOrigin(request, options, id, target.site.url)
 
-  const protocol = getRequestProtocol(request, { xForwardedProto: options.trustForwardedProto })
-  const port = raw && host && (destination === host || (currentRoot && destination.endsWith(`.${currentRoot}`))) ? getHostPort(raw) : null
-  const url = new URL(`${protocol}://${destination}${port ? `:${port}` : ''}`)
-  return url.hostname === destination ? url.origin : null
+  return hostOrigin(destination, protocol, currentRoot === root ? port : null)
 }

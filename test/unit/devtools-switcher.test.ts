@@ -10,12 +10,11 @@ const location: AppLocation = { protocol: 'http:', hostname: 'acme.localhost', p
 
 function response(rest: Partial<DevtoolsTenantsResponse> = {}): DevtoolsTenantsResponse {
   return {
-    version: 1,
+    version: 2,
     baseURL: '/',
     host: 'acme.localhost',
     options: { resolvers: ['customDomain', 'subdomain', 'lookup', 'path'], rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'], tenantHeader: 'x-tenant-id' },
-    tenants: ['acme', 'globex'],
-    customDomains: [{ host: 'acme.io', tenantId: 'acme' }],
+    tenants: [{ id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.io' }] }, { id: 'globex', addresses: [{ subdomain: 'globex' }] }],
     seen: [{ tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost', pathPrefix: null }],
     override: { enabled: true, current: null },
     ...rest,
@@ -103,8 +102,8 @@ describe('describeSwitcher', () => {
     const model = describeSwitcher({ data: response({ override: { enabled: false, current: null } }), location, snapshot: snapshot() })
     expect(ways(model, 'acme')).toEqual([
       ['acme.localhost', 'link', 'http://acme.localhost:3000/dashboard'],
-      ['localhost/acme', 'link', 'http://localhost:3000/acme/dashboard'],
       ['acme.io', null, null],
+      ['localhost/acme', 'link', 'http://localhost:3000/acme/dashboard'],
     ])
     expect(model.overrideEnabled).toBe(false)
   })
@@ -114,24 +113,10 @@ describe('describeSwitcher', () => {
     expect(ways(model, 'acme')).toEqual([['acme.localhost', 'link', expect.any(String)]])
   })
 
-  it('offers a conflicting host only for the tenant selected by resolver order', () => {
-    const data = response({ customDomains: [{ host: 'acme.localhost', tenantId: 'globex' }] })
+  it('uses the declared labels and omits the implicit ID when replaced', () => {
+    const data = response({ tenants: [{ id: 'acme', addresses: [{ subdomain: 'shop' }, { subdomain: 'old' }] }] })
     const model = describeSwitcher({ data, location, snapshot: snapshot() })
-    expect(ways(model, 'acme')?.map(way => way[0])).toEqual(['localhost/acme'])
-    expect(ways(model, 'globex')).toContainEqual(['acme.localhost', 'link', expect.any(String)])
-
-    data.options.resolvers = ['subdomain', 'customDomain']
-    const reversed = describeSwitcher({ data, location, snapshot: snapshot() })
-    expect(ways(reversed, 'acme')?.map(way => way[0])).toEqual(['acme.localhost'])
-    expect(ways(reversed, 'globex')?.map(way => way[0])).toEqual(['globex.localhost'])
-  })
-
-  it('omits apex, reserved and nested root labels as subdomains but keeps their path links', () => {
-    const data = response({ tenants: ['www', 'admin', 'app'], customDomains: [] })
-    data.options.rootDomains = ['app.localhost', 'localhost']
-    const model = describeSwitcher({ data, location, snapshot: snapshot() })
-    for (const id of data.tenants!)
-      expect(ways(model, id)?.map(way => way[0])).toEqual([`localhost/${id}`])
+    expect(ways(model, 'acme')?.map(way => way[0])).toEqual(['shop.localhost', 'old.localhost', 'localhost/acme'])
   })
 
   it('opens the apex and header tenant at home when the page path would select globex', () => {
@@ -161,22 +146,21 @@ describe('describeSwitcher', () => {
   })
 
   it('only offers header values accepted by the override and tenant list', () => {
-    const data = response({ tenants: ['Acme Corp', 'globex.us'], customDomains: [{ host: 'acme.test', tenantId: 'Acme Corp' }, { host: 'other.test', tenantId: 'other' }] })
+    const data = response({ tenants: [{ id: 'Acme Corp', addresses: [{ domain: 'acme.test' }] }, { id: 'globex.us', addresses: [{ subdomain: 'globex' }] }] })
     data.options.resolvers = ['customDomain', 'header']
     const model = describeSwitcher({ data, location, snapshot: snapshot() })
     expect(ways(model, 'Acme Corp')?.map(way => way[0])).toEqual(['acme.test'])
     expect(ways(model, 'globex.us')?.map(way => way[0])).toEqual(['x-tenant-id: globex.us'])
-    expect(ways(model, 'other')?.map(way => way[0])).toEqual(['other.test'])
     expect(openFreeHost(model, { host: '', header: 'Acme Corp' }, data, location)).toEqual({ error: expect.stringContaining('header') })
   })
 
   it('leaves out the subdomain and path of an id that is no DNS label', () => {
-    const model = describeSwitcher({ data: response({ tenants: ['Acme Corp'], customDomains: [] }), location, snapshot: snapshot() })
-    expect(ways(model, 'Acme Corp')).toEqual([])
+    const model = describeSwitcher({ data: response({ tenants: [{ id: 'Acme Corp', addresses: [{ domain: 'a.test' }] }] }), location, snapshot: snapshot() })
+    expect(ways(model, 'Acme Corp')?.map(way => way[0])).toEqual(['a.test'])
   })
 
   it('opens a tenant of the header resolver with its header value on the apex, through the override', () => {
-    const data = response({ options: { ...response().options, resolvers: ['subdomain', 'header'], rootDomains: ['localhost'], tenantHeader: 'x-tenant' }, customDomains: [], seen: [] })
+    const data = response({ options: { ...response().options, resolvers: ['subdomain', 'header'], rootDomains: ['localhost'], tenantHeader: 'x-tenant' }, seen: [] })
     const model = describeSwitcher({ data, location, snapshot: snapshot() })
     expect(ways(model, 'globex')).toEqual([
       ['globex.localhost', 'link', expect.any(String)],
@@ -186,9 +170,9 @@ describe('describeSwitcher', () => {
     expect(model.tenantHeader).toBe('x-tenant')
   })
 
-  it('lists tenants that only customDomains names', () => {
-    const model = describeSwitcher({ data: response({ tenants: null, customDomains: [{ host: 'umbrella.test', tenantId: 'umbrella' }, { host: 'umbrella.dev', tenantId: 'umbrella' }] }), location, snapshot: snapshot() })
-    expect(model.rows.filter(row => row.source === 'customDomains').map(row => [row.id, row.ways.filter(way => way.kind === 'customDomain').map(way => way.label)])).toEqual([['umbrella', ['umbrella.test', 'umbrella.dev']]])
+  it('lists exact addresses in declaration order', () => {
+    const model = describeSwitcher({ data: response({ tenants: [{ id: 'umbrella', addresses: [{ domain: 'umbrella.test' }, { domain: 'umbrella.dev' }] }] }), location, snapshot: snapshot() })
+    expect(model.rows.filter(row => row.source === 'tenants').map(row => [row.id, row.ways.filter(way => way.kind === 'customDomain').map(way => way.label)])).toEqual([['umbrella', ['umbrella.test', 'umbrella.dev']]])
   })
 
   it('opens a seen tenant the way it was resolved, once for each way', () => {
@@ -262,7 +246,7 @@ describe('describeSwitcher', () => {
   })
 
   it('lists no apex without a root domain', () => {
-    const model = describeSwitcher({ data: response({ options: { ...response().options, resolvers: ['customDomain'], rootDomains: [], tenantHeader: 'x-tenant-id' }, tenants: null, seen: [] }), location, snapshot: snapshot() })
+    const model = describeSwitcher({ data: response({ options: { ...response().options, resolvers: ['customDomain'], rootDomains: [], tenantHeader: 'x-tenant-id' }, tenants: [{ id: 'acme', addresses: [{ domain: 'acme.io' }] }], seen: [] }), location, snapshot: snapshot() })
     expect(model.rows.map(row => [row.id, ways(model, row.id)])).toEqual([['acme', [['acme.io', 'override', expect.any(String)]]]])
   })
 })
@@ -306,7 +290,7 @@ describe('loadTenants', () => {
   it('gives the answer, or why there is none', async () => {
     const answer = (body: unknown, ok = true) => vi.fn(async () => ({ ok, json: async () => body }) as Response)
     expect(await loadTenants('/x', answer(response()))).toEqual(response())
-    expect(await loadTenants('/x', answer({ ...response(), version: 2 }))).toBe('version')
+    expect(await loadTenants('/x', answer({ ...response(), version: 0 }))).toBe('version')
     expect(await loadTenants('/x', answer(null, false))).toBe('unreachable')
     expect(await loadTenants('/x', answer({ requests: [] }))).toBe('unreachable')
     expect(await loadTenants('/x', vi.fn(async () => {

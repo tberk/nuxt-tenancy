@@ -1,4 +1,4 @@
-import type { Tenancy, TenancyState, TenantResolverName, UnknownHostMode } from './types'
+import type { Tenancy, TenancyState, TenantAddresses, TenantResolverName, UnknownHostMode } from './types'
 
 /**
  * The path of the Tenancy tab of Nuxt DevTools, below `app.baseURL`. The
@@ -21,7 +21,7 @@ export const DEVTOOLS_GLOBAL = '__NUXT_TENANCY_DEVTOOLS__'
 export const DEVTOOLS_EVENT = 'nuxt-tenancy:devtools'
 
 /** The version of the {@link DevtoolsHost} contract, raised on a breaking change. */
-export const DEVTOOLS_VERSION = 1
+export const DEVTOOLS_VERSION = 2
 
 /**
  * The sources of a route's scope, in the order they are checked. The route
@@ -231,12 +231,10 @@ export interface DevtoolsTenantsResponse {
     reservedSubdomains: string[]
     tenantHeader: string
   }
-  /** The ids of `tenants`, in order, or `null` when the option is not set. */
-  tenants: string[] | null
-  /** The entries of `customDomains`, in order. */
-  customDomains: { host: string, tenantId: string }[]
+  /** Only the routing fields of configured tenants, in order. */
+  tenants: { id: string, addresses: TenantAddresses }[] | null
   /**
-   * Tenants that are not in `tenants` or `customDomains`, newest first, as
+   * Tenants outside the configured list, newest first, as
    * the dev server resolved them in the requests it keeps for the Requests
    * view: tenants of the lookup resolver, for one. No resolver is asked.
    */

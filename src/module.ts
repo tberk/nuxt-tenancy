@@ -4,7 +4,7 @@ import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerI
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
 import { setupDevtools } from './devtools'
-import { checkScopePages, checkScopeRules, getCacheHeaders, getDefaultResolvers, getOptionWarnings, isOverrideEnabled, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
+import { checkScopePages, checkScopeRules, getCacheHeaders, getOptionWarnings, isOverrideEnabled, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
 
 export type * from './runtime/types'
@@ -45,19 +45,12 @@ export default defineNuxtModule<ModuleOptions>({
     // The development override exists in `nuxt dev` only: a production build
     // holds none of its code.
     const overrideEnabled = isOverrideEnabled(devOverride, nuxt.options.dev)
-    const resolved = resolveOptions({
-      ...requestOptions,
-      resolvers: requestOptions.resolvers ?? getDefaultResolvers({ lookup: !!resolverFile, tenants: requestOptions.tenants }),
-    })
-    if (requestOptions.wildcardSubdomains && resolverFile)
-      throw new TenancyConfigError('"wildcardSubdomains" cannot be combined with a server/tenancy resolver.')
+    const { index, ...resolved } = resolveOptions(requestOptions, !!resolverFile)
     for (const warning of getOptionWarnings(resolved))
       logger.warn(warning)
 
     if (resolved.resolvers.includes('lookup') && !resolverFile)
       throw new TenancyConfigError(`"resolvers" lists "lookup", but there is no "${RESOLVER_FILE}" file with a resolver in the server directory, such as "server/${RESOLVER_FILE}.ts".`)
-    if (resolverFile && !resolved.tenants && resolved.resolvers.includes('lookup') && resolved.resolvers.includes('subdomain') && resolved.resolvers.indexOf('subdomain') < resolved.resolvers.indexOf('lookup'))
-      logger.warn('"resolvers" lists "subdomain" before "lookup" with no "tenants" list, so every subdomain is a tenant and the lookup resolver never sees one. Look subdomains up in the resolver, with its `subdomain` argument, and leave "subdomain" out.')
     // Without a `tenants` list, the `path` resolver asks the lookup resolver.
     const pathLookup = resolved.resolvers.includes('path') && !resolved.tenants
     if (pathLookup && !resolverFile)
@@ -103,7 +96,7 @@ export default defineNuxtModule<ModuleOptions>({
     // root domains, their subdomains and the custom domains. Custom domains
     // that only the lookup resolver knows are up to the app.
     if (nuxt.options.dev)
-      allowDevHosts(nuxt, [...resolved.rootDomains.map(domain => `.${domain}`), ...Object.keys(resolved.customDomains)])
+      allowDevHosts(nuxt, [...resolved.rootDomains.map(domain => `.${domain}`), ...index.byHost.keys()])
 
     // Creating or removing the resolver file changes the build, so restart.
     if (nuxt.options.dev) {
@@ -121,7 +114,7 @@ export default defineNuxtModule<ModuleOptions>({
     // Internal: apps read the request's resolution, not this key.
     // The cast is needed because the runtime config type is inferred from the
     // app's own nuxt.config, where `tenants` may be missing rather than null.
-    nuxt.options.runtimeConfig.tenancy = { ...resolved } as typeof nuxt.options.runtimeConfig.tenancy
+    nuxt.options.runtimeConfig.tenancy = resolved as unknown as typeof nuxt.options.runtimeConfig.tenancy
 
     // The public types, also for augmenting tenant data:
     // `declare module '#tenancy' { ... }`.
@@ -187,7 +180,8 @@ export default defineNuxtModule<ModuleOptions>({
     let variedHeaders: string[] | null = null
     addServerTemplate({
       filename: CACHE_TEMPLATE,
-      getContents: () => `export const variedHeaders = ${JSON.stringify(variedHeaders)}`,
+      getContents: () => `export const variedHeaders = ${JSON.stringify(variedHeaders)}
+export const capabilities = ${JSON.stringify({ lookup: !!resolverFile, path: resolved.resolvers.includes('path') })}`,
     })
 
     if (cacheOptions.varyByHost) {
@@ -452,6 +446,7 @@ declare module '${RECORDER_TEMPLATE}' {
 declare module '${CACHE_TEMPLATE}' {
   /** The headers cached route rules vary by, or \`null\` when no rule caches. */
   export const variedHeaders: string[] | null
+  export const capabilities: { lookup: boolean, path: boolean }
 }
 `,
     }, { nitro: true, nuxt: true })

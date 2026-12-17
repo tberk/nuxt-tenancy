@@ -213,7 +213,7 @@ describe('findHost', () => {
   })
 
   it('reports another version of the snapshot', () => {
-    expect(findHost({ [DEVTOOLS_GLOBAL]: { ...host, version: 2 } } as unknown as Window)).toBe('version')
+    expect(findHost({ [DEVTOOLS_GLOBAL]: { ...host, version: 0 } } as unknown as Window)).toBe('version')
   })
 
   it('reads the window that opened DevTools in a window of its own', () => {
@@ -311,7 +311,7 @@ describe('useHost', () => {
     const { app, publish } = fakeApp()
     const scope = effectScope()
     const { snapshot, problem } = scope.run(() => useHost(app))!
-    publish(2 as typeof DEVTOOLS_VERSION)
+    publish(0 as typeof DEVTOOLS_VERSION)
     expect(problem.value).toBe('version')
     expect(snapshot.value).toBeNull()
     scope.stop()

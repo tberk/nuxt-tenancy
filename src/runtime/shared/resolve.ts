@@ -1,18 +1,10 @@
+import { deepFreeze, primaryHost } from './directory'
 import { isValidLabel, normalizeHost } from './host'
-import type { PublicTenant, ResolvedTenancyOptions, Tenancy, Tenant, TenantResolverName } from './types'
+import type { PublicTenant, ResolvedTenancyOptions, Tenancy, Tenant, TenantAddress, TenantResolverName } from './types'
 
-// One lookup table per tenant list, so resolution stays O(1) however many
-// tenants are configured. Tenants are frozen because every request shares them.
-const tenantMaps = new WeakMap<Tenant[], Map<string, Readonly<Tenant>>>()
-
-function getTenantMap(tenants: Tenant[]): Map<string, Readonly<Tenant>> {
-  let map = tenantMaps.get(tenants)
-  if (!map) {
-    map = new Map(tenants.map(tenant => [tenant.id, deepFreeze(structuredClone(tenant))]))
-    tenantMaps.set(tenants, map)
-  }
-  return map
-}
+export { deepFreeze } from './directory'
+export { getRequestHost } from './host'
+export type { HeaderReader } from './host'
 
 /** What a request offers the resolvers besides its host. */
 export interface ResolveInput {
@@ -90,8 +82,6 @@ export function prefixLocation(location: string, prefix: string, base = '/'): st
 /** A resolver that answers without waiting: every one but `lookup`. */
 export type SyncTenantResolverName = Exclude<TenantResolverName, 'lookup'>
 
-type Resolver = (host: string, options: ResolvedTenancyOptions, input: ResolveInput) => string | null
-
 // A tenant id taken from a request header: letters, digits, `_`, `-` and `.`,
 // starting with a letter or digit.
 export const HEADER_TENANT_RE = /^[a-z0-9][\w.-]{0,127}$/i
@@ -122,45 +112,40 @@ export interface HostMatch {
 export function matchHost(host: string, rootDomains: readonly string[]): HostMatch {
   if (rootDomains.includes(host))
     return { rootDomain: host, subdomain: null, path: null }
-  // Root domains are sorted longest first by resolveOptions().
-  const rootDomain = rootDomains.find(root => host.endsWith(`.${root}`)) ?? null
+  let rootDomain: string | null = null
+  for (const root of rootDomains) {
+    if ((!rootDomain || root.length > rootDomain.length) && host.endsWith(`.${root}`))
+      rootDomain = root
+  }
   if (!rootDomain)
     return { rootDomain: null, subdomain: null, path: null }
   const label = host.slice(0, -(rootDomain.length + 1))
   return { rootDomain, subdomain: label.includes('.') ? null : label, path: null }
 }
 
-const resolvers: Record<SyncTenantResolverName, Resolver> = {
-  customDomain: (host, options) => Object.hasOwn(options.customDomains, host) ? options.customDomains[host]! : null,
+type DirectoryMatch = { match: HostMatch } & (
+  | { state: 'tenant', source: 'static' | 'wildcard', tenant: Readonly<Tenant>, address: TenantAddress, isPrimary: boolean | null }
+  | { state: 'apex' | 'reserved' | 'unknown' }
+)
 
-  subdomain: (host, options) => {
-    // Only a single label directly under a root domain is a tenant:
-    // `acme.example.com` is, `eu.acme.example.com` is not.
-    const { subdomain } = matchHost(host, options.rootDomains)
-    if (!subdomain || isApexLabel(subdomain, options))
-      return null
-    if (options.tenants && !getTenantMap(options.tenants).has(subdomain))
-      return null
-    return subdomain
-  },
-
-  header: (_host, options, input) => {
-    const id = input.header?.trim()
-    if (!id || !HEADER_TENANT_RE.test(id))
-      return null
-    if (options.tenants && !getTenantMap(options.tenants).has(id))
-      return null
-    return id
-  },
-
-  path: (host, options, input) => {
-    // Only on a root domain, so every other host is still checked. Without a
-    // `tenants` list any segment would be a tenant, so the server asks the
-    // lookup resolver instead.
-    if (!input.path || !options.tenants || !getPathRoot(host, options))
-      return null
-    return getTenantMap(options.tenants).has(input.path) ? input.path : null
-  },
+/** One decision for a canonical host. Only unknown hosts are candidates for lookup. */
+export function matchDirectory(host: string, options: ResolvedTenancyOptions): DirectoryMatch {
+  const match = matchHost(host, options.rootDomains)
+  const { rootDomain, subdomain } = match
+  const binding = options.index.byHost.get(host)
+  if (binding) {
+    const primary = primaryHost(binding.tenant.primary, options.rootDomains, rootDomain)
+    return { match, state: 'tenant', source: 'static', ...binding, isPrimary: primary === null ? null : primary === host }
+  }
+  if (subdomain && options.reservedSubdomains.includes(subdomain))
+    return { match, state: 'reserved' }
+  if (host === rootDomain || (subdomain && options.apexSubdomains.includes(subdomain)))
+    return { match, state: 'apex' }
+  if (subdomain && options.wildcardSubdomains) {
+    const address = { subdomain }
+    return { match, state: 'tenant', source: 'wildcard', tenant: bareTenant(subdomain, address), address, isPrimary: true }
+  }
+  return { match, state: 'unknown' }
 }
 
 /**
@@ -178,26 +163,32 @@ export function getHostPlace(match: Pick<HostMatch, 'rootDomain' | 'subdomain'>)
  * Run one of the synchronous resolvers on a normalised host. Returns the
  * tenant id, or `null` when it does not match.
  */
-export function runResolver(name: SyncTenantResolverName, host: string, options: ResolvedTenancyOptions, input: ResolveInput = {}): string | null {
-  return resolvers[name](host, options, input)
+export function runResolver(name: SyncTenantResolverName, host: string, options: ResolvedTenancyOptions, input: ResolveInput = {}, directory = matchDirectory(host, options)): string | null {
+  if (name === 'header') {
+    const id = input.header?.trim()
+    if (!id || !HEADER_TENANT_RE.test(id))
+      return null
+    return !options.tenants || options.index.byId.has(id) ? id : null
+  }
+  if (name === 'path')
+    return input.path && getPathRoot(host, options) && options.index.byId.has(input.path) ? input.path : null
+  if (directory.state !== 'tenant')
+    return null
+  const kind = directory.address.domain !== undefined ? 'customDomain' : 'subdomain'
+  return name === kind ? directory.tenant.id : null
 }
 
-/** The resolution for a host that no resolver matched: the apex, or unknown. */
-export function resolveUnmatched(host: string, options: ResolvedTenancyOptions, match = matchHost(host, options.rootDomains)): Tenancy {
-  const { rootDomain, subdomain } = match
-  if (rootDomain === host)
-    return { state: 'apex', tenantId: null, host, rootDomain }
-  if (rootDomain && subdomain && isApexLabel(subdomain, options)) {
-    // The two lists never share a label, which the options check.
-    const reserved = options.reservedSubdomains.includes(subdomain)
-    return { state: 'apex', tenantId: null, host, rootDomain, subdomain, ...(reserved ? { reserved } : {}) }
+/** Project the host classification onto the current request context. */
+export function resolveUnmatched(host: string, directory: DirectoryMatch): Tenancy {
+  const { match, state } = directory
+  if (state === 'apex' || state === 'reserved') {
+    return {
+      state: 'apex', tenantId: null, host, rootDomain: match.rootDomain!,
+      ...(match.subdomain && { subdomain: match.subdomain }),
+      ...(state === 'reserved' && { reserved: true }),
+    }
   }
   return { state: 'unknown', tenantId: null, host, reason: 'no-match', ...getHostPlace(match) }
-}
-
-/** Whether a label under a root domain is in `apexSubdomains` or `reservedSubdomains`. */
-export function isApexLabel(label: string, options: Pick<ResolvedTenancyOptions, 'apexSubdomains' | 'reservedSubdomains'>): boolean {
-  return options.apexSubdomains.includes(label) || options.reservedSubdomains.includes(label)
 }
 
 /**
@@ -210,27 +201,6 @@ export function getPathRoot(host: string, options: Pick<ResolvedTenancyOptions, 
     return host
   const { rootDomain, subdomain } = matchHost(host, options.rootDomains)
   return rootDomain && subdomain && options.apexSubdomains.includes(subdomain) ? rootDomain : null
-}
-
-/** Minimal headers interface: the web `Headers` class, or a plain lookup. */
-export interface HeaderReader {
-  get: (name: string) => string | null
-}
-
-/**
- * The raw host a request was made to: the `Host` header, or with
- * `trustForwardedHost` the `X-Forwarded-Host` header when present. When
- * `X-Forwarded-Host` lists several hosts, the last one is used: proxies append
- * to the list, so the last entry comes from the nearest proxy, while earlier
- * ones may come from the client.
- */
-export function getRequestHost(headers: HeaderReader, options: Pick<ResolvedTenancyOptions, 'trustForwardedHost'>): string | null {
-  if (options.trustForwardedHost) {
-    const forwarded = headers.get('x-forwarded-host')?.split(',').map(value => value.trim()).filter(Boolean).at(-1)
-    if (forwarded)
-      return forwarded
-  }
-  return headers.get('host')
 }
 
 /**
@@ -284,47 +254,35 @@ export function resolveTenant(rawHost: string | null | undefined, options: Resol
   if (!host)
     return { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }
 
+  const directory = matchDirectory(host, options)
   for (const name of options.resolvers) {
     if (name === 'lookup')
       continue
-    const tenantId = resolvers[name](host, options, input)
+    const tenantId = runResolver(name, host, options, input, directory)
     if (tenantId !== null) {
-      const place = getHostPlace(matchHost(host, options.rootDomains))
+      const place = getHostPlace(directory.match)
       return name === 'path' ? { state: 'tenant', tenantId, host, resolver: name, ...place, pathPrefix: `/${input.path}` } : { state: 'tenant', tenantId, host, resolver: name, ...place }
     }
   }
 
-  return resolveUnmatched(host, options)
+  return resolveUnmatched(host, directory)
 }
 
-/**
- * The tenant with the given id: its entry in `options.tenants`, or a tenant
- * with no data when the id is not listed. The result is frozen and shared by
- * all requests.
- */
-export function getTenantById(id: string, options: ResolvedTenancyOptions): Readonly<Tenant> {
-  return (options.tenants && getTenantMap(options.tenants).get(id)) || deepFreeze({ id, public: {}, private: {} } as Tenant)
+/** ID references only select configured snapshots. */
+export function getTenantById(id: string, options: ResolvedTenancyOptions): Readonly<Tenant> | null {
+  return options.index.byId.get(id) ?? null
 }
 
-/**
- * The tenants of `options.tenants`, in the order they are listed, or `null`
- * without a list. The tenants are those that requests resolve to, frozen and
- * shared, in a frozen array of its own.
- */
-export function getTenantList(options: Pick<ResolvedTenancyOptions, 'tenants'>): readonly Readonly<Tenant>[] | null {
-  return options.tenants ? Object.freeze([...getTenantMap(options.tenants).values()]) : null
+export function getTenantList(options: ResolvedTenancyOptions): readonly Readonly<Tenant>[] | null {
+  return options.index.list
+}
+
+/** A bare result from lookup, header or wildcard resolution. */
+export function bareTenant(id: string, primary?: TenantAddress): Readonly<Tenant> {
+  return deepFreeze({ id, public: {}, private: {}, ...(primary && { primary }) } as Tenant)
 }
 
 /** The part of a tenant that is safe to send to the browser. */
 export function toPublicTenant(tenant: Tenant): PublicTenant {
   return { id: tenant.id, public: structuredClone(tenant.public) }
-}
-
-export function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value)
-    for (const child of Object.values(value))
-      deepFreeze(child)
-  }
-  return value
 }

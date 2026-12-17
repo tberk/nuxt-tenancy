@@ -44,7 +44,7 @@ const cache: DevtoolsCacheStats = {
 }
 
 function response(requests: DevtoolsRequest[] = [unknown, request()], rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
-  return { version: 1, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
+  return { version: 2, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
 }
 
 describe('formatTime and formatDuration', () => {
@@ -391,7 +391,7 @@ describe('useRequests', () => {
   })
 
   it('reports another version of the module', async () => {
-    const { problem, data, scope } = connect(server(response([], { version: 2 as never })).fetch)
+    const { problem, data, scope } = connect(server(response([], { version: 0 as never })).fetch)
     await vi.advanceTimersByTimeAsync(0)
     expect(problem.value).toBe('version')
     expect(data.value).toBeNull()

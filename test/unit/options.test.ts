@@ -6,7 +6,8 @@ describe('resolveOptions', () => {
     expect(resolveOptions()).toEqual({
       rootDomains: [],
       resolvers: ['customDomain', 'subdomain'],
-      customDomains: {},
+      wildcardSubdomains: false,
+      index: { byId: new Map(), byHost: new Map(), list: null },
       tenants: null,
       ignorePaths: [],
       unknownHost: '404',
@@ -20,33 +21,20 @@ describe('resolveOptions', () => {
     })
   })
 
-  it('normalises hosts and deduplicates lists', () => {
-    const resolved = resolveOptions({
-      rootDomains: ['Example.com', 'example.com.', 'localhost'],
+  it('normalises roots and deduplicates paths and resolvers', () => {
+    expect(resolveOptions({
+      rootDomains: ['Example.COM.', 'localhost'],
       resolvers: ['subdomain', 'subdomain'],
-      customDomains: { 'ACME.io.': 'acme' },
-      tenants: ['acme', 'acme'],
       ignorePaths: ['/healthz', '/healthz'],
-    })
-    expect(resolved).toEqual({
+    })).toMatchObject({
       rootDomains: ['example.com', 'localhost'],
       resolvers: ['subdomain'],
-      customDomains: { 'acme.io': 'acme' },
-      tenants: [{ id: 'acme', public: {}, private: {} }],
       ignorePaths: ['/healthz'],
-      unknownHost: '404',
-      tenantHeader: 'x-tenant-id',
-      trustForwardedHost: false,
-      trustForwardedProto: false,
-      siteConfig: true,
-      apexSubdomains: ['www'],
-      reservedSubdomains: [],
-      redirectToPrimaryHost: false,
     })
   })
 
   it('normalises apex and reserved subdomains', () => {
-    const resolved = resolveOptions({ apexSubdomains: [' WWW ', 'www'], reservedSubdomains: ['app', 'Admin'] })
+    const resolved = resolveOptions({ apexSubdomains: ['WWW'], reservedSubdomains: ['app', 'Admin'] })
     expect(resolved.apexSubdomains).toEqual(['www'])
     expect(resolved.reservedSubdomains).toEqual(['app', 'admin'])
     expect(resolveOptions({ apexSubdomains: [] }).apexSubdomains).toEqual([])
@@ -89,16 +77,17 @@ describe('resolveOptions', () => {
 
   it('normalises both tenant data containers', () => {
     expect(resolveOptions({
+      rootDomains: ['localhost'],
       tenants: ['acme', { id: 'globex', public: { name: 'Globex' }, private: { plan: 'pro' } }],
     }).tenants).toEqual([
-      { id: 'acme', public: {}, private: {} },
-      { id: 'globex', public: { name: 'Globex' }, private: { plan: 'pro' } },
+      { id: 'acme', addresses: [{ subdomain: 'acme' }], public: {}, private: {} },
+      { id: 'globex', addresses: [{ subdomain: 'globex' }], public: { name: 'Globex' }, private: { plan: 'pro' } },
     ])
   })
 
   it('treats undefined address fields as absent in config', () => {
     const tenants = [{ id: 'acme', primary: undefined, addresses: undefined }]
-    expect(resolveOptions({ tenants }).tenants).toStrictEqual([{ id: 'acme', public: {}, private: {} }])
+    expect(resolveOptions({ rootDomains: ['localhost'], tenants }).tenants).toStrictEqual([{ id: 'acme', addresses: [{ subdomain: 'acme' }], public: {}, private: {} }])
   })
 
   it('keeps an explicitly empty resolver list', () => {
@@ -108,10 +97,9 @@ describe('resolveOptions', () => {
   it.each([
     ['a malformed root domain', { rootDomains: ['exa mple.com'] }, /"rootDomains" entry "exa mple.com" is not a valid host/],
     ['a root domain with a port', { rootDomains: ['localhost:3000'] }, /must not include a port/],
-    ['a malformed custom domain', { customDomains: { 'http://acme.io': 'acme' } }, /"customDomains" entry/],
-    ['a custom domain with a port', { customDomains: { 'acme.io:443': 'acme' } }, /must not include a port/],
-    ['an empty tenant id', { customDomains: { 'acme.io': ' ' } }, /empty tenant id/],
-    ['conflicting custom domains', { customDomains: { 'acme.io': 'acme', 'ACME.io': 'other' } }, /both "acme" and "other"/],
+    ['unsupported default address', { defaultAddress: 'acme' }, /defaultAddress.*first entry/],
+    ['removed domain map', { customDomains: { 'acme.io': 'acme' } }, /Remove "customDomains".*"addresses"/],
+    ['duplicate roots', { rootDomains: ['localhost', 'LocalHost.'] }, /rootDomains.*rootDomains/],
     ['an unknown resolver', { resolvers: ['cookie'] }, /Unknown resolver "cookie"/],
     ['a tenant header that is not a header name', { tenantHeader: 'x tenant' }, /"tenantHeader" must be a header name/],
     ['an empty tenant header', { tenantHeader: '' }, /"tenantHeader" must be a header name/],
@@ -130,8 +118,8 @@ describe('resolveOptions', () => {
     ['wildcard without roots', { wildcardSubdomains: true }, /requires a root/],
     ['wildcard with a list', { wildcardSubdomains: true, rootDomains: ['localhost'], tenants: [] }, /cannot be combined/],
     ['wildcard with lookup', { wildcardSubdomains: true, rootDomains: ['localhost'], resolvers: ['lookup'] }, /cannot be combined/],
-    ['a tenant with data listed twice', { tenants: ['acme', { id: 'acme' }] }, /lists "acme" more than once/],
-    ['a tenant listed again after its data', { tenants: [{ id: 'acme' }, 'acme'] }, /lists "acme" more than once/],
+    ['a tenant with data listed twice', { rootDomains: ['localhost'], tenants: ['acme', { id: 'acme' }] }, /"acme".*tenants\[0\].*tenants\[1\]/],
+    ['a tenant listed again after its data', { rootDomains: ['localhost'], tenants: [{ id: 'acme' }, 'acme'] }, /"acme".*tenants\[0\].*tenants\[1\]/],
     ['a tenant list that is not a list', { tenants: 'acme' }, /must be a list/],
     ['a relative ignore path', { ignorePaths: ['healthz'] }, /must start with "\/"/],
     ['an unknown unknownHost mode', { unknownHost: 'redirect' }, /"unknownHost" must be one of: 404, continue/],
@@ -143,35 +131,14 @@ describe('resolveOptions', () => {
 })
 
 describe('getOptionWarnings', () => {
-  it('has nothing to say about a working setup', () => {
-    expect(getOptionWarnings(resolveOptions({ rootDomains: ['example.com'] }))).toEqual([])
+  it('warns when there is no tenant source', () => {
+    for (const tenants of [undefined, []])
+      expect(getOptionWarnings(resolveOptions({ rootDomains: ['example.com'], tenants }))).toEqual([expect.stringContaining('No tenant source')])
   })
 
-  it('warns when the subdomain resolver has no root domains', () => {
-    expect(getOptionWarnings(resolveOptions({ customDomains: { 'acme.io': 'acme' } })))
-      .toEqual([expect.stringContaining('"rootDomains" is empty')])
-  })
-
-  it('warns about tenant ids that cannot be subdomains', () => {
-    expect(getOptionWarnings(resolveOptions({ rootDomains: ['example.com'], tenants: ['acme', 'Big Co'] })))
-      .toEqual([expect.stringContaining('Big Co')])
-  })
-
-  it('warns about tenant ids that an apex or reserved subdomain hides', () => {
-    expect(getOptionWarnings(resolveOptions({ rootDomains: ['example.com'], reservedSubdomains: ['app'], tenants: ['acme', 'www', 'app'] })))
-      .toEqual([expect.stringContaining('so the "subdomain" resolver never matches them: www, app')])
-  })
-
-  it('warns about custom domains mapped to tenants that are not listed', () => {
-    expect(getOptionWarnings(resolveOptions({
-      rootDomains: ['example.com'],
-      customDomains: { 'acme.io': 'acme', 'initech.io': 'initech' },
-      tenants: ['acme'],
-    }))).toEqual([expect.stringContaining('not in "tenants", so they have no tenant data: initech')])
-  })
-
-  it('warns when nothing can resolve', () => {
-    expect(getOptionWarnings(resolveOptions({ resolvers: [] })))
-      .toEqual([expect.stringContaining('every request is an unknown host')])
+  it('accepts explicit wildcard, lookup and exact-only installations', () => {
+    expect(getOptionWarnings(resolveOptions({ rootDomains: ['localhost'], wildcardSubdomains: true }))).toEqual([])
+    expect(getOptionWarnings(resolveOptions({}, true))).toEqual([])
+    expect(getOptionWarnings(resolveOptions({ tenants: [{ id: 'org_1', addresses: [{ domain: 'acme.io' }] }] }))).toEqual([])
   })
 })

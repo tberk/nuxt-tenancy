@@ -95,8 +95,8 @@ describe('server context', async () => {
 
   describe('getTenants', () => {
     const listed = [
-      { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' }, private: { secret: 'acme-server-only-secret' } },
-      { id: 'globex', public: {}, private: {} },
+      { id: 'acme', primary: { subdomain: 'acme' }, public: { name: 'Acme Corp', color: '#e11d48' }, private: { secret: 'acme-server-only-secret' } },
+      { id: 'globex', primary: { subdomain: 'globex' }, public: {}, private: {} },
     ]
 
     it('lists the tenants of the option, in order, to every host alike', async () => {

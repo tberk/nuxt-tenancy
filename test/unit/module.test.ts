@@ -42,11 +42,7 @@ describe('getDefaultResolvers', () => {
     expect(getDefaultResolvers({ lookup: false })).toEqual(['customDomain', 'subdomain'])
   })
 
-  it('runs the lookup resolver after the built-in ones with a tenants list', () => {
-    expect(getDefaultResolvers({ lookup: true, tenants: ['acme'] })).toEqual(['customDomain', 'subdomain', 'lookup'])
-  })
-
-  it('leaves subdomain to the lookup resolver without a tenants list', () => {
-    expect(getDefaultResolvers({ lookup: true })).toEqual(['customDomain', 'lookup'])
+  it('runs lookup after both configured address kinds', () => {
+    expect(getDefaultResolvers({ lookup: true })).toEqual(['customDomain', 'subdomain', 'lookup'])
   })
 })

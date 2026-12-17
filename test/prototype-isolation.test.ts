@@ -107,7 +107,7 @@ function target(route: string, phase: string, variant: Variant = {}) {
     const res = await request(extra)
     check(res, !!previous)
     const trace = await control('trace')
-    const hit = [...(owner === 'reserved' ? [] : ['lookup']), 'resolved', 'middleware', 'key', 'read']
+    const hit = [...(host === 'localhost' || owner === 'reserved' ? [] : ['lookup']), 'resolved', 'middleware', 'key', 'read']
     const operation = variant.cookie ?? 'write'
     expect(trace, path).toEqual(previous ? hit : [...hit, 'fill', ...(!api && !payload ? ['render'] : []), operation])
     if (previous) {

@@ -4,10 +4,10 @@ import type { RequestEvent } from 'nuxt/server'
 import tenantResolver from '#nuxt-tenancy/resolver'
 // The development override in `nuxt dev`, or `null` in a production build.
 import devOverride from '#nuxt-tenancy/override'
-import { normalizeHost } from '../shared/host'
+import { normalizeHost, requestProtocol } from '../shared/host'
 import { TenancyConfigError } from '../shared/options'
 import type { TenancyOverride } from '../shared/override'
-import { getHostPlace, getPathRoot, getRequestHost, getTenantById, isApexLabel, matchHost, resolveUnmatched, runResolver } from '../shared/resolve'
+import { bareTenant, getHostPlace, getPathRoot, getRequestHost, getTenantById, matchDirectory, resolveUnmatched, runResolver } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, TenancyResolvedContext, TenancyUnknownContext, Tenant } from '../shared/types'
 import { createTenantLookup } from './lookup'
 import type { LookedUpTenant, TenantCacheStats, TenantCacheTarget, TenantLookup } from './lookup'
@@ -87,7 +87,8 @@ export interface Resolved {
  */
 export function readRequestHost(event: RequestEvent, options: ResolvedTenancyOptions): string | null {
   try {
-    return getRequestHost(getHeaders(event), options)
+    const headers = getHeaders(event)
+    return requestProtocol(headers, options, 'http') ? getRequestHost(headers, options) : null
   }
   catch {
     return null
@@ -118,11 +119,8 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
   if (!host)
     return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null, rawHost: null }
 
-  const match = matchHost(host, options.rootDomains)
-  // `www` and reserved subdomains are never tenants, so neither the
-  // `subdomain` resolver nor the lookup resolver is asked about them.
-  const apexLabel = match.subdomain && isApexLabel(match.subdomain, options) ? match.subdomain : null
-  // Where the host sits under the root domains, for a tenant's resolution.
+  const directory = matchDirectory(host, options)
+  const { match } = directory
   const place = getHostPlace(match)
 
   const input = {
@@ -132,7 +130,7 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
 
   for (const name of options.resolvers) {
     if (name === 'lookup') {
-      if (apexLabel) {
+      if (directory.state !== 'unknown') {
         trace?.step(name)
         continue
       }
@@ -141,7 +139,7 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
         : await getLookup().lookup(host, event, match)
       if (found === null)
         continue
-      const tenant = typeof found === 'string' ? getTenantById(found, options) : found
+      const tenant = typeof found === 'string' ? getTenantById(found, options) ?? bareTenant(found) : found
       return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, ...place }, tenant, rawHost }
     }
     if (name === 'path') {
@@ -158,7 +156,7 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
       // lookup resolver says whether the segment is a tenant.
       let found: LookedUpTenant | null
       if (options.tenants) {
-        found = runResolver(name, host, options, input)
+        found = runResolver(name, host, options, input, directory)
         trace?.step(name, found)
       }
       else {
@@ -168,16 +166,20 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
       }
       if (found === null)
         continue
-      const tenant = typeof found === 'string' ? getTenantById(found, options) : found
+      const tenant = typeof found === 'string' ? getTenantById(found, options) ?? bareTenant(found) : found
       return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, ...place, pathPrefix }, tenant, rawHost }
     }
-    const id = runResolver(name, host, options, input)
+    const id = runResolver(name, host, options, input, directory)
     trace?.step(name, id)
-    if (id !== null)
-      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place }, tenant: getTenantById(id, options), rawHost }
+    if (id !== null) {
+      const tenant = name !== 'header' && directory.state === 'tenant'
+        ? directory.tenant
+        : getTenantById(id, options) ?? bareTenant(id)
+      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place }, tenant, rawHost }
+    }
   }
 
-  return { tenancy: resolveUnmatched(host, options, match), tenant: null, rawHost }
+  return { tenancy: resolveUnmatched(host, directory), tenant: null, rawHost }
 }
 
 /**
@@ -189,7 +191,7 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
  */
 export async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions, path: string | null, override: TenancyOverride | null = devOverride?.read(event) ?? null, trace?: ResolutionTrace | null): Promise<Resolved> {
   const rawHost = readRequestHost(event, options)
-  if (!override)
+  if (!override || !normalizeHost(rawHost))
     return resolveHost(event, options, rawHost, path, undefined, trace)
   const result = await resolveHost(event, options, override.host ?? rawHost, path, override.header, trace)
   return { ...result, tenancy: { ...result.tenancy, overridden: { host: normalizeHost(rawHost) } }, rawHost }

@@ -3,8 +3,8 @@ import type { RequestEvent } from 'nuxt/schema'
 /**
  * A resolver, tried in the order given:
  *
- * - `customDomain`: looks the host up in `customDomains`.
- * - `subdomain`: takes a single label directly under a root domain.
+ * - `customDomain`: matches an exact domain in a tenant’s addresses.
+ * - `subdomain`: matches a configured label or an explicit wildcard.
  * - `header`: reads the tenant id from the `tenantHeader` request header.
  *   Clients can set any header, so enable it only behind a proxy that
  *   overwrites it.
@@ -34,10 +34,9 @@ export type ModuleOptions = CommonOptions & (
 
 interface CommonOptions {
   /**
-   * Domains the app is served from. A request to one of them is the apex,
-   * which has no tenant; a request to a subdomain of one of them can resolve a
-   * tenant with the `subdomain` resolver, and a request to a path below one of
-   * them with the `path` resolver.
+   * A root is the apex unless registered as an exact tenant domain.
+   * Each relative tenant address expands under every root. A root alone
+   * supplies no tenants.
    *
    * @example ['example.com', 'localhost']
    */
@@ -50,14 +49,6 @@ interface CommonOptions {
    * has a `server/tenancy.ts` file
    */
   resolvers?: TenantResolverName[]
-
-  /**
-   * Hosts mapped to tenant ids, tried by the `customDomain` resolver. Map a
-   * root domain here to make its apex a tenant.
-   *
-   * @example { 'acme.io': 'acme' }
-   */
-  customDomains?: Record<string, string>
 
   /**
    * The request header the `header` resolver reads the tenant id from. Only
@@ -300,13 +291,27 @@ export type BareTenantId<Fields = TenantFields> = Empty extends Fields ? string 
 /** A configured tenant. Only data-free definitions can use ID shorthand. */
 export type TenantDefinition = BareTenantId | ConfiguredTenantInput
 
+export interface ConfiguredTenant extends Omit<Tenant, 'primary'> {
+  addresses: TenantAddresses
+}
+
+export type StaticTenant = Readonly<Tenant & { primary: TenantAddress }>
+
+export interface TenantIndex {
+  byId: ReadonlyMap<string, StaticTenant>
+  byHost: ReadonlyMap<string, { tenant: StaticTenant, address: TenantAddress }>
+  list: readonly Readonly<Tenant>[] | null
+}
+
 /** Options after validation: hosts normalised and lists deduplicated. */
 export interface ResolvedTenancyOptions {
   rootDomains: string[]
   resolvers: TenantResolverName[]
-  customDomains: Record<string, string>
-  /** Known tenants with their data, or `null` when any subdomain is a tenant. */
-  tenants: Tenant[] | null
+  wildcardSubdomains: boolean
+  /** Serializable records in declaration order. */
+  tenants: ConfiguredTenant[] | null
+  /** Compiled separately at build time and on the server. */
+  index: TenantIndex
   ignorePaths: string[]
   unknownHost: UnknownHostMode
   tenantHeader: string
@@ -343,7 +348,7 @@ export type Tenancy
     rootDomain?: string
     /**
      * The single label under the root domain, such as `acme` for
-     * `acme.example.com`. With the `subdomain` resolver it is the tenant id.
+     * `acme.example.com`. It can differ from the tenant ID.
      * Left out on the root domain itself, for a host more than one label
      * below it, and for a host outside the root domains.
      */

@@ -15,7 +15,7 @@ describe('runWithTenant', () => {
       const outer = getContextTenant()
       expect(outer).toStrictEqual({ id: 'acme', public: {}, private: {}, primary })
       runWithTenant({ id: 'globex', addresses: [{ subdomain: 'globex' }], primary: undefined }, () => {
-        expect(getContextTenant()?.id).toBe('globex')
+        expect(getContextTenant()).toStrictEqual({ id: 'globex', public: {}, private: {}, primary: { subdomain: 'globex' } })
       })
       expect(getContextTenant()).toBe(outer)
     })

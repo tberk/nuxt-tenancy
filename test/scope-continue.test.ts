@@ -40,8 +40,8 @@ describe('the tenancy route rule with unknownHost: continue', async () => {
     }
   })
 
-  it('treats a malformed host like any unknown host', async () => {
-    expect((await fetchWithHost('/api/both', 'acme..localhost')).status).toBe(200)
+  it('denies malformed authorities even on unscoped routes', async () => {
+    expect((await fetchWithHost('/api/both', 'acme..localhost')).status).toBe(404)
     expect((await fetchWithHost('/api/tenant', 'acme..localhost')).status).toBe(404)
   })
 

@@ -100,7 +100,7 @@ A server middleware resolves the tenant before any route runs. Server code reads
     modules: ['nuxt-tenancy'],
     tenancy: {
       rootDomains: ['example.com'],
-      customDomains: { 'globex.io': 'globex' },
+      tenants: ['acme', { id: 'globex', addresses: [{ domain: 'globex.io' }, { subdomain: 'globex' }] }],
     },
   })
   ```

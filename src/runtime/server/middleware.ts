@@ -119,7 +119,7 @@ export default defineEventHandler(async (event) => {
   // Only HTTP and HTTPS are valid, including on an in-process request.
   if (options.trustForwardedProto) {
     const proto = readHeader(event, 'x-forwarded-proto')
-    if (proto !== 'http' && proto !== 'https')
+    if (proto === null)
       dispatcher.setRequestHeader(event, 'x-forwarded-proto', getURL(event)?.protocol === 'https:' ? 'https' : 'http')
   }
   const usesPath = options.resolvers.includes('path')
@@ -222,7 +222,7 @@ export default defineEventHandler(async (event) => {
   // without the prefix. An unknown host that gets a 404 either way keeps the
   // one below, after its hook.
   const dispatched = result.tenancy.state === 'tenant' && !!result.tenancy.pathPrefix && !isErrorPage
-  const rejected = result.tenancy.state === 'unknown' && options.unknownHost === '404'
+  const rejected = result.tenancy.state === 'unknown' && (options.unknownHost === '404' || result.tenancy.reason === 'malformed-host')
   const outOfScope = !dispatched && !rejected && checkScope(event, result.tenancy, url, recording)
   if (rejected)
     recording?.outcome('unknown-host')
@@ -257,7 +257,7 @@ export default defineEventHandler(async (event) => {
 
   await runHook(event, result.tenancy, result.tenant, isErrorPage)
 
-  if (result.tenancy.state === 'unknown' && options.unknownHost === '404' && !isErrorPage)
+  if (rejected && !isErrorPage)
     throw createError({ status: 404, statusText: 'Unknown Host' })
 })
 
