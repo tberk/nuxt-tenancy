@@ -3,7 +3,7 @@ import type { RequestEvent } from 'nuxt/server'
 import type { TenancyOverride } from '../../../../src/runtime/shared/override'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { callTenancyHook, resolveRequest } from '../../../../src/runtime/server/resolver'
-import { isInScope, stripBase } from '../../../../src/runtime/shared/scope'
+import { getScopePath, isInScope, stripBase } from '../../../../src/runtime/shared/scope'
 import { trace } from './state'
 
 // Prototype just the first middleware for this fixed-base, lookup-only app.
@@ -23,7 +23,7 @@ export async function admit(event: RequestEvent, override?: TenancyOverride | nu
   const unknown = tenancy.state === 'unknown'
   if (unknown)
     await callTenancyHook(event, tenancy, tenant)
-  const rule = matchRouteRules(path, event.req.method)
+  const rule = matchRouteRules(getScopePath(path), event.req.method)
   if ((unknown && options.unknownHost === '404') || !isInScope(rule.tenancy, tenancy))
     return new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
 
