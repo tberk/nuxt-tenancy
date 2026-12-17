@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { defineEventHandler, getCookie, getRouteRules, useRuntimeConfig } from 'nuxt/server'
+import type { RequestEvent } from 'nuxt/server'
 import dispatcher from '#nuxt-tenancy/dispatch'
 import { deserializeOverride, OVERRIDE_COOKIE } from '../../../../src/runtime/shared/override'
 import { getOptions } from '../../../../src/runtime/server/options'
@@ -18,7 +19,7 @@ function getKey(event: { context: object }) {
   return key
 }
 
-export default defineEventHandler(async (event) => {
+export async function partition(event: RequestEvent, authorize = admit) {
   const { headers, method } = event.req
   const url = new URL(event.req.url)
   // Observe a local dispatch before it gets any header sanitation.
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
   remove('x-nuxt-tenancy-override')
   // Reuse the cookie format without creating the 0.6 synthetic header.
   const override = import.meta.dev ? deserializeOverride(getCookie(event, OVERRIDE_COOKIE)) : null
-  const denied = await admit(event, override)
+  const denied = await authorize(event, override)
   if (denied)
     return denied
 
@@ -67,4 +68,6 @@ export default defineEventHandler(async (event) => {
     cache.getKey = getKey
   }
   event.context.publicVary = import.meta.dev ? [...varies, 'cookie'] : varies
-})
+}
+
+export default defineEventHandler(event => partition(event))
