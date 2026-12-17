@@ -18,7 +18,21 @@ import type { RequestEvent } from 'nuxt/schema'
 export type TenantResolverName = 'customDomain' | 'subdomain' | 'header' | 'lookup' | 'path'
 
 /** Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`. */
-export interface ModuleOptions {
+export type ModuleOptions = CommonOptions & (
+  | {
+    /** Configured tenants. Put browser-safe data under public and server-only data under private. */
+    tenants?: readonly TenantDefinition[]
+    wildcardSubdomains?: false
+  }
+  | (Empty extends TenantFields ? {
+    /** Wildcard tenants have no application data. */
+    wildcardSubdomains: true
+    rootDomains: [string, ...string[]]
+    tenants?: never
+  } : never)
+)
+
+interface CommonOptions {
   /**
    * Domains the app is served from. A request to one of them is the apex,
    * which has no tenant; a request to a subdomain of one of them can resolve a
@@ -44,19 +58,6 @@ export interface ModuleOptions {
    * @example { 'acme.io': 'acme' }
    */
   customDomains?: Record<string, string>
-
-  /**
-   * Known tenants, as ids or as objects with tenant data. When set, the
-   * `subdomain` resolver only accepts these, and any other subdomain is an
-   * unknown host. When left out, any single-label subdomain of a root domain
-   * is a tenant.
-   *
-   * Fields under `public` reach the browser through `useTenant()`. Every other
-   * field stays on the server, like private runtime config.
-   *
-   * @example ['acme', { id: 'globex', public: { name: 'Globex' }, plan: 'pro' }]
-   */
-  tenants?: TenantDefinition[]
 
   /**
    * The request header the `header` resolver reads the tenant id from. Only
@@ -207,21 +208,21 @@ export type UnknownHostMode = '404' | 'continue'
 export interface TenantPublicData {}
 
 /**
- * Server-only tenant data, on the top level of the tenant next to `id`.
+ * Server-only tenant data under `tenant.private`.
  * Never serialised into the page payload. Empty by default: declare your
  * fields by augmenting the interface.
  *
  * @example
  * ```ts
  * declare module '#tenancy' {
- *   interface TenantData {
+ *   interface TenantPrivateData {
  *     plan: 'free' | 'pro'
  *   }
  * }
  * ```
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface TenantData {}
+export interface TenantPrivateData {}
 
 /**
  * Site config of a tenant, in its `site` field. With `nuxt-site-config`
@@ -255,33 +256,43 @@ export interface TenantSiteConfig {
   [key: string]: unknown
 }
 
-/**
- * The tenant a request belongs to, as server code sees it: the id, the public
- * part and any server-only fields.
- */
-export type Tenant = TenantData & {
-  /** The tenant id. */
-  id: string
-  /** Data that is safe to send to the browser. */
-  public: TenantPublicData
-  /** Site config for `nuxt-site-config`, applied to the tenant's requests. */
-  site?: TenantSiteConfig
-}
+/** An exact hostname or one label relative to the configured roots. */
+export type TenantAddress
+  = | { domain: string, subdomain?: never }
+    | { subdomain: string, domain?: never }
 
-/** The part of a tenant that reaches the browser, as `useTenant()` returns it. */
+export type TenantAddresses = readonly [TenantAddress, ...TenantAddress[]]
+
+/** The only tenant fields exposed by useTenant(). */
 export interface PublicTenant {
-  /** The tenant id. */
   id: string
-  /** Data that is safe to send to the browser. */
   public: TenantPublicData
 }
 
-/** A tenant in the `tenants` option: an id, or an id with tenant data. */
-export type TenantDefinition = string | (TenantData & {
-  id: string
-  public?: TenantPublicData
+/** Server snapshot. Both data containers are always present. */
+export interface Tenant extends PublicTenant {
+  private: TenantPrivateData
   site?: TenantSiteConfig
-})
+  primary?: TenantAddress
+}
+
+type Empty = Record<never, never>
+
+// Each container is optional exactly when an empty object satisfies its
+// augmentation. Check the two independently so mocks need only public data.
+type DataField<Key extends string, Data> = Empty extends Data
+  ? { [K in Key]?: Data & object }
+  : { [K in Key]: Data }
+
+export type PublicFields = DataField<'public', TenantPublicData>
+
+type TenantFields = PublicFields & DataField<'private', TenantPrivateData>
+
+export type TenantInput = { id: string, site?: TenantSiteConfig } & TenantFields
+export type BareTenantId<Fields = TenantFields> = Empty extends Fields ? string : never
+
+/** A configured tenant. Only data-free definitions can use ID shorthand. */
+export type TenantDefinition = BareTenantId | (TenantInput & { addresses?: TenantAddresses })
 
 /** Options after validation: hosts normalised and lists deduplicated. */
 export interface ResolvedTenancyOptions {

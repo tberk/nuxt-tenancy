@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./.nuxt/tsconfig.node.json" },
+    { "path": "./.nuxt/tsconfig.app.json" },
+    { "path": "./.nuxt/tsconfig.server.json" },
+    { "path": "./variants/tsconfig.optional.json" },
+    { "path": "./variants/tsconfig.public.json" },
+    { "path": "./variants/tsconfig.private.json" }
+  ]
+}

@@ -165,7 +165,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Server-only tenant data
 
   #description
-  Fields under `public` reach the browser. Everything else, such as a plan or a database URL, stays on the server and never enters the page payload.
+  Fields under `public` reach the browser. Keep server-only data such as a database URL under `private`.
   :::
 
   :::u-page-feature

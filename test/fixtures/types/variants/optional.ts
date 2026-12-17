@@ -1,0 +1,23 @@
+import type { ModuleOptions, Tenant, TenantDefinition, TenantLookupResult } from 'nuxt-tenancy'
+import { mockTenant } from 'nuxt-tenancy/test-utils/runtime'
+
+declare module '#tenancy' {
+  interface TenantPublicData { name?: string }
+  interface TenantPrivateData { plan?: 'free' | 'pro' }
+}
+
+const tenants = ['acme', { id: 'globex' }, { id: 'other', private: { plan: 'free' } }] as const satisfies readonly TenantDefinition[]
+defineNuxtConfig({ tenancy: { tenants } })
+defineNuxtConfig({ tenancy: { rootDomains: ['localhost'], wildcardSubdomains: true } })
+// @ts-expect-error wildcard mode needs at least one root
+void ({ rootDomains: [], wildcardSubdomains: true } satisfies ModuleOptions)
+// @ts-expect-error wildcard mode and lists cannot be combined
+defineNuxtConfig({ tenancy: { rootDomains: ['localhost'], wildcardSubdomains: true, tenants } })
+'acme' satisfies TenantLookupResult
+mockTenant('acme')
+mockTenant({ id: 'acme' })
+declare const tenant: Tenant
+tenant.public.name?.toUpperCase()
+tenant.private.plan?.toUpperCase()
+// @ts-expect-error optional data still has a type
+void ({ id: 'acme', private: { plan: 'trial' } } satisfies TenantDefinition)

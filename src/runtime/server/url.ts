@@ -30,7 +30,7 @@ export async function primaryOrigin(event: RequestEvent, options: ResolvedTenanc
 }
 
 /** A tenant's HTTP(S) origin, or null without an unambiguous, verified host. */
-export async function getTenantUrl(input: TenantDefinition, event: TenancyEvent, rootDomain?: string): Promise<string | null> {
+export async function getTenantUrl(input: string | TenantDefinition, event: TenancyEvent, rootDomain?: string): Promise<string | null> {
   const options = getOptions()
   const tenant = typeof input === 'string' ? getTenantById(input, options) : input
   const { id } = tenant

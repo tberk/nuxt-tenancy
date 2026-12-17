@@ -24,7 +24,7 @@ describe('lookup resolver', async () => {
     const res = await fetchWithHost('/api/tenant', 'initech.localhost')
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({
-      tenant: { id: 'initech', public: { name: 'Initech' }, secret: 'initech-server-only-secret' },
+      tenant: { id: 'initech', public: { name: 'Initech' }, private: { secret: 'initech-server-only-secret' } },
       tenancy: { state: 'tenant', tenantId: 'initech', host: 'initech.localhost', resolver: 'lookup', rootDomain: 'localhost', subdomain: 'initech' },
     })
   })

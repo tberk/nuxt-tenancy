@@ -1,7 +1,7 @@
-import type { PublicTenant, Tenancy, TenancyState, TenantPublicData, TenantResolverName } from '../shared/types'
+import type { BareTenantId, PublicFields, PublicTenant, Tenancy, TenancyState, TenantPublicData, TenantResolverName } from '../shared/types'
 
 /** A tenant for `mockTenant`: its id, or its id and public data. */
-export type MockTenantInput = string | { id: string, public?: TenantPublicData }
+export type MockTenantInput = BareTenantId<PublicFields> | ({ id: string } & PublicFields)
 
 /**
  * Fields of the resolution that `mockTenant` sets, as `useTenancy()` returns

@@ -14,6 +14,6 @@ const { data } = await useFetch('/api/tenant')
     Tenant: <code>{{ tenant?.id ?? 'none' }}</code><br>
     Resolver: <code>{{ tenancy?.state === 'tenant' ? tenancy.resolver : 'none' }}</code><br>
     Reserved subdomain: <code>{{ tenancy?.state === 'apex' && tenancy.reserved ? 'yes' : 'no' }}</code><br>
-    Plan (server-only): <code>{{ data?.tenant?.plan ?? 'none' }}</code>
+    Plan (from API): <code>{{ data?.plan ?? 'none' }}</code>
   </p>
 </template>

@@ -78,9 +78,9 @@ describe('the recorder of the Requests view', () => {
     const found = await recording.lookup('lookup', async (report) => {
       report('store')
       clock.elapsed += 42.26
-      return { id: 'hooli', public: {} }
+      return { id: 'hooli', public: {}, private: {} }
     })
-    expect(found).toEqual({ id: 'hooli', public: {} })
+    expect(found).toEqual({ id: 'hooli', public: {}, private: {} })
     const none = await recording.lookup('path', async (report) => {
       report('memory')
       return null

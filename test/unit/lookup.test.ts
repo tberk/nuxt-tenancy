@@ -55,22 +55,28 @@ describe('createTenantLookup', () => {
   })
 
   it('returns a frozen copy of a tenant with data', async () => {
-    const row = { id: 'acme', public: { name: 'Acme', theme: { color: 'red' } }, plan: 'pro' }
+    const row = { id: 'acme', public: { name: 'Acme', theme: { color: 'red' } }, private: { plan: 'pro' } }
     const { lookup } = createTenantLookup(() => row)
     const tenant = await lookup('acme.io', event)
     expect(tenant).toEqual(row)
     expect(tenant).not.toBe(row)
     expect(Object.isFrozen(tenant)).toBe(true)
     expect(Object.isFrozen((tenant as typeof row).public.theme)).toBe(true)
+    expect(Object.isFrozen((tenant as typeof row).private)).toBe(true)
+    expect(Object.isFrozen(row.private)).toBe(false)
     expect(Object.isFrozen(row)).toBe(false)
   })
 
-  it('adds an empty public part to a tenant without one', async () => {
+  it('fills omitted public and private data', async () => {
     const { lookup } = createTenantLookup(() => ({ id: 'acme' }))
-    expect(await lookup('acme.io', event)).toEqual({ id: 'acme', public: {} })
+    expect(await lookup('acme.io', event)).toEqual({ id: 'acme', public: {}, private: {} })
   })
 
   it.each([
+    ['an implicit miss', undefined],
+    ['private data that is null', { id: 'acme', private: null }],
+    ['private data that is a list', { id: 'acme', private: [] }],
+    ['a misplaced field', { id: 'acme', plan: 'pro' }],
     ['an empty id', ' '],
     ['a number', 42],
     ['an object without an id', { public: {} }],
@@ -301,7 +307,7 @@ describe('createTenantLookup', () => {
 
     it('drops every host and path of a tenant id', async () => {
       const resolve = vi.fn((host: string, _event: unknown, match: { path: string | null }) =>
-        host === 'globex.io' ? { id: 'globex' } : match.path === 'acme' || host.startsWith('acme') ? { id: 'acme', public: {} } : null)
+        host === 'globex.io' ? { id: 'globex' } : match.path === 'acme' || host.startsWith('acme') ? { id: 'acme', public: {}, private: {} } : null)
       const lookup = createTenantLookup({ resolve })
       await lookup.lookup('acme.io', event)
       await lookup.lookup('acme.example.com', event)
@@ -383,13 +389,13 @@ describe('createTenantLookup', () => {
 
     it('shares tenants between instances', async () => {
       const store = memoryStore()
-      const resolve = vi.fn(() => ({ id: 'acme', public: { name: 'Acme' }, plan: 'pro' }))
+      const resolve = vi.fn(() => ({ id: 'acme', public: { name: 'Acme' }, private: { plan: 'pro' } }))
       const one = createTenantLookup({ resolve, cache: { store } })
       const two = createTenantLookup({ resolve, cache: { store: () => store } })
       expect(await one.lookup('acme.io', event)).toMatchObject({ id: 'acme' })
       await flush()
       const tenant = await two.lookup('acme.io', event)
-      expect(tenant).toEqual({ id: 'acme', public: { name: 'Acme' }, plan: 'pro' })
+      expect(tenant).toEqual({ id: 'acme', public: { name: 'Acme' }, private: { plan: 'pro' } })
       expect(Object.isFrozen(tenant)).toBe(true)
       expect(resolve).toHaveBeenCalledTimes(1)
       expect([...store.data.keys()]).toEqual([key('hosts:acme.io')])
@@ -427,7 +433,7 @@ describe('createTenantLookup', () => {
       const store = memoryStore()
       const entry = (id: string, tenant: unknown = null, started = 0, expires = 10_000) => ({ id, tenant, started, expires })
       // Names another tenant than its data.
-      store.data.set(key('hosts:acme.io'), entry('acme', { id: 'globex', public: {} }))
+      store.data.set(key('hosts:acme.io'), entry('acme', { id: 'globex', public: {}, private: {} }))
       // Expired.
       store.data.set(key('hosts:gone.io'), entry('gone', null, 0, 5))
       // Has no start, as written by another version.

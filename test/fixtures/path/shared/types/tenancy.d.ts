@@ -3,7 +3,7 @@ declare module '#tenancy' {
     name?: string
     color?: string
   }
-  interface TenantData {
+  interface TenantPrivateData {
     secret?: string
   }
 }
