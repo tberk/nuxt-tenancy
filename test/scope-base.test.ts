@@ -29,6 +29,14 @@ describe('the tenancy route rule below a base URL', async () => {
     expect((await fetchWithHost('/app/api/tenant/open', 'localhost')).status).toBe(200)
   })
 
+  it('matches ignored paths below the base URL', async () => {
+    for (const host of ['acme.localhost', 'globex.localhost', 'unknown.localhost']) {
+      const res = await fetchWithHost('/app/healthz', host)
+      expect(res.status).toBe(200)
+      expect(JSON.parse(res.body)).toEqual({ route: 'healthz', tenant: null, state: null })
+    }
+  })
+
   it('scopes pages and their payloads', async () => {
     const res = await fetchWithHost('/app/dashboard', 'acme.localhost', { headers: html })
     expect(res.status).toBe(200)

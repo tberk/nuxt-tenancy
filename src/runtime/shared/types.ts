@@ -109,8 +109,8 @@ interface CommonOptions {
   redirectToPrimaryHost?: boolean | PrimaryHostRedirectStatus
 
   /**
-   * Paths that skip tenant resolution and host validation, such as health
-   * checks. Each entry also covers the paths below it.
+   * Paths relative to `app.baseURL` that skip tenant resolution and host
+   * validation, such as health checks. Each entry also covers its children.
    *
    * @example ['/healthz']
    */

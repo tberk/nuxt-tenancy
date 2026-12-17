@@ -6,6 +6,7 @@ export default defineNuxtConfig({
   ],
   app: { baseURL: '/app/' },
   routeRules: {
+    '/app/owner': { tenancy: 'tenant' },
     '/spa': { ssr: false },
     '/cached': { cache: { maxAge: 60, swr: false } },
     '/api/cached': { cache: { maxAge: 60 } },

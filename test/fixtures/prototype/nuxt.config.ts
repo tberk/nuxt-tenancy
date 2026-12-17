@@ -12,7 +12,6 @@ export default defineNuxtConfig({
   compatibilityDate: 'latest',
   tenancy: {
     rootDomains: ['localhost'],
-    // v2 checks the path below the base, v3 includes the base.
-    ignorePaths: ['/api/control', '/app/api/control'],
+    ignorePaths: ['/api/control'],
   },
 })

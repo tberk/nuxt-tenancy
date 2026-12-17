@@ -9,11 +9,13 @@ import { defineCachedFunction } from 'nitro/cache'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import { useKV } from 'nitro/kv'
+import { stripBase } from '../../shared/scope'
 import type { NitroRuntime } from './types'
 
 const runtime: NitroRuntime = {
   useStorage: useKV,
   defineCachedFunction,
+  appPath: stripBase,
   fetch: (path, init) => serverFetch(path, init, {}),
   setRequestHeader(event, name, value) {
     if (value === null)
