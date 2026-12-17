@@ -26,12 +26,18 @@ pnpm test
 
 Use `pnpm test:watch` during development. To run one Vitest project, use `pnpm test --project node` for unit and integration tests or `pnpm test --project nuxt` for component tests.
 
-Nuxt 4 uses Nitro v2 by default. To test Nitro v3 locally, run the following and leave the dependency changes out of your commit.
+[CI](./.github/workflows/ci.yml) tests the minimum and current Nuxt 4 releases with Nitro v2 and v3 on Node. Both Nuxt versions are currently 4.7.1. The frozen lockfile supplies both builders. The basic fixture and playground check the versions used in the production build.
+
+Nuxt 4 uses Nitro v2 by default. To reproduce the pinned v3 job, run these commands from the repository root in a disposable checkout. The script temporarily declares the locked `nitro` package in the root `package.json` and links it into `node_modules`.
 
 ```bash
-pnpm add -D -w nitro@latest
-NITRO_MAJOR=3 pnpm test
+pnpm install --frozen-lockfile
+source .github/nitro-v3/enable.sh
+pnpm dev:prepare
+pnpm test:release
 ```
+
+[Update tracking](./.github/workflows/track.yml) runs weekly and on demand. When updating CI, change the lockfile and the expected versions in the matrix together. Keep 4.7.1 as a separate pinned install once the current Nuxt 4 release moves ahead.
 
 ## Pull requests
 

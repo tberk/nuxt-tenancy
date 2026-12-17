@@ -2,20 +2,15 @@ import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import { assertBuild } from './assert-build'
 
 describe('server context', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
   })
 
-  it('builds with the expected Nitro major', () => {
-    const nitroMajor = useTestContext().nuxt?.options._nitroMajor ?? 2
-    // CI sets NITRO_MAJOR on each leg, so a leg that silently falls back to the
-    // other Nitro version fails here instead of passing for the wrong reason.
-    if (process.env.NITRO_MAJOR) {
-      expect(nitroMajor).toBe(Number(process.env.NITRO_MAJOR))
-    }
-    expect([2, 3]).toContain(nitroMajor)
+  it('builds the expected Nuxt and Nitro versions for Node', async () => {
+    await assertBuild(useTestContext().nuxt!.options.nitro.output!.dir!)
   })
 
   it.each([

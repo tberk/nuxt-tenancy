@@ -1,5 +1,6 @@
 packages:
   - playground
+  - .github/nitro-v3
 
 allowBuilds:
   esbuild: true

@@ -1,0 +1,35 @@
+name: Track Nuxt and Nitro updates
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  track:
+    name: Nuxt 4 and ${{ matrix.package }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [nitropack@2, nitro@latest]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+
+      - name: Update Nuxt and Nitro
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          pnpm add -DwE nuxt@4 "$PACKAGE"
+          pnpm --filter nuxt-tenancy-playground add -E nuxt@4
+          echo "EXPECTED_NUXT_VERSION=$(node -p "require('nuxt/package.json').version")" >> "$GITHUB_ENV"
+          echo "EXPECTED_NITRO_VERSION=$(node -p "require('${PACKAGE%@*}/package.json').version")" >> "$GITHUB_ENV"
+
+      - run: pnpm dev:prepare
+      - run: pnpm exec playwright-core install --only-shell chromium
+      - run: pnpm test:release

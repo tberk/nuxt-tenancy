@@ -17,20 +17,11 @@ permissions:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
 
       - name: Prepare
         run: pnpm dev:prepare
@@ -42,38 +33,32 @@ jobs:
         run: pnpm test:types
 
   test:
-    name: test (Nitro v${{ matrix.nitro }}, ${{ matrix.suite }})
-    runs-on: ubuntu-latest
+    name: test (Nuxt ${{ matrix.nuxt }}, Nitro ${{ matrix.nitro }}, ${{ matrix.suite }})
+    runs-on: ubuntu-24.04
 
     strategy:
       fail-fast: false
       matrix:
-        # Nuxt 4 builds with Nitro v2 by default. Adding the `nitro` package
-        # switches the build to Nitro v3, which Nuxt 5 ships with.
-        nitro: [2, 3]
+        # The minimum and current Nuxt 4 releases still coincide.
+        nuxt: ['4.7.1']
+        nitro: ['2.14.0', '3.0.261211-rc']
         # The inspector keeps a dev server open while the other DevTools
         # suites start the same fixture with different module settings.
         suite: [inspector, 1/2, 2/2]
 
     env:
-      NITRO_MAJOR: ${{ matrix.nitro }}
+      EXPECTED_NUXT_VERSION: ${{ matrix.nuxt }}
+      EXPECTED_NITRO_VERSION: ${{ matrix.nitro }}
 
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
 
       - name: Opt in to Nitro v3
-        if: matrix.nitro == 3
-        run: pnpm add -D -w nitro@latest
+        if: startsWith(matrix.nitro, '3.')
+        run: |
+          source .github/nitro-v3/enable.sh
+          echo "pnpm_config_verify_deps_before_run=$pnpm_config_verify_deps_before_run" >> "$GITHUB_ENV"
 
       - name: Prepare
         run: pnpm dev:prepare
@@ -82,7 +67,7 @@ jobs:
         id: playwright
         run: node -p "'version=' + require('playwright-core/package.json').version" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
@@ -101,11 +86,13 @@ jobs:
         if: matrix.suite != 'inspector'
         run: pnpm test --exclude test/devtools.test.ts --shard=${{ matrix.suite }}
 
-      # Build once per Nitro version.
+      # Build once per Nuxt and Nitro pair.
       - name: Build module
         if: matrix.suite == '1/2'
         run: pnpm prepack
 
       - name: Build playground
         if: matrix.suite == '1/2'
-        run: pnpm dev:build
+        run: |
+          pnpm dev:build
+          node test/assert-build.ts
