@@ -24,7 +24,7 @@ export async function admit(event: RequestEvent, override?: TenancyOverride | nu
   const options = owner
     ? resolveOptions({ ...original, tenants: [{ id: owner, addresses: [{ domain: 'localhost' }] }] })
     : original
-  const { tenancy, tenant } = await resolveRequest(event, options, null, override)
+  const { tenancy, tenant } = await resolveRequest(event, options, override)
   event.context.tenancy = tenancy
   event.context.tenant = tenant
   const unknown = tenancy.state === 'unknown'

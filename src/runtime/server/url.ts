@@ -8,10 +8,10 @@ import type { TenancyEvent } from './context'
 import { getOptions } from './options'
 import { getHeaders, readRequestHost, resolveHost } from './resolver'
 
-/** Only a host that resolves to this tenant without a header or path can be linked. */
+/** Only a host that resolves to this tenant without a header can be linked. */
 async function verify(event: RequestEvent, options: ResolvedTenancyOptions, host: string, id: string) {
-  const resolvers = options.resolvers.filter(name => name !== 'header' && name !== 'path')
-  const target = await resolveHost(event, { ...options, resolvers }, host, null)
+  const resolvers = options.resolvers.filter(name => name !== 'header')
+  const target = await resolveHost(event, { ...options, resolvers }, host)
   return target.tenant?.id === id ? target.tenant : null
 }
 

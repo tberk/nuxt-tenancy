@@ -21,8 +21,6 @@ export interface MockTenancyOptions {
   rootDomain?: string
   /** The single label under the root domain. */
   subdomain?: string
-  /** The path prefix of a tenant found by the `path` resolver. */
-  pathPrefix?: string
   /** Marks a host in `reservedSubdomains`, which has no tenant. */
   reserved?: true
   /** Why an unknown host has no tenant. @default 'no-match' */
@@ -31,13 +29,15 @@ export interface MockTenancyOptions {
 
 /** The fields each state takes, besides `state`. */
 const FIELDS: Record<Tenancy['state'], readonly (keyof MockTenancyOptions)[]> = {
-  tenant: ['host', 'resolver', 'rootDomain', 'subdomain', 'pathPrefix'],
+  tenant: ['host', 'resolver', 'rootDomain', 'subdomain'],
   apex: ['host', 'rootDomain', 'subdomain', 'reserved'],
   unknown: ['host', 'reason', 'rootDomain', 'subdomain'],
 }
 
 /** The tenancy state that `mockTenant` sets. */
 export function createMockState(tenant: MockTenantInput | null, options: MockTenancyOptions = {}): TenancyState {
+  if (String(options.resolver) === 'path' || 'pathPrefix' in options)
+    throw new TypeError('[nuxt-tenancy] Path tenancy was removed. Remove resolver "path" and "pathPrefix" from mockTenant(). Use a tenant host instead.')
   if (tenant !== null && (typeof tenant === 'string' ? !tenant : !tenant?.id))
     throw new TypeError('[nuxt-tenancy] mockTenant() takes a tenant id, a tenant with an `id`, or `null`.')
   const publicTenant: PublicTenant | null = tenant === null
@@ -86,8 +86,6 @@ export function createMockState(tenant: MockTenantInput | null, options: MockTen
  * come from the host.
  */
 function defaultTenantResolution(id: string, resolver: TenantResolverName, host: string | null | undefined): Record<string, unknown> {
-  if (resolver === 'path')
-    return { host: 'localhost', ...host === undefined && { rootDomain: 'localhost' }, pathPrefix: `/${id}` }
   if (host !== undefined)
     return {}
   switch (resolver) {

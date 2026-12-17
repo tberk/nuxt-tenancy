@@ -27,7 +27,7 @@ export default defineNuxtConfig({
       { id: 'eager', site: { indexable: true } },
       'globex',
     ],
-    resolvers: ['customDomain', 'subdomain', 'header', 'lookup', 'path'],
+    resolvers: ['customDomain', 'subdomain', 'header', 'lookup'],
     unknownHost: 'continue',
   },
 })

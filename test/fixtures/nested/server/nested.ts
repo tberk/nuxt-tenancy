@@ -20,7 +20,7 @@ function freeze<T>(value: T): T {
 
 async function resolve(event: RequestEvent, authority: string, scheme: string, simulated?: string) {
   const real = normalizeHost(authority)!
-  const { tenancy, tenant } = await resolveHost(event, getOptions(), simulated ?? real, null)
+  const { tenancy, tenant } = await resolveHost(event, getOptions(), simulated ?? real)
   return freeze(structuredClone({
     tenancy: simulated ? { ...tenancy, overridden: { host: real } } : tenancy,
     tenant, authority, scheme,

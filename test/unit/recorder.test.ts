@@ -7,7 +7,6 @@ import type { Tenancy } from '../../src/runtime/shared/types'
 const acme = (): Tenancy => ({ state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' })
 const apex = (): Tenancy => ({ state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' })
 const unknown = (): Tenancy => ({ state: 'unknown', tenantId: null, host: 'nope.localhost', reason: 'no-match' })
-const pathTenant = (): Tenancy => ({ state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'path', rootDomain: 'localhost', pathPrefix: '/acme' })
 
 /** A recorder with clocks that the test moves. */
 function setup(limit?: number) {
@@ -57,7 +56,6 @@ describe('the recorder of the Requests view', () => {
       host: 'acme.localhost',
       tenancy: acme(),
       steps: [{ resolver: 'customDomain', result: 'none' }, { resolver: 'subdomain', result: 'tenant', tenantId: 'acme' }],
-      carried: false,
       duration: 0.3,
       scopes: [],
       outcome: 'served',
@@ -213,34 +211,6 @@ describe('the recorder of the Requests view', () => {
     })
   })
 
-  describe('a request from inside the server', () => {
-    it('goes on with the recording of the request it was dispatched from', () => {
-      const { recorder } = setup()
-      const tenancy = pathTenant()
-      const outer = recorder.start(request('/acme/dashboard', 'localhost'))
-      outer.step('path', 'acme')
-      outer.resolved(tenancy)
-      const inner = recorder.carried(tenancy, request('/dashboard', 'localhost'))
-      inner.rule('tenant', tenancy)
-      expect(recorder.list()).toMatchObject({
-        total: 1,
-        requests: [{ path: '/acme/dashboard', carried: false, steps: [{ resolver: 'path', result: 'tenant' }], scopes: [{ source: 'rule', scope: 'tenant', inScope: true }] }],
-      })
-    })
-
-    it('records what the page then fetches as requests of their own', () => {
-      const { recorder } = setup()
-      const tenancy = pathTenant()
-      recorder.start(request('/acme/dashboard', 'localhost')).resolved(tenancy)
-      recorder.carried(tenancy, request('/dashboard', 'localhost'))
-      recorder.carried(tenancy, request('/api/plan', 'localhost'))
-      expect(recorder.list().requests).toMatchObject([
-        { id: 2, path: '/api/plan', carried: true, tenancy, steps: [], outcome: 'served' },
-        { id: 1, path: '/acme/dashboard', carried: false },
-      ])
-    })
-  })
-
   it('lists the newest request first and drops the oldest past the limit', () => {
     const { recorder } = setup(3)
     for (const path of ['/a', '/b', '/c', '/d', '/e'])
@@ -257,11 +227,11 @@ describe('the recorder of the Requests view', () => {
       recorder.start(request('/a')).resolved(acme())
       recorder.start(request('/b', 'hooli.localhost')).resolved(hooli)
       recorder.start(request('/c')).resolved(acme())
-      recorder.start(request('/acme/d', 'localhost')).resolved(pathTenant())
+      recorder.start(request('/d', 'shop.test')).resolved({ state: 'tenant', tenantId: 'acme', host: 'shop.test', resolver: 'customDomain' })
       expect(recorder.tenants()).toEqual([
-        { tenantId: 'acme', resolver: 'path', host: 'localhost', pathPrefix: '/acme' },
-        { tenantId: 'acme', resolver: 'subdomain', host: 'acme.localhost', pathPrefix: null },
-        { tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost', pathPrefix: null },
+        { tenantId: 'acme', resolver: 'customDomain', host: 'shop.test' },
+        { tenantId: 'acme', resolver: 'subdomain', host: 'acme.localhost' },
+        { tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost' },
       ])
     })
 
@@ -277,7 +247,7 @@ describe('the recorder of the Requests view', () => {
     it('names the host a request resolved as under the development override', () => {
       const { recorder } = setup()
       recorder.start(request('/', 'localhost')).resolved({ state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', resolver: 'lookup', overridden: { host: 'localhost' } })
-      expect(recorder.tenants()).toEqual([{ tenantId: 'umbrella', resolver: 'lookup', host: 'umbrella.test', pathPrefix: null }])
+      expect(recorder.tenants()).toEqual([{ tenantId: 'umbrella', resolver: 'lookup', host: 'umbrella.test' }])
     })
   })
 })

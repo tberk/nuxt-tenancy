@@ -1,5 +1,4 @@
-import { defineEventHandler, getCookie } from 'nuxt/server'
-import dispatcher from '#nuxt-tenancy/dispatch'
+import { defineEventHandler, getCookie, useRuntimeConfig } from 'nuxt/server'
 import devOverride from '#nuxt-tenancy/override'
 import recorder from '#nuxt-tenancy/recorder'
 import { DEVTOOLS_VERSION } from '../../shared/devtools'
@@ -34,7 +33,7 @@ export default defineEventHandler((event): DevtoolsTenantsResponse => {
     }
   }
 
-  const base = dispatcher.getAppConfig().baseURL || '/'
+  const base = useRuntimeConfig().app.baseURL || '/'
   return {
     version: DEVTOOLS_VERSION,
     baseURL: base.endsWith('/') ? base : `${base}/`,

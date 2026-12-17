@@ -1,5 +1,5 @@
 import { deepFreeze, primaryHost } from './directory'
-import { isValidLabel, normalizeHost } from './host'
+import { normalizeHost } from './host'
 import type { PublicTenant, ResolvedTenancyOptions, Tenancy, Tenant, TenantAddress, TenantResolverName } from './types'
 
 export { deepFreeze } from './directory'
@@ -10,73 +10,6 @@ export type { HeaderReader } from './host'
 export interface ResolveInput {
   /** The value of the `tenantHeader` request header, read by the `header` resolver. */
   header?: string | null
-  /** The first path segment, from `getPathSegment()`, read by the `path` resolver. */
-  path?: string | null
-}
-
-/**
- * The request header that carries the path segment of a tenant found by the
- * `path` resolver to Nitro's route cache, which keys by path and by the headers in
- * `varies`: the app sees the path without the tenant's prefix, so the path
- * alone would give all tenants one entry. The server sets or removes it on
- * every request, so a value sent by a client is never read.
- */
-export const PATH_TENANT_HEADER = 'x-nuxt-tenancy-path'
-
-// A `.` or `..` segment, also percent-encoded, anywhere in a path.
-const DOT_SEGMENT_RE = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i
-
-/**
- * The first segment of a pathname when it could name a tenant, such as `acme`
- * for `/acme/pricing`: a lowercase label of letters, digits and hyphens, like
- * a subdomain. `null` for any other path, such as `/_nuxt/entry.js`, and for a
- * path with `.` or `..` segments, which would point outside the prefix.
- */
-export function getPathSegment(pathname: string): string | null {
-  if (!pathname.startsWith('/') || DOT_SEGMENT_RE.test(pathname))
-    return null
-  const end = pathname.indexOf('/', 1)
-  const segment = end === -1 ? pathname.slice(1) : pathname.slice(1, end)
-  return segment && isValidLabel(segment) ? segment : null
-}
-
-/** A pathname without the tenant's path prefix: `/pricing` for `/acme/pricing`. */
-export function stripPathPrefix(pathname: string, prefix: string): string {
-  return pathname.slice(prefix.length) || '/'
-}
-
-/** Join an app base such as `/` or `/app/` and a path below it, without a trailing slash. */
-export function joinPath(base: string, path: string): string {
-  return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`.replace(/\/+$/, '') || '/'
-}
-
-/**
- * The app config of a request of a tenant in the path: the tenant's prefix is
- * the app's base URL, so the router, links, `navigateTo()` and anything else
- * that reads the base URL stay with the tenant, on the server as in the
- * browser. Build assets and public files keep the app's own base URL.
- */
-export function withPathBase<T extends { baseURL?: string, cdnURL?: string }>(app: T, prefix: string): T & { baseURL: string, cdnURL: string } {
-  const base = app.baseURL || '/'
-  return { ...app, baseURL: `${joinPath(base, prefix)}/`, cdnURL: app.cdnURL || base }
-}
-
-/**
- * A redirect target with the tenant's path prefix: the app redirects to its
- * own paths, such as `/login`, which the tenant is served `/acme/login`. A
- * target that has the prefix already, as `navigateTo()` writes it, one on
- * another origin, and a relative one, are returned as they are.
- */
-export function prefixLocation(location: string, prefix: string, base = '/'): string {
-  if (!location.startsWith('/') || location.startsWith('//') || location.startsWith('/\\'))
-    return location
-  const root = base.replace(/\/+$/, '')
-  if (root && location !== root && !location.startsWith(`${root}/`) && !location.startsWith(`${root}?`))
-    return location
-  const rest = location.slice(root.length)
-  if (rest === prefix || [`${prefix}/`, `${prefix}?`, `${prefix}#`].some(start => rest.startsWith(start)))
-    return location
-  return `${root}${prefix}${rest}`
 }
 
 /** A resolver that answers without waiting: every one but `lookup`. */
@@ -166,8 +99,6 @@ export function runResolver(name: SyncTenantResolverName, host: string, options:
       return null
     return !options.tenants || options.index.byId.has(id) ? id : null
   }
-  if (name === 'path')
-    return input.path && getPathRoot(host, options) && options.index.byId.has(input.path) ? input.path : null
   if (directory.state !== 'tenant')
     return null
   const kind = directory.address.domain !== undefined ? 'customDomain' : 'subdomain'
@@ -188,18 +119,6 @@ export function resolveUnmatched(host: string, directory: DirectoryMatch): Tenan
 }
 
 /**
- * The root domain a host serves as the apex of, where the `path` resolver
- * looks for tenants: the root domain itself, or a subdomain of it in
- * `apexSubdomains` such as `www.example.com`. `null` for any other host.
- */
-export function getPathRoot(host: string, options: Pick<ResolvedTenancyOptions, 'rootDomains' | 'apexSubdomains'>): string | null {
-  if (options.rootDomains.includes(host))
-    return host
-  const { rootDomain, subdomain } = matchHost(host, options.rootDomains)
-  return rootDomain && subdomain && options.apexSubdomains.includes(subdomain) ? rootDomain : null
-}
-
-/**
  * The request headers a tenant can be resolved from with these options, in
  * lowercase: always `host`, plus `x-forwarded-host` when it is trusted and the
  * tenant header when the `header` resolver is on.
@@ -215,15 +134,12 @@ export function getResolutionHeaders(options: Pick<ResolvedTenancyOptions, 'reso
 
 /**
  * The request headers that cached route rules vary by with these options: the
- * resolution headers, the trusted proxy scheme and, with the `path` resolver,
- * the header that the server sets to the tenant it found in the path.
+ * resolution headers and the trusted proxy scheme.
  */
 export function getCacheHeaders(options: Pick<ResolvedTenancyOptions, 'resolvers' | 'tenantHeader' | 'trustForwardedHost' | 'trustForwardedProto'>): string[] {
   const headers = getResolutionHeaders(options)
   if (options.trustForwardedProto)
     headers.push('x-forwarded-proto')
-  if (options.resolvers.includes('path'))
-    headers.push(PATH_TENANT_HEADER)
   return headers
 }
 
@@ -258,10 +174,8 @@ export function resolveTenant(rawHost: string | null | undefined, options: Resol
       continue
     }
     const tenantId = runResolver(name, host, options, input, directory)
-    if (tenantId !== null) {
-      const place = getHostPlace(directory.match)
-      return name === 'path' ? { state: 'tenant', tenantId, host, resolver: name, ...place, pathPrefix: `/${input.path}` } : { state: 'tenant', tenantId, host, resolver: name, ...place }
-    }
+    if (tenantId !== null)
+      return { state: 'tenant', tenantId, host, resolver: name, ...getHostPlace(directory.match) }
   }
 
   return resolveUnmatched(host, directory)

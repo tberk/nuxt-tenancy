@@ -3,8 +3,9 @@
 // requests as another host: which host, from which one, and a way back.
 const tenancy = useTenancy()
 const route = useRoute()
+const base = useRuntimeConfig().app.baseURL.replace(/\/+$/, '')
 
-const clear = computed(() => `/__tenancy/override?clear&to=${encodeURIComponent(route.fullPath)}`)
+const clear = computed(() => `${base}/__tenancy/override?clear&to=${encodeURIComponent(base + route.fullPath)}`)
 </script>
 
 <template>

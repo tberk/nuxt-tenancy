@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { defineEventHandler, getCookie, getRouteRules, useRuntimeConfig } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import dispatcher from '#nuxt-tenancy/dispatch'
+import nitro from '#nuxt-tenancy/nitro'
 import { deserializeOverride, OVERRIDE_COOKIE } from '../../../../src/runtime/shared/override'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { getRequestHost } from '../../../../src/runtime/shared/resolve'
@@ -28,7 +28,7 @@ export async function partition(event: RequestEvent, authorize = admit) {
 
   function remove(name: string) {
     // v2 has both a Node request and Nuxt's already materialized web view.
-    dispatcher.setRequestHeader(event, name, null)
+    nitro.setRequestHeader(event, name, null)
     headers.delete(name)
   }
   remove('x-nuxt-tenancy-cache')

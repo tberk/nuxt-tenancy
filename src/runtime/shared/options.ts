@@ -1,10 +1,10 @@
-import { isValidLabel, normalizeLabel, parseAuthority } from './host'
+import { normalizeLabel, parseAuthority } from './host'
 import { compileDirectory, isPlainObject, normalizeTenant, TenancyConfigError } from './directory'
 import type { ModuleOptions, PrimaryHostRedirectStatus, ResolvedTenancyOptions, TenantResolverName, UnknownHostMode } from './types'
 
 export { normalizeTenant, TenancyConfigError } from './directory'
 
-const RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain', 'header', 'lookup', 'path']
+const RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain', 'header', 'lookup']
 const DEFAULT_RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain']
 const DEFAULT_TENANT_HEADER = 'x-tenant-id'
 const DEFAULT_APEX_SUBDOMAINS: readonly string[] = ['www']
@@ -40,6 +40,8 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}, hasLookup =
 
   const resolvers = unique(options.resolvers ?? getDefaultResolvers({ lookup: hasLookup }))
   for (const resolver of resolvers) {
+    if (String(resolver) === 'path')
+      throw new TenancyConfigError('Remove "path" from "resolvers". Move tenants to subdomains or custom domains and use ordinary Nuxt routes for workspaces.')
     if (!RESOLVERS.includes(resolver))
       throw new TenancyConfigError(`Unknown resolver "${String(resolver)}" in "resolvers". Use one of: ${RESOLVERS.join(', ')}.`)
   }
@@ -50,9 +52,6 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}, hasLookup =
     throw new TenancyConfigError('"wildcardSubdomains" cannot be combined with a server/tenancy resolver.')
   if (options.wildcardSubdomains && (!rootDomains.length || options.tenants || resolvers.includes('lookup')))
     throw new TenancyConfigError('"wildcardSubdomains" requires a root domain and cannot be combined with "tenants" or a lookup resolver.')
-
-  if (resolvers.includes('path') && !options.tenants)
-    throw new TenancyConfigError('The "path" resolver requires "tenants". Database lookups now accept hosts only. Move dynamic tenants to hosts.')
 
   const wildcardSubdomains = options.wildcardSubdomains ?? false
   const tenants = options.tenants
@@ -143,13 +142,6 @@ export function getOptionWarnings(options: Omit<ResolvedTenancyOptions, 'index'>
   if (!options.tenants?.length && !options.wildcardSubdomains && !options.resolvers.includes('lookup') && !options.resolvers.includes('header'))
     warnings.push('No tenant source configured. Add "tenants", a server/tenancy resolver, or explicitly enable "wildcardSubdomains" with a root domain.')
 
-  if (options.resolvers.includes('path')) {
-    if (!options.rootDomains.length)
-      warnings.push('The "path" resolver is enabled but "rootDomains" is empty.')
-    const invalid = options.tenants?.map(tenant => tenant.id).filter(id => !isValidLabel(id))
-    if (invalid?.length)
-      warnings.push(`These tenant ids are not valid path segments: ${invalid.join(', ')}.`)
-  }
   return warnings
 }
 

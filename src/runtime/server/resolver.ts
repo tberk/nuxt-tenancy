@@ -128,13 +128,12 @@ export function getHeaders(event: RequestEvent): Headers {
 }
 
 /**
- * Resolve a host with the configured resolvers. `path` is the first path
- * segment for the `path` resolver, or `null` to leave it out. `header` is the
+ * Resolve a host with the configured resolvers. `header` is the
  * value the `header` resolver reads, which by default is the request's
  * `tenantHeader`. `trace` is told of each resolver that is asked, in `nuxt
  * dev` with DevTools, for the Requests view of its Tenancy tab.
  */
-export async function resolveHost(event: RequestEvent, options: ResolvedTenancyOptions, rawHost: string | null, path: string | null, header?: string, trace?: ResolutionTrace | null): Promise<Resolved> {
+export async function resolveHost(event: RequestEvent, options: ResolvedTenancyOptions, rawHost: string | null, header?: string, trace?: ResolutionTrace | null): Promise<Resolved> {
   const host = normalizeHost(rawHost)
   if (!host)
     return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null, rawHost: null }
@@ -145,7 +144,6 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
 
   const input = {
     header: options.resolvers.includes('header') ? header ?? getHeaders(event).get(options.tenantHeader) : null,
-    path,
   }
 
   for (const name of options.resolvers) {
@@ -173,11 +171,10 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
     const id = runResolver(name, host, options, input, directory)
     trace?.step(name, id)
     if (id !== null) {
-      const tenant = name !== 'header' && name !== 'path' && directory.state === 'tenant'
+      const tenant = name !== 'header' && directory.state === 'tenant'
         ? directory.tenant
         : getTenantById(id, options) ?? bareTenant(id)
-      const prefix = name === 'path' ? { pathPrefix: `/${input.path}` } : {}
-      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place, ...prefix }, tenant, rawHost }
+      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place }, tenant, rawHost }
     }
   }
 
@@ -191,11 +188,11 @@ export async function resolveHost(event: RequestEvent, options: ResolvedTenancyO
  * `overridden`, and its `rawHost` stays the real one, as that is where the
  * browser is.
  */
-export async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions, path: string | null, override: TenancyOverride | null = devOverride?.read(event) ?? null, trace?: ResolutionTrace | null): Promise<Resolved> {
+export async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions, override: TenancyOverride | null = devOverride?.read(event) ?? null, trace?: ResolutionTrace | null): Promise<Resolved> {
   const rawHost = readRequestHost(event, options)
   if (!override || !normalizeHost(rawHost))
-    return resolveHost(event, options, rawHost, path, undefined, trace)
-  const result = await resolveHost(event, options, override.host ?? rawHost, path, override.header, trace)
+    return resolveHost(event, options, rawHost, undefined, trace)
+  const result = await resolveHost(event, options, override.host ?? rawHost, override.header, trace)
   return { ...result, tenancy: { ...result.tenancy, overridden: { host: normalizeHost(rawHost) } }, rawHost }
 }
 

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { matchRouteRules } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { resolveServerFetchInit } from 'nuxt/internal/server-default'
-import dispatcher from '#nuxt-tenancy/dispatch'
+import nitro from '#nuxt-tenancy/nitro'
 import { carrier, send } from '#prototype/transport'
 import { isIgnoredPath } from '../../../../src/runtime/shared/paths'
 import { getRequestHost } from '../../../../src/runtime/shared/resolve'
@@ -44,7 +44,7 @@ export function consume(event: RequestEvent) {
   const marked = event.req.headers.has(required)
   if (!marked && !proof && (!binding || binding.used))
     return null
-  dispatcher.setRequestHeader(event, required, null)
+  nitro.setRequestHeader(event, required, null)
   event.req.headers.delete(required)
   if (proof)
     Reflect.deleteProperty(context, token)

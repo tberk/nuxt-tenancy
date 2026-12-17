@@ -24,11 +24,7 @@ export interface ResolutionTrace {
 
 /** The recording of one request, which the server middleware fills in as it goes. */
 export interface RequestRecording extends ResolutionTrace {
-  /**
-   * Keeps the request with its resolution. A request of a tenant in the path
-   * is handled a second time without its prefix, which goes on with this
-   * recording: see `carried()` of the recorder.
-   */
+  /** Keeps the request with its resolution. */
   resolved: (tenancy: Tenancy) => void
   /** Keeps the request as one whose resolution failed. */
   failed: () => void
@@ -63,17 +59,11 @@ export interface Recorder {
   isEndpoint: (path: string) => boolean
   /** Starts the recording of a request that is about to be resolved. */
   start: (request: RecordedRequest) => RequestRecording
-  /**
-   * The recording of a request that came from inside the server with its
-   * tenant: the one of the request it was dispatched from, the first time, or
-   * a new one for a request the server fetched from itself.
-   */
-  carried: (tenancy: Tenancy, request: RecordedRequest) => RequestRecording
   /** The requests that are kept, newest first, and how many were recorded in all. */
   list: () => { recorderId: string, requests: DevtoolsRequest[], total: number, limit: number }
   /**
    * The tenants of the requests that are kept, newest first, each once by
-   * its id, resolver, host and path prefix.
+   * its id, resolver and host.
    */
   tenants: () => DevtoolsSeenTenant[]
 }
@@ -113,10 +103,6 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   // the app reports while it renders the page still lands on it.
   const requests: DevtoolsRequest[] = []
   let total = 0
-  // The recordings of requests that are dispatched again without the prefix
-  // of their tenant, by the resolution they carry there, which is an object
-  // of that one request.
-  const dispatched = new WeakMap<Tenancy, RequestRecording>()
 
   function keep(request: DevtoolsRequest): void {
     request.id = ++total
@@ -125,11 +111,11 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       requests.splice(0, requests.length - limit)
   }
 
-  function record({ method, path, host }: RecordedRequest, carried: boolean): { request: DevtoolsRequest, recording: RequestRecording } {
+  function start({ method, path, host }: RecordedRequest): RequestRecording {
     const started = elapsed()
-    const request: DevtoolsRequest = { id: 0, time: now(), method, path, tenancy: null, host, steps: [], carried, duration: 0, scopes: [], outcome: 'served' }
+    const request: DevtoolsRequest = { id: 0, time: now(), method, path, tenancy: null, host, steps: [], duration: 0, scopes: [], outcome: 'served' }
 
-    const recording: RequestRecording = {
+    return {
       step(resolver, tenantId) {
         if (tenantId === undefined)
           request.steps.push({ resolver, result: 'skipped' })
@@ -161,8 +147,6 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       resolved(tenancy) {
         request.tenancy = tenancy
         request.duration = round(elapsed() - started)
-        if (tenancy.state === 'tenant' && tenancy.pathPrefix)
-          dispatched.set(tenancy, recording)
         keep(request)
       },
       failed() {
@@ -205,26 +189,11 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       else
         request.scopes[index] = scope
     }
-
-    return { request, recording }
   }
 
   return {
     isEndpoint: path => path === DEVTOOLS_REQUESTS_ENDPOINT || path === DEVTOOLS_TENANTS_ENDPOINT,
-    start: request => record(request, false).recording,
-    carried(tenancy, request) {
-      const known = dispatched.get(tenancy)
-      if (known) {
-        // Only the dispatched request itself. What the page then fetches
-        // from the server carries the same resolution.
-        dispatched.delete(tenancy)
-        return known
-      }
-      const { request: entry, recording } = record(request, true)
-      entry.tenancy = tenancy
-      keep(entry)
-      return recording
-    },
+    start,
     list: () => ({ recorderId, requests: requests.toReversed(), total, limit }),
     tenants() {
       const seen = new Map<string, DevtoolsSeenTenant>()
@@ -232,8 +201,8 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
         const tenancy = requests[index]!.tenancy
         if (tenancy?.state !== 'tenant' || !tenancy.host)
           continue
-        const tenant: DevtoolsSeenTenant = { tenantId: tenancy.tenantId, resolver: tenancy.resolver, host: tenancy.host, pathPrefix: tenancy.pathPrefix ?? null }
-        const key = JSON.stringify([tenant.tenantId, tenant.resolver, tenant.host, tenant.pathPrefix])
+        const tenant: DevtoolsSeenTenant = { tenantId: tenancy.tenantId, resolver: tenancy.resolver, host: tenancy.host }
+        const key = JSON.stringify([tenant.tenantId, tenant.resolver, tenant.host])
         if (!seen.has(key))
           seen.set(key, tenant)
       }

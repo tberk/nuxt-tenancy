@@ -34,7 +34,6 @@ describe('the inspector', () => {
     expect(wrapper.get(row('host')).text()).toBe('acme.localhost')
     expect(wrapper.get(row('rootDomain')).text()).toBe('localhost')
     expect(wrapper.get(row('subdomain')).text()).toBe('acme')
-    expect(wrapper.get(row('pathPrefix')).text()).toBe('None')
     expect(wrapper.get('[data-testid="route-path"]').text()).toBe('/dashboard')
     expect(wrapper.get('[data-testid="route-label"]').text()).toBe('In scope')
     expect(wrapper.get('[data-source="page"]').text()).toContain('Includes this host')

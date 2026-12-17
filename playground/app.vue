@@ -5,6 +5,10 @@ const url = useRequestURL()
 const tenant = useTenant()
 const port = url.port ? `:${url.port}` : ''
 const route = useRoute()
+const base = useRuntimeConfig().app.baseURL.replace(/\/+$/, '')
+
+// The router gives us the current path below the app base. Keep it when switching hosts.
+const hostLink = (host: string) => `${url.protocol}//${host}${port}${base}${route.path}`
 
 // Hosts that do not resolve on this machine open through the development
 // override, in `nuxt dev` only: the resolvers run on the host named here.
@@ -12,7 +16,7 @@ const overrides = [
   { host: 'umbrella.test', label: 'Umbrella, a custom domain from server/tenancy.ts' },
   { host: 'nowhere.test', label: 'Unknown host' },
 ]
-const overrideLink = (host: string) => `/__tenancy/override?host=${host}&to=${encodeURIComponent(route.fullPath)}`
+const overrideLink = (host: string) => `${base}/__tenancy/override?host=${host}&to=${encodeURIComponent(base + route.fullPath)}`
 
 // Theming: the tenant's color as a CSS variable, and its id as an attribute
 // for tenant-specific CSS. Both are on <html>, so the whole page can use them.
@@ -48,22 +52,22 @@ const pages = [
     <h2>Hosts</h2>
     <ul>
       <li>
-        <a :href="`${url.protocol}//localhost${port}${url.pathname}`">Apex (localhost)</a>
+        <a :href="hostLink('localhost')">Apex (localhost)</a>
       </li>
       <li
         v-for="item in tenants"
         :key="item.id"
       >
-        <a :href="`${url.protocol}//${item.host}${port}${url.pathname}`">{{ item.name }} ({{ item.host }})</a>
+        <a :href="hostLink(item.host)">{{ item.name }} ({{ item.host }})</a>
       </li>
       <li>
-        <a :href="`${url.protocol}//hooli.localhost${port}${url.pathname}`">Hooli, from server/tenancy.ts (hooli.localhost)</a>
+        <a :href="hostLink('hooli.localhost')">Hooli, from server/tenancy.ts (hooli.localhost)</a>
       </li>
       <li>
-        <a :href="`${url.protocol}//admin.localhost${port}${url.pathname}`">Reserved subdomain (admin.localhost)</a>
+        <a :href="hostLink('admin.localhost')">Reserved subdomain (admin.localhost)</a>
       </li>
       <li>
-        <a :href="`${url.protocol}//initech.localhost${port}${url.pathname}`">Unknown tenant (initech.localhost)</a>
+        <a :href="hostLink('initech.localhost')">Unknown tenant (initech.localhost)</a>
       </li>
     </ul>
     <h2>Through the development override</h2>

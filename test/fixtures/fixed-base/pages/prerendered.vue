@@ -31,6 +31,5 @@ const { data, execute } = useFetch('/api/tenant', { server: false, immediate: fa
       href="/about"
     >Plain</a>
     <PrerenderedNav id="nested" />
-    <ClientHref />
   </div>
 </template>

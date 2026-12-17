@@ -17,6 +17,8 @@ export default defineNuxtConfig({
 })
 
 // Check Nuxt's generated config independently of the exported definitions.
+// @ts-expect-error a path cannot select a tenant
+defineNuxtConfig({ tenancy: { resolvers: ['path'] } })
 // @ts-expect-error a string definition cannot supply required data
 defineNuxtConfig({ tenancy: { tenants: ['acme'] } })
 // @ts-expect-error required public data is missing

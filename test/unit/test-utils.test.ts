@@ -16,7 +16,6 @@ describe('createMockState', () => {
   })
 
   it('places a tenant where its resolver serves it', () => {
-    expect(createMockState('acme', { resolver: 'path' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'path', rootDomain: 'localhost', pathPrefix: '/acme' })
     expect(createMockState('acme', { resolver: 'header' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'header', rootDomain: 'localhost' })
     expect(createMockState('acme', { resolver: 'customDomain' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.test', resolver: 'customDomain' })
     expect(createMockState('acme', { resolver: 'lookup' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'lookup', rootDomain: 'localhost', subdomain: 'acme' })
@@ -25,7 +24,6 @@ describe('createMockState', () => {
   it('leaves out the root domain and subdomain of a given host', () => {
     expect(createMockState('acme', { host: 'acme.io', resolver: 'customDomain' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.io', resolver: 'customDomain' })
     expect(createMockState('acme', { host: 'acme.example.com', rootDomain: 'example.com', subdomain: 'acme' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.example.com', resolver: 'subdomain', rootDomain: 'example.com', subdomain: 'acme' })
-    expect(createMockState('acme', { resolver: 'path', host: 'example.com' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'example.com', resolver: 'path', pathPrefix: '/acme' })
   })
 
   it('resolves no tenant as the apex on localhost', () => {
@@ -41,6 +39,10 @@ describe('createMockState', () => {
     expect(createMockState(null, { state: 'unknown', ...place }).tenancy).toEqual({ state: 'unknown', tenantId: null, reason: 'no-match', ...place })
     expect(createMockState(null, { state: 'unknown' })).toEqual({ tenant: null, tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'no-match' } })
     expect(createMockState(null, { state: 'unknown', host: 'evil.com' }).tenancy).toEqual({ state: 'unknown', tenantId: null, host: 'evil.com', reason: 'no-match' })
+  })
+
+  it.each([{ resolver: 'path' }, { pathPrefix: '/acme' }])('rejects removed path options %j', (options) => {
+    expect(() => createMockState('acme', options as never)).toThrow(/Path tenancy was removed.*host/)
   })
 
   it('refuses a state that does not match the tenant', () => {
@@ -63,7 +65,7 @@ describe('createMockState', () => {
   })
 
   it('ignores fields given as undefined', () => {
-    expect(createMockState('acme', { host: undefined, pathPrefix: undefined })).toEqual(createMockState('acme'))
+    expect(createMockState('acme', { host: undefined, subdomain: undefined })).toEqual(createMockState('acme'))
   })
 })
 

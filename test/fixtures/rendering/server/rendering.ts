@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   event.context.recordSetup = (name: string) => trace.push('setup:' + name)
   if (stripBase(new URL(event.req.url).pathname, '/app/') === '/__nuxt_error') {
     // Nuxt renders a normal page error in a separate event.
-    const { tenancy, tenant } = await resolveRequest(event, getOptions(), null)
+    const { tenancy, tenant } = await resolveRequest(event, getOptions())
     event.context.tenancy = tenancy
     event.context.tenant = tenant
     return

@@ -11,7 +11,6 @@ const acme: DevtoolsRequest = {
   host: 'acme.localhost',
   tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
   steps: [{ resolver: 'subdomain', result: 'tenant', tenantId: 'acme' }],
-  carried: false,
   duration: 0.2,
   scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: true }, { source: 'page', scope: 'tenant', valid: true, inScope: true }],
   outcome: 'served',
@@ -25,7 +24,6 @@ const unknown: DevtoolsRequest = {
   host: 'initech.localhost',
   tenancy: { state: 'unknown', tenantId: null, host: 'initech.localhost', reason: 'no-match' },
   steps: [{ resolver: 'subdomain', result: 'none' }, { resolver: 'lookup', result: 'none', lookup: { source: 'resolver', duration: 204 } }],
-  carried: false,
   duration: 204.2,
   scopes: [],
   outcome: 'unknown-host',
@@ -33,7 +31,7 @@ const unknown: DevtoolsRequest = {
 
 function response(rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
   return {
-    version: 4,
+    version: 5,
     recorderId: 'first',
     requests: [unknown, acme],
     total: 2,

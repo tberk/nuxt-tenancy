@@ -1,9 +1,8 @@
-import { getRequestHeader, getRequestProtocol, serverFetch } from 'nuxt/server'
-import dispatcher from '#nuxt-tenancy/dispatch'
+import { getRequestHeader, getRequestProtocol, serverFetch, useRuntimeConfig } from 'nuxt/server'
+import nitro from '#nuxt-tenancy/nitro'
 import { normalizeHost } from '../shared/host'
 import { withoutTenant } from './tenant-context'
 import { getResolutionHeaders } from '../shared/resolve'
-import type { Tenancy } from '../shared/types'
 import { getOptions } from './options'
 import type { TenancyEvent } from './context'
 
@@ -31,8 +30,6 @@ const ABSOLUTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i
  * `trustForwardedProto`, it also sends the scheme in `X-Forwarded-Proto`.
  * `serverFetch` alone forwards only `cookie` and `authorization`, so the
  * route sees no tenant.
- * For a tenant found in the path, the path is called below the tenant's
- * prefix: `/api/projects` as `/acme/api/projects`.
  *
  * Only paths of this app are accepted: an absolute URL throws, so tenant
  * headers never reach another server.
@@ -65,12 +62,7 @@ export function tenantFetch<P extends string, M extends string = 'get'>(event: T
   if (options.trustForwardedProto)
     headers.set('x-forwarded-proto', getRequestProtocol(event as ServerFetchEvent, { xForwardedProto: true }))
 
-  // A tenant in the path is found by its prefix, which the app's paths lack.
-  const tenancy = event.context.tenancy as Tenancy | undefined
-  const prefix = tenancy?.state === 'tenant' ? tenancy.pathPrefix : undefined
-  const target = (prefix ? `${prefix}${path.startsWith('/') ? '' : '/'}${path}` : path) as typeof path
-
-  return serverFetch<P, M>(event as ServerFetchEvent, target, { ...init, headers })
+  return serverFetch<P, M>(event as ServerFetchEvent, path, { ...init, headers })
 }
 
 /** Read a route on an explicit host, without a visitor or task context. */
@@ -89,6 +81,6 @@ export function tenantFetchAs(host: string, path: string, options: { protocol?: 
       throw new TypeError('[nuxt-tenancy] tenantFetchAs() needs trustForwardedProto to render as https.')
     headers.set('x-forwarded-proto', options.protocol)
   }
-  const base = (dispatcher.getAppConfig().baseURL ?? '/').replace(/\/+$/, '')
-  return withoutTenant(() => dispatcher.fetch(base + path, { headers }))
+  const base = (useRuntimeConfig().app.baseURL ?? '/').replace(/\/+$/, '')
+  return withoutTenant(() => nitro.fetch(base + path, { headers }))
 }

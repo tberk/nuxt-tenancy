@@ -2,9 +2,8 @@ import type { Tenancy, TenancyState, TenantAddresses, TenantResolverName, Unknow
 
 /**
  * The path of the Tenancy tab of Nuxt DevTools, below `app.baseURL`. The
- * Vite dev server answers it before any server middleware, so on every host
- * it is never scoped, never prefixed and never an Unknown Host 404, and the
- * tab loads on the host of the page DevTools is open on.
+ * Vite dev server answers it before server middleware runs. The tab loads
+ * on the current host even if a page there would get a 404.
  */
 export const DEVTOOLS_PATH = '/__tenancy/devtools'
 
@@ -21,11 +20,10 @@ export const DEVTOOLS_GLOBAL = '__NUXT_TENANCY_DEVTOOLS__'
 export const DEVTOOLS_EVENT = 'nuxt-tenancy:devtools'
 
 /** The version of the {@link DevtoolsHost} contract, raised on a breaking change. */
-export const DEVTOOLS_VERSION = 4
+export const DEVTOOLS_VERSION = 5
 
 /**
- * The sources of a route's scope, in the order they are checked. The route
- * groups of 0.7 add a third.
+ * The sources of a route's scope, in the order they are checked.
  */
 export const DEVTOOLS_SCOPE_SOURCES = ['rule', 'page'] as const
 
@@ -49,7 +47,7 @@ export interface DevtoolsScopeSource {
  * under a 404 error page the route that the path of the error matches.
  */
 export interface DevtoolsRoute {
-  /** The path, without the query string, the fragment or a path tenant's prefix. */
+  /** The route path without the query string or fragment. */
   path: string
   /** Whether a page matches the path. Route rules can scope a path that no page matches. */
   matched: boolean
@@ -145,16 +143,14 @@ export interface DevtoolsRequest {
   /** When it arrived, in milliseconds since the epoch. */
   time: number
   method: string
-  /** The path as it was requested, with the prefix of a tenant in the path and without the query string. */
+  /** The requested path below the app base, without the query string. */
   path: string
   /** How the host resolved, or `null` when the resolution failed. */
   tenancy: Tenancy | null
   /** The host the request was made to, normalised, or `null` for a malformed one. Under the development override, `tenancy.host` is the host it resolved as. */
   host: string | null
-  /** The resolvers that were asked, in order. Empty for a request that came from inside the server with its tenant. */
+  /** The resolvers that were asked, in order. */
   steps: DevtoolsResolverStep[]
-  /** Whether the request came from inside the server with the tenant of the request that made it. */
-  carried: boolean
   /** How long the resolution took, in milliseconds. */
   duration: number
   /** The scopes of the route: of its route rules, and of the page when the app rendered one. */
@@ -209,8 +205,6 @@ export interface DevtoolsSeenTenant {
   resolver: TenantResolverName
   /** The host it resolved on, which is the overridden host under the development override. */
   host: string
-  /** The prefix of a tenant in the path, such as `/hooli`, or `null`. */
-  pathPrefix: string | null
 }
 
 /**

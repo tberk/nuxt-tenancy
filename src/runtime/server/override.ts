@@ -1,6 +1,6 @@
 import { getCookie } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import dispatcher from '#nuxt-tenancy/dispatch'
+import nitro from '#nuxt-tenancy/nitro'
 import { deserializeOverride, OVERRIDE_COOKIE, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, serializeOverride } from '../shared/override'
 import type { TenancyOverride } from '../shared/override'
 
@@ -30,7 +30,7 @@ const devOverride: DevOverride = {
     catch {
       // A malformed cookie header carries no override.
     }
-    dispatcher.setRequestHeader(event, OVERRIDE_HEADER, override ? serializeOverride(override) : null)
+    nitro.setRequestHeader(event, OVERRIDE_HEADER, override ? serializeOverride(override) : null)
     return override
   },
 }

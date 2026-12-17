@@ -1,8 +1,9 @@
+import type { RequestEvent } from 'nuxt/server'
+
 /** The part of a Nitro storage (unstorage) that is typed here. */
 export interface NitroStorage {
   getItem: (key: string) => Promise<unknown>
   setItem(key: string, value: unknown): Promise<void>
-  [key: string]: unknown
 }
 
 /** The options of Nitro's `defineCachedFunction()` that are used here. */
@@ -11,8 +12,10 @@ export interface NitroCachedFunctionOptions {
   [key: string]: unknown
 }
 
-/** Nitro's storage and cached functions, which v2 and v3 import from different places. */
+/** Request and storage APIs that differ between Nitro v2 and v3. */
 export interface NitroRuntime {
+  fetch: (path: string, init: RequestInit) => Promise<Response>
+  setRequestHeader: (event: RequestEvent, name: string, value: string | null) => void
   useStorage: (base?: string) => NitroStorage
   defineCachedFunction: <T, A extends unknown[]>(fn: (...args: A) => T | Promise<T>, options?: NitroCachedFunctionOptions) => (...args: A) => Promise<T>
 }

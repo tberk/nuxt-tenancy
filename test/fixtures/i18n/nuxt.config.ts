@@ -1,12 +1,11 @@
 import NuxtTenancy from '../../../src/module'
 
 export default defineNuxtConfig({
-  // The tenant prefix is the outer segment and the locale the inner one,
-  // whatever the order of the modules: /acme/de/about.
   modules: [
     '@nuxtjs/i18n',
     NuxtTenancy,
   ],
+  app: { baseURL: '/app/' },
   compatibilityDate: 'latest',
   i18n: {
     locales: [{ code: 'en', language: 'en-US' }, { code: 'de', language: 'de-DE' }],
@@ -17,7 +16,6 @@ export default defineNuxtConfig({
   },
   tenancy: {
     rootDomains: ['localhost'],
-    resolvers: ['path'],
     tenants: ['acme', 'globex', 'de'],
   },
 })

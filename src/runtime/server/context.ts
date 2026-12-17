@@ -71,9 +71,7 @@ export function getTenancy(event: TenancyEvent): Tenancy | null {
  * `ignorePaths`, which skip resolution. Sets the tenant on the event, so
  * `getTenant(event)` returns it afterwards, calls the `tenancy:resolved` or
  * `tenancy:unknown` hook, and returns the resolution. An unknown host is
- * returned, not answered with a 404, and the `path` resolver is not used, as
- * ignored paths are not below a tenant's prefix. Returns the resolution that
- * the request has when it has one already.
+ * returned without a 404. Reuses an existing resolution on this request.
  *
  * @example
  * ```ts
@@ -92,7 +90,7 @@ export async function resolveTenancy(event: TenancyEvent): Promise<Tenancy> {
     return known
   const options = getOptions()
   const requestEvent = event as unknown as RequestEvent
-  const { tenancy, tenant } = await resolveRequest(requestEvent, options, null)
+  const { tenancy, tenant } = await resolveRequest(requestEvent, options)
   event.context.tenancy = tenancy
   event.context.tenant = tenant
   await callTenancyHook(requestEvent, tenancy, tenant)

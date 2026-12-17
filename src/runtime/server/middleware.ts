@@ -1,7 +1,6 @@
-import { createError, defineEventHandler, matchRouteRules, sendRedirect } from 'nuxt/server'
+import { createError, defineEventHandler, matchRouteRules, sendRedirect, useRuntimeConfig } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-// How a request is handled again without a tenant's path prefix, per Nitro version.
-import dispatcher from '#nuxt-tenancy/dispatch'
+import nitro from '#nuxt-tenancy/nitro'
 // The development override in `nuxt dev`, or `null` in a production build.
 import devOverride from '#nuxt-tenancy/override'
 // The recording of the Requests view of the DevTools tab in `nuxt dev`, or
@@ -9,11 +8,9 @@ import devOverride from '#nuxt-tenancy/override'
 import recorder from '#nuxt-tenancy/recorder'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
-import { getPathSegment, PATH_TENANT_HEADER, stripPathPrefix } from '../shared/resolve'
 import { getScopePath, isInScope, OUT_OF_SCOPE_KEY, stripBase } from '../shared/scope'
 import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
 import { applyApexSiteConfig, applyTenantSiteConfig } from './site-config'
-import type { PathTenancy } from './dispatch/types'
 import { getOptions } from './options'
 import { callTenancyHook, readRequestHost, resolveRequest } from './resolver'
 import type { RequestRecording } from './recorder'
@@ -40,19 +37,6 @@ function getURL(event: { url?: URL, req: Request }): URL | null {
 // the original headers. Throwing there again would turn a 404 into a 500.
 const NUXT_ERROR_PATH = '/__nuxt_error'
 
-/**
- * The first path segment that the `path` resolver checks. The error page of a
- * tenant in the path is rendered through a request to the error path, which
- * has the headers of the failed request and so the header this server set on
- * it. The value is checked like a segment of the path, so a client that sends
- * the header gets nothing that the tenant's own path would not give.
- */
-function readPathSegment(pathname: string, header: string | null): string | null {
-  if (pathname !== NUXT_ERROR_PATH)
-    return getPathSegment(pathname)
-  return header ? getPathSegment(`/${header}`) : null
-}
-
 /** A request header, or `null` when the request is too malformed to read. */
 function readHeader(event: RequestEvent, name: string): string | null {
   try {
@@ -66,9 +50,7 @@ function readHeader(event: RequestEvent, name: string): string | null {
 /**
  * Mark a request for a 404 when the `tenancy` route rule of its path does not
  * serve it: a tenant asking for an apex route, or the reverse. The rule is
- * matched by the path below the app's base URL, and without the prefix of a
- * tenant in the path, as route rules are written. The payload of a page has
- * the scope of the page.
+ * matched below the fixed app base. A payload has the scope of its page.
  *
  * The 404 itself is answered by the handler in `scope.ts`, which runs after
  * all other server middleware, as a URL that no page and no server route
@@ -82,8 +64,7 @@ function readHeader(event: RequestEvent, name: string): string | null {
  *
  * Returns whether the request is outside the scope.
  */
-function checkScope(event: RequestEvent, tenancy: Tenancy, url: URL | null, recording?: RequestRecording | null): boolean {
-  const path = stripBase(url?.pathname ?? '', dispatcher.getAppConfig().baseURL)
+function checkScope(event: RequestEvent, tenancy: Tenancy, path: string, recording?: RequestRecording | null): boolean {
   if (path === NUXT_ERROR_PATH || path === TENANCY_ENDPOINT)
     return false
   const { tenancy: scope } = matchRouteRules(getScopePath(path), event.req.method) as { tenancy?: unknown }
@@ -102,7 +83,7 @@ function checkScope(event: RequestEvent, tenancy: Tenancy, url: URL | null, reco
  */
 async function getPrimaryHostRedirect(event: RequestEvent, options: ResolvedTenancyOptions, result: Resolved, url: URL | null): Promise<string | null> {
   const { tenancy, tenant } = result
-  if (!url || !tenant || tenancy.state !== 'tenant' || tenancy.resolver === 'header' || tenancy.resolver === 'path')
+  if (!url || !tenant || tenancy.state !== 'tenant' || tenancy.resolver === 'header')
     return null
   const method = event.req.method
   if (method !== 'GET' && method !== 'HEAD')
@@ -125,48 +106,15 @@ export default defineEventHandler(async (event) => {
   if (options.trustForwardedProto) {
     const proto = readHeader(event, 'x-forwarded-proto')
     if (proto === null)
-      dispatcher.setRequestHeader(event, 'x-forwarded-proto', getURL(event)?.protocol === 'https:' ? 'https' : 'http')
+      nitro.setRequestHeader(event, 'x-forwarded-proto', getURL(event)?.protocol === 'https:' ? 'https' : 'http')
   }
-  const usesPath = options.resolvers.includes('path')
   // Read on every request, as it also sets or removes the header that cached
   // routes vary by.
   const override = devOverride?.read(event) ?? null
 
-  // A request of a tenant in the path that comes from inside the server: it
-  // was dispatched below without the prefix, or the tenant's page fetched it
-  // while rendering. It has no prefix to find the tenant by.
-  const carried = usesPath ? dispatcher.getCarried(event) : null
-  if (carried) {
-    event.context.tenancy = carried.tenancy
-    event.context.tenant = carried.tenant
-    dispatcher.setRequestHeader(event, PATH_TENANT_HEADER, carried.tenancy.pathPrefix.slice(1))
-    dispatcher.setBaseURL(event, carried)
-    // The path has no prefix here, so it is the one route rules are matched
-    // by. Checked once the header and the base URL are set, which the error
-    // page of the 404 finds the tenant by.
-    const carriedURL = getURL(event)
-    const recording = recordCarried(event, options, carried.tenancy, carriedURL)
-    const outOfScope = checkScope(event, carried.tenancy, carriedURL, recording)
-    recording?.attach(event.context)
-    if (options.siteConfig)
-      applyTenantSiteConfig(event, carried.tenant, carried.tenancy, readRequestHost(event, options))
-    // The hook is for requests that are served.
-    if (!outOfScope)
-      await runHook(event, carried.tenancy, carried.tenant, false)
-    return
-  }
-
   const url = getURL(event)
   // A request URL that does not parse is not one of the ignored paths.
   const pathname = url?.pathname ?? ''
-  const tenantPath = usesPath ? dispatcher.appPath(pathname) : pathname
-
-  // Route caches vary by the header, so a value from a client must not stay.
-  let segment: string | null = null
-  if (usesPath) {
-    segment = readPathSegment(tenantPath, readHeader(event, PATH_TENANT_HEADER))
-    dispatcher.setRequestHeader(event, PATH_TENANT_HEADER, null)
-  }
 
   if (isIgnoredPath(pathname, options.ignorePaths))
     return
@@ -175,7 +123,7 @@ export default defineEventHandler(async (event) => {
 
   // The development override's endpoint answers on every host, also on one
   // that has no tenant, so an override that leads nowhere can be cleared.
-  const basePath = stripBase(pathname, dispatcher.getAppConfig().baseURL)
+  const basePath = stripBase(pathname, useRuntimeConfig().app.baseURL)
   if (devOverride?.isEndpoint(basePath) || recorder?.isEndpoint(basePath))
     return
 
@@ -186,7 +134,7 @@ export default defineEventHandler(async (event) => {
 
   let result: Resolved
   try {
-    result = await resolveRequest(event, options, segment, override, recording)
+    result = await resolveRequest(event, options, override, recording)
   }
   catch {
     recording?.failed()
@@ -220,29 +168,14 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // A request of a tenant in the path is checked once it is dispatched
-  // without the prefix. An unknown host that gets a 404 either way keeps the
-  // one below, after its hook.
-  const dispatched = result.tenancy.state === 'tenant' && !!result.tenancy.pathPrefix && !isErrorPage
   const rejected = result.tenancy.state === 'unknown' && (options.unknownHost === '404' || result.tenancy.reason === 'malformed-host')
-  const outOfScope = !dispatched && !rejected && checkScope(event, result.tenancy, url, recording)
+  const outOfScope = !rejected && checkScope(event, result.tenancy, basePath, recording)
   if (rejected)
     recording?.outcome('unknown-host')
 
   event.context.tenancy = result.tenancy
   event.context.tenant = result.tenant
-  if (!dispatched)
-    recording?.attach(event.context)
-
-  if (result.tenant && result.tenancy.state === 'tenant' && result.tenancy.pathPrefix) {
-    const found = { tenancy: result.tenancy as PathTenancy['tenancy'], tenant: result.tenant }
-    // The error page is requested by its own path, with no prefix to remove.
-    // The dispatched request runs the hook, as it carries the tenant.
-    if (!isErrorPage)
-      return dispatcher.dispatch(event, stripPathPrefix(tenantPath, result.tenancy.pathPrefix), found)
-    dispatcher.setRequestHeader(event, PATH_TENANT_HEADER, result.tenancy.pathPrefix.slice(1))
-    dispatcher.setBaseURL(event, found)
-  }
+  recording?.attach(event.context)
 
   if (options.siteConfig) {
     if (result.tenant && result.tenancy.state === 'tenant')
@@ -262,21 +195,6 @@ export default defineEventHandler(async (event) => {
   if (rejected && !isErrorPage)
     throw createError({ status: 404, statusText: 'Unknown Host' })
 })
-
-/**
- * The recording of a request that came from inside the server with its
- * tenant, in `nuxt dev` with DevTools: the recording of the request it was
- * dispatched from, or a new one for a request the server fetched from itself.
- * The error page is a second request for a visit that is recorded already.
- */
-function recordCarried(event: RequestEvent, options: ResolvedTenancyOptions, tenancy: Tenancy, url: URL | null): RequestRecording | null {
-  if (!recorder)
-    return null
-  const path = stripBase(url?.pathname ?? '', dispatcher.getAppConfig().baseURL)
-  if (path === NUXT_ERROR_PATH)
-    return null
-  return recorder.carried(tenancy, { method: event.req.method, path, host: normalizeHost(readRequestHost(event, options)) })
-}
 
 /**
  * Call the `tenancy:resolved` or `tenancy:unknown` server hook. On the error
