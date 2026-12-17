@@ -40,7 +40,7 @@
     "!dist/**/tsconfig.json"
   ],
   "engines": {
-    "node": ">=20.19.0"
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
   "packageManager": "pnpm@12.26.0",
   "scripts": {
@@ -49,7 +49,7 @@
     "dev": "pnpm dev:prepare && nuxt dev playground",
     "dev:build": "nuxt build playground",
     "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxt prepare playground",
-    "release": "pnpm lint && pnpm test:release && pnpm prepack && changelogen --release --no-output --hideAuthorEmail --no-github --push",
+    "release": "pnpm lint && pnpm test:release && pnpm prepack && changelogen --release --clean --no-output --hideAuthorEmail --no-github --push",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
