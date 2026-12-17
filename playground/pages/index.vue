@@ -3,7 +3,7 @@ const url = useRequestURL()
 const tenant = useTenant()
 const tenancy = useTenancy()
 // The plan is server-only, so the page asks an API route for it. During server
-// rendering, useFetch calls the route with the page's host, so the same tenant.
+// rendering, useFetch calls the route with the page's host. The route resolves its own tenant.
 const { data } = await useFetch('/api/tenant')
 </script>
 

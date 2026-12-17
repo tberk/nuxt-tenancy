@@ -213,7 +213,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Tenant-aware fetch
 
   #description
-  `tenantFetch(event, path)` calls another route of your app in-process as the same tenant, and cannot be used to switch tenants.
+  `tenantFetch(event, path)` forwards the host and tenant headers to another route of your app. That route resolves its own tenant.
   :::
 
   :::u-page-feature

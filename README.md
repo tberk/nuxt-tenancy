@@ -23,7 +23,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request a
 - 🚦 &nbsp;**[Route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping)**: `definePageMeta({ tenancy })` and a `tenancy` route rule serve a page or a server route only to tenants or only on the apex, and answer the other side with a 404
 - 🪝 &nbsp;**[Tenant lifecycle](https://nuxt-tenancy.tberk.com/guide/tenant-context)**: `tenancy:resolved` hooks to set up services per tenant, and `runWithTenant()` for tasks and queue workers
 - 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host, plus tenant-scoped storage and cached functions
-- 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` keeps the tenant on in-process API calls
+- 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` forwards the request's host and tenant headers on in-process API calls
 - 🔍 &nbsp;**[Nuxt SEO per tenant](https://nuxt-tenancy.tberk.com/guide/site-config)**: with `nuxt-site-config` installed, each tenant gets its own site URL and site config, so sitemaps and `robots.txt` are per tenant
 - 💻 &nbsp;**[Local development](https://nuxt-tenancy.tberk.com/guide/local-development)**: in `nuxt dev`, open a custom domain, a looked-up tenant or a tenant of the header resolver on `localhost`, with no hosts-file edits
 - 🧭 &nbsp;**[Nuxt DevTools](https://nuxt-tenancy.tberk.com/guide/devtools)**: a Tenancy tab in DevTools v4 shows how the page and each recent request resolved, which scope let them through, and switches tenant in one click

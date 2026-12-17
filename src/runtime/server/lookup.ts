@@ -15,6 +15,10 @@ export interface TenantResolverCacheOptions {
    * the host used longest ago is dropped first, so a flood of unknown hosts
    * cannot grow the cache or push out a tenant.
    *
+   * Set to `0` to disable storage, in-flight sharing and the pending limit.
+   * To keep sharing and the limit without storing answers, set both
+   * `maxAge` and `unknownMaxAge` to `0` instead.
+   *
    * @default 1000
    */
   maxEntries?: number
@@ -328,11 +332,13 @@ function resolveCacheOptions(options: TenantResolverDefinition['cache']): Resolv
     const value = options[key]
     if (value === undefined)
       continue
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
-      throw new TenancyConfigError(`The "cache.${key}" option of the tenant resolver must be a number of 0 or more. Got "${String(value)}".`)
     if (key === 'maxEntries' || key === 'maxPending') {
-      if (!Number.isSafeInteger(value) || (key === 'maxPending' && value === 0))
-        throw new TenancyConfigError(`The "cache.${key}" option must be a safe integer of at least ${key === 'maxPending' ? 1 : 0}.`)
+      const minimum = key === 'maxPending' ? 1 : 0
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum)
+        throw new TenancyConfigError(`The "cache.${key}" option must be a safe integer of at least ${minimum}.`)
+    }
+    else if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new TenancyConfigError(`The "cache.${key}" option of the tenant resolver must be a number of 0 or more. Got "${String(value)}".`)
     }
     resolved[key] = value
   }

@@ -21,12 +21,13 @@ type ServerFetchEvent = Parameters<typeof serverFetch>[0]
 const ABSOLUTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i
 
 /**
- * Fetch a route of this app in-process, as the same tenant as the request.
+ * Fetch a route of this app in-process with the request's host and tenant headers.
  *
  * Works like `serverFetch(event, path, init)` from `nuxt/server`, and also
  * passes on the request headers the tenant was resolved from: `Host`, and
  * `X-Forwarded-Host` and the tenant header when the options read them. The
- * called route resolves the same tenant as the caller. With
+ * called route resolves its own tenant. If the host changes hands between
+ * requests, the two routes can resolve different tenants. With
  * `trustForwardedProto`, it also sends the scheme in `X-Forwarded-Proto`.
  * `serverFetch` alone forwards only `cookie` and `authorization`, so the
  * route sees no tenant.
@@ -49,8 +50,8 @@ export function tenantFetch<P extends string, M extends string = 'get'>(event: T
   if (typeof path !== 'string' || ABSOLUTE_URL_RE.test(path))
     throw new TypeError(`[nuxt-tenancy] tenantFetch() only calls routes of this app. Got "${String(path)}", use $fetch for other servers.`)
 
-  // Set rather than forwarded, so headers given in `init` cannot change the
-  // tenant, and a header missing from the request stays missing.
+  // Keep the caller's resolution headers even if `init` supplies other values.
+  // A header missing from the request stays missing.
   const headers = new Headers(init.headers)
   const options = getOptions()
   for (const name of getResolutionHeaders(options)) {

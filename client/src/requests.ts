@@ -66,12 +66,13 @@ const SOURCES: Record<DevtoolsLookupSource, string> = {
   resolver: 'Called the resolver',
 }
 
-/** A lookup in the line of a request: only what the request waited for has a duration. */
-const WAITS: Record<DevtoolsLookupSource, string> = {
-  memory: 'cached lookup',
-  shared: 'shared lookup',
-  rejected: 'lookup rejected',
-  resolver: 'lookup',
+/** Only show a wait time in the request line for a new or shared resolver call. */
+function lookupSummary({ source, duration }: NonNullable<DevtoolsResolverStep['lookup']>): string {
+  if (source === 'memory')
+    return 'cached lookup'
+  if (source === 'rejected')
+    return 'lookup rejected'
+  return `${source === 'shared' ? 'shared lookup' : 'lookup'}, ${formatDuration(duration)}`
 }
 
 /** Why a resolver is not asked about a host it is listed for. */
@@ -163,7 +164,7 @@ export function describeRequest(request: DevtoolsRequest, resolvers: readonly st
     kind: summary.kind,
     state: { tone: summary.tone, label: summary.label },
     tenant,
-    lookup: called?.lookup ? `${WAITS[called.lookup.source] ?? 'lookup'}${called.lookup.source === 'memory' ? '' : `, ${formatDuration(called.lookup.duration)}`}` : null,
+    lookup: called?.lookup ? lookupSummary(called.lookup) : null,
     outcome,
     text: summary.text,
     notes,
