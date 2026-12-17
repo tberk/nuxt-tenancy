@@ -1,13 +1,7 @@
-import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
-
-async function control(action = 'counts') {
-  const res = await fetchWithHost(`/app/api/control?action=${action}`, 'localhost', { method: 'POST' })
-  expect(res.status).toBe(200)
-  return JSON.parse(res.body)
-}
+import { control, fixture } from './prototype'
 
 async function request(route: string, host: string) {
   const res = await fetchWithHost(`/app/api/${route}`, host)
@@ -16,9 +10,7 @@ async function request(route: string, host: string) {
 }
 
 describe('prototype fixture', async () => {
-  await setup({
-    rootDir: fileURLToPath(new URL('./fixtures/prototype', import.meta.url)),
-  })
+  await setup({ rootDir: fixture })
 
   // This resets fixture state. Only the cache test uses the cached URL.
   beforeEach(async () => {
