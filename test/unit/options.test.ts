@@ -42,6 +42,8 @@ describe('resolveOptions', () => {
 
   it.each([
     [{ apexSubdomains: ['www.eu'] }, /single subdomain label/],
+    [{ apexSubdomains: ['WWW', 'www'] }, /www.*apexSubdomains\[0\].*apexSubdomains\[1\]/],
+    [{ reservedSubdomains: ['Admin', 'admin'] }, /admin.*reservedSubdomains\[0\].*reservedSubdomains\[1\]/],
     [{ reservedSubdomains: [''] }, /single subdomain label/],
     [{ reservedSubdomains: 'app' }, /must be a list/],
     [{ apexSubdomains: ['www'], reservedSubdomains: ['www'] }, /both list: www/],
@@ -99,6 +101,8 @@ describe('resolveOptions', () => {
     ['a root domain with a port', { rootDomains: ['localhost:3000'] }, /must not include a port/],
     ['unsupported default address', { defaultAddress: 'acme' }, /defaultAddress.*first entry/],
     ['removed domain map', { customDomains: { 'acme.io': 'acme' } }, /Remove "customDomains".*"addresses"/],
+    ['removed domain map set to undefined', { customDomains: undefined }, /Remove "customDomains"/],
+    ['removed default address set to undefined', { defaultAddress: undefined }, /Remove "defaultAddress"/],
     ['duplicate roots', { rootDomains: ['localhost', 'LocalHost.'] }, /rootDomains.*rootDomains/],
     ['an unknown resolver', { resolvers: ['cookie'] }, /Unknown resolver "cookie"/],
     ['a tenant header that is not a header name', { tenantHeader: 'x tenant' }, /"tenantHeader" must be a header name/],

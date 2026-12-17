@@ -3,11 +3,19 @@ import { resolveOptions, TenancyConfigError } from './options'
 import { getUnvariedHeaders } from './resolve'
 import type { ModuleOptions, ResolvedTenancyOptions } from './types'
 
+export interface BuildCapabilities {
+  lookup: boolean
+  path: boolean
+  hasTenantList: boolean
+}
+
 /** Recompile serializable runtime config against capabilities fixed in the server bundle. */
-export function resolveDeployment(config: unknown, capabilities: { lookup: boolean, path: boolean }, variedHeaders: string[] | null): ResolvedTenancyOptions {
+export function resolveDeployment(config: unknown, capabilities: BuildCapabilities, variedHeaders: string[] | null): ResolvedTenancyOptions {
   if (!isPlainObject(config))
     throw new TenancyConfigError('Expected a tenancy configuration object.')
-  // Nuxt replaces a null runtime default with an empty string. Preserve [] as a closed list.
+  // Nuxt can serialize an omitted list as ''. A build with a list, even [], must keep one.
+  if (capabilities.hasTenantList && !Array.isArray(config.tenants))
+    throw new TenancyConfigError('This build requires a "tenants" list. Supply a JSON array or [] to clear it.')
   const input = config.tenants === null || config.tenants === '' ? { ...config, tenants: undefined } : config
   const options = resolveOptions(input as ModuleOptions, capabilities.lookup)
   const path = options.resolvers.includes('path')

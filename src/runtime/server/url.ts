@@ -68,5 +68,6 @@ export async function getTenantUrl(input: string | TenantRecordInput, event: Ten
   if (rootDomain === undefined && target.site?.url)
     return primaryOrigin(request, options, id, target.site.url)
 
-  return hostOrigin(destination, protocol, currentRoot === root ? port : null)
+  const local = currentRoot === root
+  return hostOrigin(destination, local ? protocol : 'https', local ? port : null)
 }

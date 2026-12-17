@@ -3,6 +3,33 @@ import { describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
+for (const fixture of ['hosts', 'context']) {
+  const wildcard = fixture === 'hosts'
+  describe(`getTenantUrl with ${wildcard ? 'wildcard' : 'lookup'} tenants`, async () => {
+    await setup({
+      rootDir: fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url)),
+      nuxtConfig: {
+        tenancy: {
+          trustForwardedProto: true,
+          ...(wildcard && { wildcardSubdomains: true, rootDomains: ['example.com'] }),
+        },
+        serverHandlers: [{ route: '/api/links', handler: fileURLToPath(new URL('./fixtures/tenant-urls.ts', import.meta.url)) }],
+      },
+    })
+
+    it('reuses the trusted scheme and port only within the request root', async () => {
+      async function urls(root: string, headers = {}) {
+        const response = await fetchWithHost(`/api/links?root=${root}`, 'localhost:3000', { headers })
+        expect(response.status).toBe(200)
+        return JSON.parse(response.body)
+      }
+      expect(await urls('localhost')).toEqual(['http://acme.localhost:3000', 'http://globex.localhost:3000'])
+      expect(await urls('localhost', { 'x-forwarded-proto': 'https' })).toEqual(['https://acme.localhost:3000', 'https://globex.localhost:3000'])
+      expect(await urls('example.com')).toEqual(['https://acme.example.com', 'https://globex.example.com'])
+    })
+  })
+}
+
 describe('getTenantUrl', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),

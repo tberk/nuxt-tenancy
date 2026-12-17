@@ -20,6 +20,24 @@ describe('module options', () => {
     expect(resolveOptions(options).resolvers).toEqual(['customDomain', 'subdomain'])
   })
 
+  it('adds only exact domains outside the Vite root patterns and preserves app hosts', async () => {
+    const cwd = fileURLToPath(new URL('../fixtures/hosts', import.meta.url))
+    const nuxt = await loadNuxt({
+      cwd,
+      dev: true,
+      overrides: {
+        vite: { server: { allowedHosts: ['app.test'] } },
+        tenancy: { tenants: ['acme', { id: 'globex', addresses: [{ domain: 'Globex.TEST' }, { domain: 'shop.localhost' }] }] },
+      },
+    })
+    try {
+      expect(nuxt.options.vite.server?.allowedHosts).toEqual(['app.test', '.eu.localhost', '.localhost', 'globex.test'])
+    }
+    finally {
+      await nuxt.close()
+    }
+  })
+
   it.each([
     [true, /cannot be combined with a server\/tenancy resolver/],
     ['false', /must be true or false/],

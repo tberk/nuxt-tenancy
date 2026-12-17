@@ -81,7 +81,7 @@ interface CommonOptions {
    * `www` for `www.example.com`. They are never sent to the `subdomain` or
    * `lookup` resolver, and the `path` resolver works on them as on the root
    * domain. `getTenancy(event)` reports the label as `subdomain`. Set to `[]`
-   * to make `www` a tenant like any other subdomain.
+   * before assigning `www` to a tenant.
    *
    * @default ['www']
    */
@@ -303,7 +303,7 @@ export interface TenantIndex {
   list: readonly Readonly<Tenant>[] | null
 }
 
-/** Options after validation: hosts normalised and lists deduplicated. */
+/** Validated options with normalised hosts and a compiled tenant index. */
 export interface ResolvedTenancyOptions {
   rootDomains: string[]
   resolvers: TenantResolverName[]

@@ -109,10 +109,15 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}, hasLookup =
 function resolveLabels(value: unknown, option: string): string[] {
   if (!Array.isArray(value))
     throw new TenancyConfigError(`"${option}" must be a list of subdomains.`)
-  return Array.from(value, (label) => {
+  const positions = new Map<string, number>()
+  return Array.from(value, (label, i) => {
     const normalized = normalizeLabel(label)
     if (!normalized)
       throw new TenancyConfigError(`"${option}" entry "${String(label)}" is not a single subdomain label, such as "www".`)
+    const previous = positions.get(normalized)
+    if (previous !== undefined)
+      throw new TenancyConfigError(`"${normalized}" is claimed by both ${option}[${previous}] and ${option}[${i}].`)
+    positions.set(normalized, i)
     return normalized
   })
 }

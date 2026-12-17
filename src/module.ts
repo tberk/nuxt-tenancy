@@ -4,8 +4,9 @@ import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerI
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG, varyCacheRulesByHost } from './cache'
 import type { CacheableRouteRule } from './cache'
 import { setupDevtools } from './devtools'
-import { checkScopePages, checkScopeRules, getCacheHeaders, getOptionWarnings, isOverrideEnabled, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
+import { checkScopePages, checkScopeRules, getCacheHeaders, getOptionWarnings, isOverrideEnabled, matchHost, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, PATH_TENANT_HEADER, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from './runtime/shared'
 import type { ModuleOptions } from './runtime/shared'
+import type { BuildCapabilities } from './runtime/shared/deployment'
 
 export type * from './runtime/types'
 
@@ -95,8 +96,14 @@ export default defineNuxtModule<ModuleOptions>({
     // The Vite dev server answers hosts it does not know with a 403. Allow the
     // root domains, their subdomains and the custom domains. Custom domains
     // that only the lookup resolver knows are up to the app.
-    if (nuxt.options.dev)
-      allowDevHosts(nuxt, [...resolved.rootDomains.map(domain => `.${domain}`), ...index.byHost.keys()])
+    if (nuxt.options.dev) {
+      const hosts = resolved.rootDomains.map(domain => `.${domain}`)
+      for (const [host, { address }] of index.byHost) {
+        if (address.domain !== undefined && !matchHost(host, resolved.rootDomains).rootDomain)
+          hosts.push(host)
+      }
+      allowDevHosts(nuxt, hosts)
+    }
 
     // Creating or removing the resolver file changes the build, so restart.
     if (nuxt.options.dev) {
@@ -178,10 +185,15 @@ export default defineNuxtModule<ModuleOptions>({
     // rule was changed. The server checks options overridden by environment
     // variables against it, as they cannot change the rules after the build.
     let variedHeaders: string[] | null = null
+    const capabilities: BuildCapabilities = {
+      lookup: !!resolverFile,
+      path: resolved.resolvers.includes('path'),
+      hasTenantList: resolved.tenants !== null,
+    }
     addServerTemplate({
       filename: CACHE_TEMPLATE,
       getContents: () => `export const variedHeaders = ${JSON.stringify(variedHeaders)}
-export const capabilities = ${JSON.stringify({ lookup: !!resolverFile, path: resolved.resolvers.includes('path') })}`,
+export const capabilities = ${JSON.stringify(capabilities)}`,
     })
 
     if (cacheOptions.varyByHost) {
@@ -446,7 +458,7 @@ declare module '${RECORDER_TEMPLATE}' {
 declare module '${CACHE_TEMPLATE}' {
   /** The headers cached route rules vary by, or \`null\` when no rule caches. */
   export const variedHeaders: string[] | null
-  export const capabilities: { lookup: boolean, path: boolean }
+  export const capabilities: import(${JSON.stringify(resolver.resolve('./runtime/shared/deployment'))}).BuildCapabilities
 }
 `,
     }, { nitro: true, nuxt: true })
