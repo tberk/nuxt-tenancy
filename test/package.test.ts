@@ -38,8 +38,10 @@ describe('the built package', () => {
 
   it('checks tenant data across Nuxt projects and the published helpers', async () => {
     await cp(`${root}test/fixtures/types`, app, { recursive: true })
-    await exec('nuxt', ['prepare'], { cwd: app })
-    const { stdout } = await exec('tsc', ['--build'], { cwd: app }).catch((error) => {
+    const nuxt = fileURLToPath(new URL('./bin/nuxt.mjs', import.meta.resolve('nuxt/package.json')))
+    const tsc = fileURLToPath(new URL('./bin/tsc', import.meta.resolve('typescript/package.json')))
+    await exec(process.execPath, [nuxt, 'prepare'], { cwd: app, env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' } })
+    const { stdout } = await exec(process.execPath, [tsc, '--build'], { cwd: app }).catch((error) => {
       throw new Error(error.stdout || error.message)
     })
     expect(stdout).toBe('')

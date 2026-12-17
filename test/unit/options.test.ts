@@ -96,6 +96,11 @@ describe('resolveOptions', () => {
     ])
   })
 
+  it('treats undefined address fields as absent in config', () => {
+    const tenants = [{ id: 'acme', primary: undefined, addresses: undefined }]
+    expect(resolveOptions({ tenants }).tenants).toStrictEqual([{ id: 'acme', public: {}, private: {} }])
+  })
+
   it('keeps an explicitly empty resolver list', () => {
     expect(resolveOptions({ resolvers: [] }).resolvers).toEqual([])
   })
@@ -115,8 +120,10 @@ describe('resolveOptions', () => {
     ['x-forwarded-host as tenant header', { tenantHeader: 'x-forwarded-host' }, /cannot be "x-forwarded-host"/],
     ['a trustForwardedHost that is not a boolean', { trustForwardedHost: 'yes' }, /"trustForwardedHost" must be true or false/],
     ['an empty tenant in the tenant list', { tenants: [''] }, /"tenants" contains an empty tenant id/],
-    ['a tenant object without an id', { tenants: [{ public: {} }] }, /"tenants" contains an empty tenant id/],
-    ['a tenant whose public data is not an object', { tenants: [{ id: 'acme', public: 'Acme' }] }, /"acme" has a "public" field that is not an object/],
+    ['a tenant object without an id', { tenants: [{ public: {} }] }, /nonempty "id"/],
+    ['a tenant whose public data is not an object', { tenants: [{ id: 'acme', public: 'Acme' }] }, /"acme" has a "public" field that is not a plain object/],
+    ['a lookup primary in config', { tenants: [{ id: 'acme', primary: { domain: 'acme.io' } }] }, /"acme" has a "primary" field.*"addresses"/],
+    ['a date as public data', { tenants: [{ id: 'acme', public: new Date() }] }, /"public".*plain object/],
     ['invalid private data', { tenants: [{ id: 'acme', private: [] }] }, /"private" field/],
     ['a misplaced field', { tenants: [{ id: 'acme', plan: 'pro' }] }, /"plan".*under "private" or "public"/],
     ['invalid wildcard flag', { wildcardSubdomains: 'true' }, /must be true or false/],
