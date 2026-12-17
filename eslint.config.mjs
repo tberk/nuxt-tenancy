@@ -25,6 +25,7 @@ export default createConfigForNuxt({
       './test/fixtures/override/pages',
       './test/fixtures/devtools/pages',
       './test/fixtures/scope/pages',
+      './test/fixtures/rules/pages',
       './test/fixtures/scope-prerender/pages',
     ],
   },
