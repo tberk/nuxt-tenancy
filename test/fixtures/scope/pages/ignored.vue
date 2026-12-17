@@ -1,6 +1,4 @@
 <script setup lang="ts">
-definePageMeta({ tenancy: 'tenant' })
-
 const tenant = useTenant()
 const tenancy = useTenancy()
 </script>

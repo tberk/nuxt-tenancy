@@ -4,7 +4,7 @@ const marked = useState('marked')
 const render = useState('render', () => Math.random().toString(36).slice(2))
 const tenant = useTenant()
 const scopes = useTenancyScopes()
-const paths = ['/zone/inherited', '/zone/module', '/zone/open', '/inline-cache', '/exact']
+const paths = ['/zone/inherited', '/zone/module', '/zone/open', '/zone/named', '/zone/updated', '/inline-cache', '/exact']
 
 const mounted = ref(false)
 onMounted(() => {

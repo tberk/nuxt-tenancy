@@ -277,7 +277,7 @@ describe('unsafe sitemap configuration', () => {
       await expect(configure('safe', { routeRules: { '/sitemap_index.xml': { cache: { maxAge: 60 } } } })).rejects.toThrow('Unsafe sitemap cache')
       await expect(configure('safe', { routeRules: { '/__sitemap__/**': { swr: 80 } } })).rejects.toThrow('Unsafe sitemap')
       await expect(configure('safe', { routeRules: { '/api/feeds/**': { isr: 60 } } })).rejects.toThrow('Unsafe sitemap')
-      await expect(configure('safe', { routeRules: { '/**': { prerender: true } } })).rejects.toThrow('Unsafe sitemap prerender')
+      await expect(configure('safe', { routeRules: { '/__sitemap__/**': { prerender: true } } })).rejects.toThrow('Unsafe sitemap prerender')
       await expect(configure('safe', { routeRules: { '/sitemap_index.xml': { headers: { 'cache-control': 'public' } } } })).rejects.toThrow('Unsafe sitemap headers')
       const asset = join(rootDir, 'public/sitemap_index.xml')
       await writeFile(asset, '<sitemapindex/>')

@@ -119,10 +119,8 @@ export default defineNuxtPlugin({
       nuxtApp.hooks.hookOnce('app:suspense:resolve', () => {
         return nuxtApp.runWithContext(async () => {
           await load()
-          // A prerendered page is the same file on every host, so its scope
-          // is checked here, once the tenant is known: the route middleware
-          // had nothing to check it against when the page loaded. A page on
-          // an ignored path has no scope, on the server and here alike.
+          // Only public pages can be prerendered. Check again in case
+          // application code added a scope at runtime.
           if (!nuxtApp.payload.prerenderedAt || !state.value?.tenancy)
             return
           // The context of the app does not last past the `await` above.

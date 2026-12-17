@@ -17,6 +17,7 @@ export default defineNuxtConfig({
     '/pricing': { tenancy: 'apex' },
     '/globex/settings': { tenancy: 'any' },
     '/settings/help': { tenancy: 'any' },
+    '/_lookups/**': { tenancy: 'any' },
     '/meta-only': { tenancy: 'any' },
   },
   compatibilityDate: 'latest',

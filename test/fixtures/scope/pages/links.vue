@@ -88,12 +88,6 @@
       guarded
     </NuxtLink>
     <NuxtLink
-      id="to-inline"
-      to="/inline"
-    >
-      inline
-    </NuxtLink>
-    <NuxtLink
       id="to-home"
       to="/"
     >

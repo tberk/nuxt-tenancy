@@ -19,6 +19,8 @@ useHead({ title: 'Shared ' + initial })
     <a href="/app/account/login/_payload.json">Wildcard payload</a>
     <a href="/app/account/spa">Shell</a>
     <a href="/app/account/spa/_payload.json">Inherited payload</a>
+    <a href="/app/repeated">Public page</a>
+    <a href="/app/app/repeated">Repeated base</a>
     <a href="/app/only">Rule</a>
     <a href="/app/only/_payload.json">Rule payload</a>
   </div>
