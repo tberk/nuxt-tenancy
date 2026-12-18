@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { cp, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { setup, useTestContext } from '@nuxt/test-utils/e2e'
+import { clearServerLogs, getServerLogs, setup, useTestContext } from '@nuxt/test-utils/e2e'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
@@ -142,6 +142,17 @@ async function probe(phase: 'build' | 'dev' | 'rescan', continued: boolean) {
     expect(await control('trace')).toEqual([...start, 'failed'])
   }
 
+  // Host policy denies this request by default. Under 'continue' only the
+  // apex rule denies it. Logging the observer failure must preserve both 404s.
+  clearServerLogs()
+  denied(await fetchWithHost('/app/api/apex?observer=1', 'observer.localhost', { headers: json }))
+  const observer = ['lookup', 'unknown', 'failed']
+  if (phase !== 'build')
+    observer.push('ssr-logs:0')
+  expect(await control('trace')).toEqual(observer)
+  await expect.poll(() => getServerLogs().join('\n')).toContain('tenancy:unknown failed on a denied request: Error: Observer failed')
+  expect(getServerLogs().join('\n')).not.toContain('private-token')
+
   // A real HTML failure, unlike a denial, goes through Nuxt's separate
   // error request. It must not retry the hook or read the original cache.
   await control('reset')
@@ -169,7 +180,7 @@ for (const unknownHost of ['404', 'continue'] as const) {
       filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
     }))
     afterAll(() => rm(rootDir, { recursive: true, force: true }))
-    await setup({ rootDir, dev: true, nuxtConfig })
+    await setup({ rootDir, dev: true, nuxtConfig: { ...nuxtConfig, features: { devLogs: true } } })
 
     it('keeps admission first when Nitro rescans server middleware', async () => {
       // Only the CLI should rebuild the dev worker in the shared output directory.

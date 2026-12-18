@@ -17,7 +17,10 @@ describe('resolver diagnostics', () => {
 
   it.each([
     ['exception', () => resolver.resolve.mockRejectedValue(Object.assign(new Error('database unavailable'), { token: 'private-token' })), 'database unavailable'],
-    ['non-error object', () => resolver.resolve.mockRejectedValue({ token: 'private-token' }), 'without an error message'],
+    ['non-error object', () => resolver.resolve.mockRejectedValue({ token: 'private-token' }), 'No error message available'],
+    ['unreadable stack', () => resolver.resolve.mockRejectedValue(Object.defineProperty(new Error('lookup failed'), 'stack', {
+      get() { throw new Error('private-token') },
+    })), 'No error message available'],
     ['invalid result', () => resolver.resolve.mockReturnValue(undefined), 'an invalid tenant'],
     ['configured ID', () => resolver.resolve.mockReturnValue('acme'), 'a configured tenant ID'],
     ['invalid cache', () => { resolver.cache.maxAge = -1 }, 'cache.maxAge'],
@@ -30,6 +33,7 @@ describe('resolver diagnostics', () => {
     await expect(resolveHost(options, 'shop.test')).rejects.toEqual({ status: 500, statusText: 'Tenant Resolution Failed' })
     expect(stderr).toHaveBeenCalledOnce()
     const output = stderr.mock.calls[0]![0]
+    expect(output).toContain('[nuxt-tenancy] The tenant resolver failed:')
     expect(output).toContain(diagnostic)
     expect(output).not.toContain('private-token')
     expect(consoleError).not.toHaveBeenCalled()
