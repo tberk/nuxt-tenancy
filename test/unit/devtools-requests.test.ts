@@ -89,7 +89,7 @@ describe('describeRequest', () => {
       // The host got its 404 before the scope of any route was looked at.
       scopeNote: null,
     })
-    expect(row.text).toContain('No resolver found a tenant for nope.localhost')
+    expect(row.text).toContain('No tenant matches nope.localhost')
   })
 
   it('says of a lookup from memory only that it was cached', () => {

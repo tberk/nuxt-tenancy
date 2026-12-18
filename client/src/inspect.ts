@@ -99,8 +99,8 @@ export function describeState(snapshot: DevtoolsSnapshot): StateSummary {
     tone: 'bad',
     label: 'Unknown host',
     text: tenancy.reason === 'malformed-host'
-      ? 'The request had no host, or one that is not a valid hostname, so no resolver was asked.'
-      : `No resolver found a tenant for ${host}, and it is not a root domain. It gets a 404 for every page, or with unknownHost: 'continue' only routes with no scope.`,
+      ? 'The host is missing or invalid, or the trusted X-Forwarded-Proto value is invalid. The request skips lookup and gets a 404 even with unknownHost: \'continue\'.'
+      : `No tenant matches ${host}. It gets a 404 by default. With unknownHost: 'continue', it can only open unscoped routes and routes with scope 'any'.`,
   }
 }
 

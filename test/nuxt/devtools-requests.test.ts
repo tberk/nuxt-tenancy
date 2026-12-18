@@ -68,14 +68,14 @@ describe('the Requests view', () => {
     expect(tenant.find('[data-part="lookup"]').exists()).toBe(false)
   })
 
-  it('shows the 404 of an unknown host, with the resolvers it asked', async () => {
+  it('shows the 404 of an unknown host, with the directory and lookup results', async () => {
     const { wrapper } = await open()
     const request = wrapper.get(line('initech.localhost/'))
     expect(request.attributes('data-outcome')).toBe('unknown-host')
     expect(request.get('[data-part="state"]').text()).toBe('Unknown host')
     expect(request.get('[data-part="outcome"]').text()).toBe('404 Unknown host')
     expect(request.get('[data-part="lookup"]').text()).toBe('lookup, 204 ms')
-    expect(request.get('[data-part="text"]').text()).toContain('No resolver found a tenant for initech.localhost')
+    expect(request.get('[data-part="text"]').text()).toContain('No tenant matches initech.localhost')
     expect(request.get('[data-resolver="directory"]').text()).toContain('No tenant')
     expect(request.get('[data-resolver="lookup"]').text()).toContain('Called the resolver, 204 ms')
     expect(request.find('[data-part="scopes"]').exists()).toBe(false)

@@ -209,6 +209,7 @@ export interface PublicTenant {
 
 /** Server snapshot. Both data containers are always present. */
 export interface Tenant extends Readonly<PublicTenant> {
+  readonly public: Readonly<TenantPublicData>
   readonly private: Readonly<TenantPrivateData>
   readonly site?: Readonly<TenantSiteConfig>
   readonly primary?: Readonly<TenantAddress>
