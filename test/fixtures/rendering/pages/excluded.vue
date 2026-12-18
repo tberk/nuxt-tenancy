@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { setupProbe } from '../probe'
 
+if (useRoute().query.fail)
+  throw createError({ status: 500, statusText: 'Excluded failure' })
+
 const initial = setupProbe('excluded')
 const tenant = useTenant()
 const tenancy = useTenancy()

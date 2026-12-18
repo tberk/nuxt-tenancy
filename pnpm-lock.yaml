@@ -197,6 +197,9 @@ importers:
       ohash:
         specifier: ^2.0.12
         version: 2.0.12
+      radix3:
+        specifier: 1.1.2
+        version: 1.1.2
     devDependencies:
       '@nuxt/devtools':
         specifier: ^4.3.0

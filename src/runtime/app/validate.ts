@@ -8,7 +8,9 @@ function only(value: Record<string, unknown>, keys: string[]) {
 }
 
 /** Check the public wire contract without shipping the directory or inferring application fields. */
-export function validResponse(value: unknown, hostname: string, development: boolean): value is TenancyResponse {
+export function validResponse(value: unknown, hostname: string | null, development: boolean): value is TenancyResponse {
+  if (!hostname || normalizeHost(hostname) !== hostname)
+    return false
   if (!isPlainObject(value) || !only(value, ['tenant', 'tenancy', 'site']))
     return false
   const { tenant, tenancy, site } = value

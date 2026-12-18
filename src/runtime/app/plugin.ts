@@ -1,5 +1,4 @@
-import { defineNuxtPlugin, useError, useRequestEvent, useRouter, useRuntimeConfig, useState } from '#app'
-import type { RouteLocationNormalized } from 'vue-router'
+import { defineNuxtPlugin, showError, useError, useRequestEvent, useRouter, useRuntimeConfig, useState } from '#app'
 import type { RequestEventContext } from 'nuxt/schema'
 import { computed, shallowRef, toRaw, watch } from 'vue'
 import { normalizeHost } from '../shared/host'
@@ -32,35 +31,22 @@ export default defineNuxtPlugin({
     const paths = exclusions()
     const ignored = (path: string) => isIgnoredPath(path, paths)
     const snapshot = useState<TenancyState | null>('nuxt-tenancy', () => null)
-    const bootstrap = shallowRef<Bootstrap>({ status: 'skipped' })
-    // During middleware the committed route is still the previous page.
-    // Restore it on cancellation without undoing a newer navigation.
-    const target = shallowRef<RouteLocationNormalized>()
-    const current = computed<Bootstrap>(() => ignored((target.value ?? router.currentRoute.value).path) ? { status: 'skipped' } : bootstrap.value)
-    if (import.meta.client && paths.length) {
-      const finish = (to: RouteLocationNormalized) => {
-        if (target.value === to)
-          target.value = undefined
-      }
-      router.afterEach(finish)
-      router.onError((_, to) => finish(to))
-    }
-    let pending: Promise<void> | undefined
     // Nuxt's Vitest environment has no Nitro server. Only mockTenant
     // supplies a state there. Real browser tests also set import.meta.test.
     const mock = import.meta.client && import.meta.test && !!(window as { __NUXT_VITEST_ENVIRONMENT__?: boolean }).__NUXT_VITEST_ENVIRONMENT__
+    const bootstrap = shallowRef<Bootstrap>({ status: import.meta.client && !mock ? 'pending' : 'skipped' })
+    // Page readers follow only committed navigations. A redirect or a
+    // cancelled guard must never change the tenant visible on the old page.
+    const current = computed<Bootstrap>(() => ignored(router.currentRoute.value.path) ? { status: 'skipped' } : bootstrap.value)
+    let pending: Promise<void> | undefined
     const binding: DocumentTenancy = {
       mock,
       bootstrap,
       current,
       ignored,
-      enter: (to) => {
-        if (import.meta.client && paths.length)
-          target.value = to
-      },
       ready: () => {
-        if (import.meta.client && bootstrap.value.status === 'skipped')
-          pending = load()
+        if (import.meta.client && bootstrap.value.status === 'pending')
+          pending ??= load()
         return pending
       },
     }
@@ -78,7 +64,7 @@ export default defineNuxtPlugin({
 
     if (snapshot.value) {
       const state = toRaw(snapshot.value)
-      if (import.meta.client && !validResponse(state, normalizeHost(location.hostname) ?? '', import.meta.dev)) {
+      if (import.meta.client && !validResponse(state, normalizeHost(location.hostname), import.meta.dev)) {
         bootstrap.value = { status: 'failed' }
       }
       else {
@@ -91,6 +77,17 @@ export default defineNuxtPlugin({
       return
 
     const error = useError()
+    // Nuxt's minimal router discards middleware errors on the client.
+    // After app:created has awaited bootstrap, stop app.vue setup too.
+    app.hooks.hookOnce('app:beforeMount', () => {
+      if (!error.value && current.value.status === 'failed') {
+        app.runWithContext(() => {
+          const denied = findScopeError(router.currentRoute.value)
+          if (denied)
+            showError(denied)
+        })
+      }
+    })
     // clearError can skip router guards, including on duplicate redirects.
     // Recheck synchronously before Vue can mount anything under the error.
     watch(error, (value) => {
@@ -104,11 +101,9 @@ export default defineNuxtPlugin({
     }, { flush: 'sync' })
 
     async function load() {
-      bootstrap.value = { status: 'pending' }
       try {
         const response = await $fetch<unknown>(TENANCY_ENDPOINT, { baseURL, retry: 0, redirect: 'error', cache: 'no-store' })
-        const host = normalizeHost(location.hostname)
-        if (!host || !validResponse(response, host, import.meta.dev)) {
+        if (!validResponse(response, normalizeHost(location.hostname), import.meta.dev)) {
           bootstrap.value = { status: 'failed' }
           return
         }
