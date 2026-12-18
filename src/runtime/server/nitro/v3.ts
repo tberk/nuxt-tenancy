@@ -18,6 +18,9 @@ const runtime: NitroRuntime = {
   defineCachedFunction,
   appPath: stripBase,
   markNoStore,
+  // h3 drops false rules. Nuxt 4.7.1 defaults ssr to false in
+  // withRouteRuleDefaults and supplies true through the catch-all rule.
+  isSpaRule: ssr => !ssr,
   requestMethod: event => event.req.method,
   isRenderingError: event => event.context.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => serverFetch(path, init, {}),

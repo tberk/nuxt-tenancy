@@ -1,127 +1,144 @@
-import { defineNuxtPlugin, showError, useRequestEvent, useRouter, useRuntimeConfig } from '#app'
+import { defineNuxtPlugin, useError, useRequestEvent, useRouter, useRuntimeConfig, useState } from '#app'
+import type { RouteLocationNormalized } from 'vue-router'
 import type { RequestEventContext } from 'nuxt/schema'
-import { TENANCY_ENDPOINT } from '../shared/paths'
-import { toPublicTenant } from '../shared/resolve'
-import type { TenancyResponse, TenancyState } from '../shared/types'
-import { findScopeError, getScopeError } from './scope'
-import { useTenancyState } from './state'
+import { computed, shallowRef, toRaw, watch } from 'vue'
+import { normalizeHost } from '../shared/host'
+import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
+import { deepFreeze, toPublicTenant } from '../shared/resolve'
+import { stripBase } from '../shared/scope'
+import type { TenancyState } from '../shared/types'
+import { findScopeError } from './scope'
+import { documentKey } from './state'
+import type { Bootstrap, DocumentTenancy } from './state'
+import { validResponse } from './validate'
 
-/** The part of the site config stack of `nuxt-site-config` that is used here. */
 interface SiteConfigStack {
   push: (input: Record<string, unknown>) => unknown
+}
+
+function exclusions(): string[] {
+  if (import.meta.server)
+    return (useRuntimeConfig().tenancy as { ignorePaths: string[] }).ignorePaths
+  const paths = document.querySelector<HTMLMetaElement>('meta[name="nuxt-tenancy-exclusions"]')?.content
+  return paths ? JSON.parse(decodeURIComponent(paths)) : []
 }
 
 export default defineNuxtPlugin({
   name: 'nuxt-tenancy',
   enforce: 'pre',
-  async setup(nuxtApp) {
-    const state = useTenancyState()
-
-    // The `tenancy:resolved` app hook, once the state is known. Plugins after
-    // this one register their hooks later, so until the app is created the
-    // call waits for it.
-    let created = false
-    nuxtApp.hooks.hookOnce('app:created', () => {
-      created = true
-    })
-    const resolved = () => {
-      const call = () => {
-        if (state.value?.tenancy)
-          return (nuxtApp.hooks as unknown as { callHook: (name: string, state: TenancyState) => Promise<void> }).callHook('tenancy:resolved', state.value)
+  setup(app) {
+    const router = useRouter()
+    const baseURL = useRuntimeConfig().app.baseURL
+    const paths = exclusions()
+    const ignored = (path: string) => isIgnoredPath(path, paths)
+    const snapshot = useState<TenancyState | null>('nuxt-tenancy', () => null)
+    const bootstrap = shallowRef<Bootstrap>({ status: 'skipped' })
+    // During middleware the committed route is still the previous page.
+    // Restore it on cancellation without undoing a newer navigation.
+    const target = shallowRef<RouteLocationNormalized>()
+    const current = computed<Bootstrap>(() => ignored((target.value ?? router.currentRoute.value).path) ? { status: 'skipped' } : bootstrap.value)
+    if (import.meta.client && paths.length) {
+      const finish = (to: RouteLocationNormalized) => {
+        if (target.value === to)
+          target.value = undefined
       }
-      if (created)
-        return call()
-      nuxtApp.hooks.hookOnce('app:created', call)
+      router.afterEach(finish)
+      router.onError((_, to) => finish(to))
     }
+    let pending: Promise<void> | undefined
+    // Nuxt's Vitest environment has no Nitro server. Only mockTenant
+    // supplies a state there. Real browser tests also set import.meta.test.
+    const mock = import.meta.client && import.meta.test && !!(window as { __NUXT_VITEST_ENVIRONMENT__?: boolean }).__NUXT_VITEST_ENVIRONMENT__
+    const binding: DocumentTenancy = {
+      mock,
+      bootstrap,
+      current,
+      ignored,
+      enter: (to) => {
+        if (import.meta.client && paths.length)
+          target.value = to
+      },
+      ready: () => {
+        if (import.meta.client && bootstrap.value.status === 'skipped')
+          pending = load()
+        return pending
+      },
+    }
+    Object.defineProperty(app, documentKey, { value: binding })
 
-    // The route middleware lets the error page of the server hydrate without
-    // a second error, so the route under it counts as reached. When the app
-    // clears the error and stays, as `clearError()` with no redirect does,
-    // the page of that route would render, so its scope is checked again.
-    if (import.meta.client) {
-      nuxtApp.hooks.hook('app:error:cleared', (options) => {
-        if (options?.redirect)
-          return
-        // The error is cleared right after this hook.
-        queueMicrotask(() => nuxtApp.runWithContext(() => {
-          const error = findScopeError(useRouter().currentRoute.value)
-          if (error)
-            showError(error)
-        }))
-      })
+    const notify = (state: TenancyState) => {
+      return (app.hooks as unknown as { callHook: (name: string, state: TenancyState) => Promise<void> }).callHook('tenancy:resolved', state)
     }
 
     if (import.meta.server) {
       const { tenant, tenancy }: RequestEventContext = useRequestEvent()?.context ?? {}
-      // Resolution is skipped on ignored paths and while prerendering. The
-      // state stays empty then, and the browser asks the server instead.
-      if (tenancy) {
-        state.value = { tenant: tenant ? toPublicTenant(tenant) : null, tenancy }
-        resolved()
+      if (tenancy && !ignored(router.currentRoute.value.path))
+        snapshot.value = deepFreeze({ tenant: tenant ? toPublicTenant(tenant) : null, tenancy })
+    }
+
+    if (snapshot.value) {
+      const state = toRaw(snapshot.value)
+      if (import.meta.client && !validResponse(state, normalizeHost(location.hostname) ?? '', import.meta.dev)) {
+        bootstrap.value = { status: 'failed' }
       }
+      else {
+        bootstrap.value = { status: 'resolved', state: deepFreeze(state) }
+        // Let application plugins register their listeners first.
+        app.hooks.hookOnce('app:created', () => notify(state))
+      }
+    }
+    if (import.meta.server)
       return
-    }
 
-    if (state.value) {
-      resolved()
-      return
-    }
-
-    // The page carries the site config of the build, so the tenant's is added
-    // on top in the browser. What is on screen stays as rendered, and pages
-    // the visitor navigates to read the tenant's. When this plugin runs before
-    // the one of nuxt-site-config, its stack is not there yet.
-    const applySiteConfig = (site: Record<string, unknown>) => {
-      const push = () => {
-        (nuxtApp as { $nuxtSiteConfig?: SiteConfigStack }).$nuxtSiteConfig?.push({ _context: 'nuxt-tenancy', ...site })
-      }
-      if ((nuxtApp as { $nuxtSiteConfig?: SiteConfigStack }).$nuxtSiteConfig)
-        push()
-      else
-        nuxtApp.hooks.hookOnce('app:created', push)
-    }
-
-    const load = async () => {
-      try {
-        const { site, ...response } = await $fetch<TenancyResponse>(TENANCY_ENDPOINT, { baseURL: useRuntimeConfig().app.baseURL })
-        state.value = response
-        if (site)
-          applySiteConfig(site)
-      }
-      catch (error) {
-        // Vitest's `nuxt` environment of @nuxt/test-utils has no server, so
-        // every test file would warn: tests set the tenant with `mockTenant`.
-        if (!(window as { __NUXT_VITEST_ENVIRONMENT__?: boolean }).__NUXT_VITEST_ENVIRONMENT__)
-          console.warn('[nuxt-tenancy] Could not resolve the tenant:', error)
-        return
-      }
-      await resolved()
-    }
-
-    // A server-rendered page without a tenant was prerendered or served from an
-    // ignored path. Resolving after hydration keeps the first client render
-    // identical to the server's, so there is no hydration mismatch. Without
-    // server rendering there is nothing to match, so the app waits instead.
-    // `isHydrating` alone cannot tell the two apart: Nuxt sets it on every
-    // client start, also for an `ssr: false` page.
-    if (nuxtApp.isHydrating && nuxtApp.payload.serverRendered) {
-      nuxtApp.hooks.hookOnce('app:suspense:resolve', () => {
-        return nuxtApp.runWithContext(async () => {
-          await load()
-          // Only public pages can be prerendered. Check again in case
-          // application code added a scope at runtime.
-          if (!nuxtApp.payload.prerenderedAt || !state.value?.tenancy)
-            return
-          // The context of the app does not last past the `await` above.
-          nuxtApp.runWithContext(() => {
-            const error = getScopeError(useRouter().currentRoute.value)
-            if (error)
-              showError(error)
-          })
+    const error = useError()
+    // clearError can skip router guards, including on duplicate redirects.
+    // Recheck synchronously before Vue can mount anything under the error.
+    watch(error, (value) => {
+      if (!value) {
+        app.runWithContext(() => {
+          const denied = findScopeError(router.currentRoute.value)
+          if (denied)
+            error.value = denied
         })
+      }
+    }, { flush: 'sync' })
+
+    async function load() {
+      bootstrap.value = { status: 'pending' }
+      try {
+        const response = await $fetch<unknown>(TENANCY_ENDPOINT, { baseURL, retry: 0, redirect: 'error', cache: 'no-store' })
+        const host = normalizeHost(location.hostname)
+        if (!host || !validResponse(response, host, import.meta.dev)) {
+          bootstrap.value = { status: 'failed' }
+          return
+        }
+        const { tenant, tenancy, site } = response
+        if (site)
+          (app as { $nuxtSiteConfig?: SiteConfigStack }).$nuxtSiteConfig?.push({ _context: 'nuxt-tenancy', ...site })
+        const state = deepFreeze({ tenant, tenancy })
+        bootstrap.value = { status: 'resolved', state }
+        await notify(state)
+      }
+      catch {
+        // Never attach an untrusted response, URL or fetch error to Nuxt's error.
+        bootstrap.value = { status: 'failed' }
+      }
+    }
+
+    if (snapshot.value || ignored(stripBase(location.pathname, baseURL)))
+      return
+    if (app.payload.serverRendered && app.payload.prerenderedAt) {
+      app.hooks.hookOnce('app:suspense:resolve', () => {
+        void binding.ready()
       })
     }
-    else
-      await load()
+    else if (app.payload.serverRendered) {
+      // Only a shared prerender or an exclusion may intentionally omit state.
+      bootstrap.value = { status: 'failed' }
+    }
+    else if (!mock) {
+      // Also cover apps without a pages router. The guard shares this promise.
+      app.hooks.hookOnce('app:created', binding.ready)
+    }
   },
 })

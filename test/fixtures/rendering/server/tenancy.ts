@@ -6,6 +6,6 @@ export default defineTenantResolver({
     counts.lookups++
     trace.push('lookup')
     const id = owners.get(host)
-    return id ? { id, public: { name: id.toUpperCase() }, private: { plan: 'private-plan' } } : null
+    return id ? { id, public: { name: id.toUpperCase() }, private: { plan: 'private-plan' }, site: { name: id + '-site', ...id === 'acme' && { color: 'acme-color' } } } : null
   },
 })

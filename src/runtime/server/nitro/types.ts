@@ -20,6 +20,8 @@ export interface NitroRuntime {
   requestMethod: (event: RequestEvent) => string
   /** Whether Nuxt dispatched this request to render another request's error. */
   isRenderingError: (event: RequestEvent) => boolean
+  /** Interpret the effective SSR flag as Nuxt's renderer does. */
+  isSpaRule: (ssr: unknown) => boolean
   /** Preserve no-store when route headers are applied after middleware. */
   markNoStore?: (event: RequestEvent) => void
   fetch: (path: string, init: RequestInit) => Promise<Response>

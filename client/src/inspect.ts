@@ -7,8 +7,7 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'muted'
 
 /** What the inspector says first: how the host of the page resolved, in a sentence. */
 export interface StateSummary {
-  /** `pending` while the app has no state, `skipped` for one without a resolution. */
-  kind: 'pending' | 'skipped' | Tenancy['state']
+  kind: 'pending' | 'skipped' | 'failed' | Tenancy['state']
   tone: Tone
   /** A word or two for the badge. */
   label: string
@@ -51,20 +50,28 @@ export interface RouteSummary {
 /** How the host of the page resolved, as a sentence. */
 export function describeState(snapshot: DevtoolsSnapshot): StateSummary {
   const tenancy = snapshot.state?.tenancy
-  if (!snapshot.state) {
+  if (snapshot.bootstrap === 'failed') {
     return {
-      kind: 'pending',
-      tone: 'muted',
-      label: 'Pending',
-      text: 'The app does not know the tenant yet. A prerendered page, and a page on an ignored path, ask the server for it once they have loaded.',
+      kind: 'failed',
+      tone: 'bad',
+      label: 'Failed',
+      text: 'The app could not load a valid public tenant snapshot. Reload the page to retry.',
     }
   }
-  if (!tenancy) {
+  if (snapshot.bootstrap === 'skipped') {
     return {
       kind: 'skipped',
       tone: 'muted',
       label: 'Skipped',
-      text: 'The host of this request was not resolved, as on a path in ignorePaths. The app has no tenant, and no route scope is checked.',
+      text: 'This path is in ignorePaths. Both tenant readers stay empty here.',
+    }
+  }
+  if (!tenancy) {
+    return {
+      kind: 'pending',
+      tone: 'muted',
+      label: 'Pending',
+      text: 'The app is waiting for the server to resolve the host.',
     }
   }
   const host = tenancy.host ?? 'the host'

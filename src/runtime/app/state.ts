@@ -1,12 +1,32 @@
-import { useState } from '#app'
-import type { Ref } from 'vue'
+import { useNuxtApp } from '#app'
+import { computed } from 'vue'
+import type { ComputedRef, ShallowRef } from 'vue'
+import type { RouteLocationNormalized } from 'vue-router'
 import type { TenancyState } from '../shared/types'
 
-/**
- * The tenant state shared by the server render and the browser. `null` until
- * the tenant is resolved: on the server by the middleware, in the browser by
- * the hydrated payload or a request to the tenant endpoint.
- */
-export function useTenancyState(): Ref<TenancyState | null> {
-  return useState<TenancyState | null>('nuxt-tenancy', () => null)
+export type Bootstrap
+  = | { status: 'pending' | 'skipped' | 'failed' }
+    | { status: 'resolved', state: TenancyState }
+
+export interface DocumentTenancy {
+  mock: boolean
+  bootstrap: ShallowRef<Bootstrap>
+  current: ComputedRef<Bootstrap>
+  ignored: (path: string) => boolean
+  enter: (to: RouteLocationNormalized) => void
+  ready: () => Promise<void> | undefined
+}
+
+// One binding per Nuxt app, also shared by the separately built test helper.
+// Only the public snapshot crosses the wire. Neither clearing Nuxt state nor
+// loading a route payload may replace a document's owner.
+export const documentKey = Symbol.for('nuxt-tenancy:document')
+
+export function useDocumentTenancy(): DocumentTenancy {
+  return (useNuxtApp() as unknown as { [documentKey]: DocumentTenancy })[documentKey]
+}
+
+export function useTenancyState() {
+  const { current } = useDocumentTenancy()
+  return computed(() => current.value.status === 'resolved' ? current.value.state : null)
 }

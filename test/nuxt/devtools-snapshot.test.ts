@@ -43,7 +43,7 @@ describe('the DevTools snapshot', () => {
   })
 
   it('hides the route behind an error page that names no path', () => {
-    expect(toSnapshot(null, route('tenant'), { statusCode: 404 }, router)).toEqual({ state: null, route: null, error: { status: 404 } })
+    expect(toSnapshot(null, route('tenant'), { statusCode: 404 }, router)).toEqual({ bootstrap: 'pending', state: null, route: null, error: { status: 404 } })
     expect(toSnapshot(null, route('tenant'), { status: 500, data: { path: '/pricing' } }, router).route).toBeNull()
   })
 

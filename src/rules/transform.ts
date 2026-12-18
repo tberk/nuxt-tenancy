@@ -155,6 +155,10 @@ export function transformRules(input: Rules, options: RuleInputs, previous: Rule
       throw new TenancyConfigError(`Explicit payload rule at "${path}". Configure the page instead.`)
   }
   checkConflicts(pages, options)
+  // The host can change hands between a shell and bootstrap. Never let
+  // a wildcard cache or an explicit rule replay an earlier resolution.
+  pages[TENANCY_ENDPOINT] = { ...pages[TENANCY_ENDPOINT], cache: false }
+  delete pages[TENANCY_ENDPOINT].swr
   const projected = withScopeMiddleware(pages)
   for (const [path, rule] of Object.entries(projected)) {
     // Nuxt forces extraction off for global ssr: false. There is no

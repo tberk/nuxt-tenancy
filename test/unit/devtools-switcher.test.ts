@@ -10,7 +10,7 @@ const location: AppLocation = { protocol: 'http:', hostname: 'acme.localhost', p
 
 function response(rest: Partial<DevtoolsTenantsResponse> = {}): DevtoolsTenantsResponse {
   return {
-    version: 6,
+    version: 7,
     baseURL: '/',
     host: 'acme.localhost',
     options: { rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'] },
@@ -25,6 +25,7 @@ const acme: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.localhost
 
 function snapshot(tenancy: Tenancy | null = acme, path: string | null = '/dashboard'): DevtoolsSnapshot {
   return {
+    bootstrap: tenancy ? 'resolved' : 'pending',
     state: tenancy ? { tenant: tenancy.tenantId ? { id: tenancy.tenantId, public: {} } : null, tenancy } as never : null,
     route: path ? { path, matched: true, scopes: [], inScope: true } : null,
     error: null,

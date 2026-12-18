@@ -1,9 +1,7 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
-import { createError, useRoute } from '#app'
-import type { PublicTenant, Tenancy, TenancyScope } from '../shared/types'
-import { isTenancyScope } from '../shared/scope'
-import { getRouteScopes } from './scope'
+import { createError } from '#app'
+import type { PublicTenant, Tenancy } from '../shared/types'
 import { useTenancyState } from './state'
 
 /**
@@ -39,17 +37,4 @@ export function useRequiredTenant(): PublicTenant {
   if (!tenant)
     throw createError({ status: 404, statusText: 'Tenant Not Found', fatal: true })
   return tenant
-}
-
-/** The current route's rule and page scopes. Both apply independently. */
-export function useTenancyScopes(): ComputedRef<{ rule?: TenancyScope, page?: TenancyScope }> {
-  const route = useRoute()
-  return computed(() => {
-    const scopes: { rule?: TenancyScope, page?: TenancyScope } = {}
-    for (const { source, scope } of getRouteScopes(route)) {
-      if (isTenancyScope(scope))
-        scopes[source] = scope
-    }
-    return scopes
-  })
 }

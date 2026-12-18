@@ -1,5 +1,8 @@
 <script setup lang="ts">
-const scopes = useTenancyScopes()
+import { getRouteScopes } from '../../../src/runtime/app/scope'
+
+const route = useRoute()
+const scopes = computed(() => Object.fromEntries(getRouteScopes(route).map(({ source, scope }) => [source, scope])))
 </script>
 
 <template>

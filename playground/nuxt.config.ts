@@ -1,7 +1,7 @@
 import type { TenantDefinition } from 'nuxt-tenancy'
 import { tenants } from './tenants'
 
-// Server-only tenant data: only expose selected fields through the API.
+// Billing plans stay on the server, including for the dashboard API.
 const plans = { acme: 'pro', globex: 'free' } as const
 
 export default defineNuxtConfig({

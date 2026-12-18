@@ -6,7 +6,7 @@ import type { DevtoolsHost, DevtoolsRoute, DevtoolsSnapshot } from '../shared/de
 import { deepFreeze } from '../shared/resolve'
 import type { Tenancy, TenancyState } from '../shared/types'
 import { describeRouteScopes } from './devtools-scopes'
-import { useTenancyState } from './state'
+import { useDocumentTenancy, useTenancyState } from './state'
 
 type Listener = (snapshot: DevtoolsSnapshot) => void
 
@@ -22,12 +22,13 @@ export default defineNuxtPlugin({
   name: 'nuxt-tenancy:devtools',
   setup(nuxtApp) {
     const state = useTenancyState()
+    const { current } = useDocumentTenancy()
     const error = useError()
     const router = useRouter()
     const listeners = new Set<Listener>()
 
     // Synchronous: `runWithContext` only widens its type to a promise.
-    const take = () => nuxtApp.runWithContext(() => toSnapshot(state.value, router.currentRoute.value, error.value, router)) as DevtoolsSnapshot
+    const take = () => nuxtApp.runWithContext(() => toSnapshot(state.value, router.currentRoute.value, error.value, router, current.value.status)) as DevtoolsSnapshot
     let snapshot = take()
 
     const host: DevtoolsHost = {
@@ -69,11 +70,11 @@ type SnapshotRoute = Pick<RouteLocationNormalized, 'path' | 'meta' | 'matched'>
  * The snapshot of the app as it is. A copy, frozen, so the tab cannot change
  * the app. `router` finds the route under a 404 error page.
  */
-export function toSnapshot(state: TenancyState | null, route: SnapshotRoute | undefined, error: unknown, router?: Pick<Router, 'resolve'>): DevtoolsSnapshot {
+export function toSnapshot(state: TenancyState | null, route: SnapshotRoute | undefined, error: unknown, router?: Pick<Router, 'resolve'>, bootstrap: DevtoolsSnapshot['bootstrap'] = state ? 'resolved' : 'pending'): DevtoolsSnapshot {
   const tenancy = state?.tenancy ?? null
   const shown = error ? findErrorRoute(error, router) : route
   return deepFreeze({
-    // The state is reactive, and tenant data is JSON on its way to the browser.
+    bootstrap,
     state: state ? JSON.parse(JSON.stringify({ tenant: state.tenant, tenancy: state.tenancy })) as TenancyState : null,
     route: shown ? toRoute(shown, tenancy) : null,
     error: error ? { status: readStatus(error) } : null,

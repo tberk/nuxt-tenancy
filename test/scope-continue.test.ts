@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { setup } from '@nuxt/test-utils/e2e'
-import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import { createPage, setup } from '@nuxt/test-utils/e2e'
+import { fetchWithHost, urlWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 const html = { accept: 'text/html' }
 const rootDir = fileURLToPath(new URL('./fixtures/scope', import.meta.url))
@@ -9,9 +9,40 @@ const rootDir = fileURLToPath(new URL('./fixtures/scope', import.meta.url))
 describe('the tenancy route rule with unknownHost: continue', async () => {
   await setup({
     rootDir,
+    browser: true,
     nuxtConfig: {
       tenancy: { unknownHost: 'continue' },
     },
+  })
+
+  it('hydrates a continued unknown and checks both SPA scopes without assuming apex', async () => {
+    const page = await createPage()
+    const requests: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/__tenancy')
+        requests.push(request.url())
+    })
+    try {
+      for (const path of ['/', '/spa', '/static-open']) {
+        await page.goto(urlWithHost(path, 'unknown.localhost'), { waitUntil: 'hydration' })
+        if (path === '/spa') {
+          expect(await page.textContent('#error')).toBe('404')
+          expect(requests).toHaveLength(1)
+        }
+        else {
+          await page.waitForFunction(() => document.querySelector('#state')?.textContent?.trim() === 'unknown')
+          expect(requests).toHaveLength(path === '/' ? 0 : 2)
+          if (path === '/static-open') {
+            await page.click('#to-pricing')
+            expect(await page.textContent('#error')).toBe('404')
+            expect(requests).toHaveLength(2)
+          }
+        }
+      }
+    }
+    finally {
+      await page.close()
+    }
   })
 
   it('serves an unknown host only routes with no scope', async () => {

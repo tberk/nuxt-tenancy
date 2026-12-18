@@ -1,4 +1,5 @@
-import { useTenancyState } from '../app/state'
+import { useDocumentTenancy } from '../app/state'
+import { deepFreeze } from '../shared/directory'
 import { createMockState } from './state'
 import type { MockTenancyOptions, MockTenantInput } from './state'
 
@@ -36,10 +37,10 @@ export type { MockTenancyOptions, MockTenantInput } from './state'
  * ```
  */
 export function mockTenant(tenant: MockTenantInput | null, tenancy: MockTenancyOptions = {}): () => void {
-  const next = createMockState(tenant, tenancy)
-  const state = useTenancyState()
+  const next = deepFreeze(structuredClone(createMockState(tenant, tenancy)))
+  const { bootstrap: state } = useDocumentTenancy()
   const previous = state.value
-  state.value = next
+  state.value = { status: 'resolved', state: next }
   return () => {
     state.value = previous
   }

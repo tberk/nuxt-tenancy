@@ -34,6 +34,21 @@ describe('the DevTools tab in a production build', async () => {
     expect(res.body).not.toContain('"seen"')
   })
 
+  it('keeps static and lookup secrets out of browser assets, HTML and bootstrap', async () => {
+    const dir = useTestContext().nuxt!.options.nitro.output!.dir!
+    const files = await listFiles(join(dir, 'public'))
+    expect(files.some(file => file.endsWith('.js'))).toBe(true)
+    for (const file of files)
+      expect((await readFile(file)).includes('secret-plan'), file).toBe(false)
+    for (const host of ['acme.localhost', 'globex.localhost', 'hooli.localhost']) {
+      for (const path of ['/', '/__tenancy']) {
+        const response = await fetchWithHost(path, host)
+        expect(response.status).toBe(200)
+        expect(response.body).not.toContain('secret-plan')
+      }
+    }
+  })
+
   it('records nothing', async () => {
     // A request that `nuxt dev` would record leaves no function for the app
     // to report to, which is how a recorded request is told apart.

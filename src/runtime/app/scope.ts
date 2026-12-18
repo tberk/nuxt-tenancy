@@ -3,40 +3,22 @@ import type { NuxtError } from '#app'
 import type { RouteLocationNormalized } from 'vue-router'
 import type { DevtoolsScopeSourceName } from '../shared/devtools'
 import { getRuleScope, isInScope, isTenancyScope, warnInvalidScope } from '../shared/scope'
-import { useTenancyState } from './state'
+import { useDocumentTenancy } from './state'
 
-/**
- * The 404 of a route that is not served to the current host, or `undefined`
- * when the route is in scope. A route has up to two scopes, and the host must
- * be inside both:
- *
- * - the one its page sets with `definePageMeta({ tenancy })`, where a child
- *   page's value overrides its parent's, as Vue Router merges `meta`;
- * - the one the `tenancy` route rules of its path give it, which the build
- *   wrote into the `appMiddleware` rule.
- *
- * In the browser the error is fatal. Nuxt then shows
- * the error page at the new URL, where a plain error would cancel the
- * navigation and leave the visitor on the old page.
- */
-export function getScopeError(to: RouteLocationNormalized): NuxtError | undefined {
-  // The server answered this page with an error page, which the browser is
-  // taking over: the 404 of the scope, or an error from before the check.
-  // Either way the error page stays up, as it does for a URL that no page
-  // matches, where an error from here would be reported as a second one, a
-  // failure of the app to start. The plugin checks the route again when the
-  // app clears the error.
-  if (isHydratingError())
+/** Hydrate the server error itself. Its underlying page is checked on clear. */
+export async function getScopeError(to: RouteLocationNormalized): Promise<NuxtError | undefined> {
+  const app = useNuxtApp()
+  const binding = useDocumentTenancy()
+  binding.enter(to)
+  if (import.meta.client && app.isHydrating && app.payload.serverRendered && useError().value)
     return
-  return findScopeError(to)
-}
-
-/** Whether the app is hydrating an error page that the server rendered. */
-function isHydratingError(): boolean {
-  if (!import.meta.client)
-    return false
-  const nuxtApp = useNuxtApp()
-  return Boolean(nuxtApp.isHydrating && nuxtApp.payload.serverRendered && useError().value)
+  // A single prerender can be served at both /page and /page/. Nuxt
+  // keeps the displayed slash in the router but the built path in the payload.
+  const shared = import.meta.prerender || (app.isHydrating && app.payload.serverRendered && !!app.payload.prerenderedAt
+    && to.path.replace(/\/$/, '') === app.payload.path?.replace(/\/$/, ''))
+  if (import.meta.client && !shared && !binding.ignored(to.path) && !binding.mock)
+    await binding.ready()
+  return app.runWithContext(() => findScopeError(to, shared))
 }
 
 /** A source of a route's scope and the scope it sets, which may be invalid. */
@@ -55,11 +37,17 @@ export function getRouteScopes(to: Pick<RouteLocationNormalized, 'path' | 'meta'
     { source: 'rule', scope: getRuleScope(getRouteRules({ path: to.path }).appMiddleware) },
     { source: 'page', scope: to.meta.tenancy },
   ]
-  return scopes.filter(({ scope }) => scope !== undefined && scope !== null)
+  return scopes.filter(({ source, scope }) => source === 'page' ? Object.hasOwn(to.meta, 'tenancy') : scope !== undefined)
 }
 
 /** {@link getScopeError}, also while an error page hydrates. */
-export function findScopeError(to: RouteLocationNormalized): NuxtError | undefined {
+export function findScopeError(to: RouteLocationNormalized, shared = false): NuxtError | undefined {
+  const { ignored, bootstrap, mock } = useDocumentTenancy()
+  const skipped = shared || ignored(to.path) || (mock && bootstrap.value.status === 'skipped')
+  const tenancy = !skipped && bootstrap.value.status === 'resolved' ? bootstrap.value.state.tenancy : null
+  if (!skipped && !tenancy)
+    return createError({ status: 503, statusText: 'Tenancy unavailable', fatal: true })
+
   const pageScope: unknown = to.meta.tenancy
   const scopes = getRouteScopes(to)
     .map(({ scope }) => scope)
@@ -70,18 +58,14 @@ export function findScopeError(to: RouteLocationNormalized): NuxtError | undefin
   // The build reads a scope that is written out in the page and fails on an
   // invalid one. A value it cannot read, such as a variable, is only known
   // here, where the page would otherwise be a 404 that nothing explains.
-  if (!isTenancyScope(pageScope) && scopes.includes(pageScope))
+  if (!isTenancyScope(pageScope) && scopes.includes(pageScope)) {
     warnInvalidScope(`The page meta "tenancy" of "${to.matched.at(-1)?.path ?? to.path}"`, pageScope)
+    return pageNotFound(to.path, import.meta.client)
+  }
 
-  // Defense in depth for page metadata computed only at runtime.
-  if (import.meta.prerender)
-    return pageNotFound(to.path, false)
-
-  // Without a resolution there is nothing to check the scope against: on
-  // ignored paths, while prerendering, and in the browser on a prerendered
-  // page until the tenant has arrived.
-  const tenancy = useTenancyState().value?.tenancy
-  if (!tenancy || scopes.every(scope => isInScope(scope, tenancy)))
+  // An intentional skip permits only a public page. Both inherited page
+  // metadata and the effective rule must independently allow this host.
+  if (tenancy && scopes.every(scope => isInScope(scope, tenancy)))
     return
 
   return pageNotFound(to.path, import.meta.client)

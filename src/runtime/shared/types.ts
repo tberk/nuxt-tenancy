@@ -204,8 +204,8 @@ export type TenantAddresses = readonly [TenantAddress, ...TenantAddress[]]
 
 /** The only tenant fields exposed by useTenant(). */
 export interface PublicTenant {
-  id: string
-  public: TenantPublicData
+  readonly id: string
+  readonly public: Readonly<TenantPublicData>
 }
 
 /** Server snapshot. Both data containers are always present. */
@@ -327,9 +327,9 @@ export type TenancyScope = 'tenant' | 'apex' | 'any'
 /** What the app knows about the request's tenant, as `useState` carries it. */
 export interface TenancyState {
   /** The public part of the tenant, or `null` when there is none. */
-  tenant: PublicTenant | null
-  /** How the host resolved, or `null` when resolution was skipped. */
-  tenancy: Tenancy | null
+  readonly tenant: PublicTenant | null
+  /** How the host resolved. Skipped paths have no state. */
+  readonly tenancy: Tenancy
 }
 
 /** What the tenancy endpoint answers: the state, and the tenant's site config. */

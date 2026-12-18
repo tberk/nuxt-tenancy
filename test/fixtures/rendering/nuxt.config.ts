@@ -5,9 +5,11 @@ import rendering from './rendering'
 const generate = process.env.RENDER_PROBE === 'generate'
 
 export default defineNuxtConfig({
-  modules: [NuxtTenancy, [admission, { handler: './server/rendering' }], rendering],
+  modules: [NuxtTenancy, 'nuxt-site-config', admission, rendering],
   app: { baseURL: '/app/' },
+  site: { name: 'Directory', url: 'https://directory.test' },
   routeRules: {
+    '/__tenancy': { cache: { maxAge: 60, swr: false }, headers: { 'cache-control': 'public, max-age=60' } },
     '/account/**': { tenancy: 'apex' },
     '/account/billing': { tenancy: 'any' },
     '/account/report': { tenancy: 'any', cache: { maxAge: 60, swr: false, varies: ['host'] } },
@@ -30,6 +32,7 @@ export default defineNuxtConfig({
   },
   tenancy: {
     rootDomains: ['localhost'],
+    ignorePaths: ['/api/control', '/excluded'],
     reservedSubdomains: ['admin'],
   },
 })

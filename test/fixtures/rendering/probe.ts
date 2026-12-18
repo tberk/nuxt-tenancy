@@ -6,6 +6,8 @@ export function setupProbe(name: string) {
     const browser = window as Window & { setups?: string[] }
     browser.setups ??= []
     browser.setups.push(name)
+    const site = useSiteConfig()
+    document.body.dataset.site = [site.name, site.color].join('|')
   }
   return useTenant().value?.public.name ?? (useTenancy().value?.state ?? 'empty')
 }
