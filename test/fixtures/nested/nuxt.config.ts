@@ -19,6 +19,5 @@ export default defineNuxtConfig({
     ignorePaths: ['/api/control', '/api/skip'],
     trustForwardedHost: true,
     trustForwardedProto: true,
-    cache: { varyByHost: false },
   },
 })

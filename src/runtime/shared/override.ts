@@ -20,14 +20,6 @@ export const OVERRIDE_ENDPOINT = '/__tenancy/override'
 export const OVERRIDE_COOKIE = 'nuxt-tenancy-override'
 
 /**
- * The request header that carries the override to Nitro's route cache, which
- * keys by path and by the headers in `varies`: the request's own host would
- * give an overridden request the entry of the real host. The server sets or
- * removes it on every request, so a value sent by a client is never read.
- */
-export const OVERRIDE_HEADER = 'x-nuxt-tenancy-override'
-
-/**
  * Whether the development override is on: in `nuxt dev`, unless the
  * `devOverride` option turns it off. Throws on a value that is not a boolean.
  */

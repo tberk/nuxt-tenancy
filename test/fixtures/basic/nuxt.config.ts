@@ -1,3 +1,4 @@
+import { timed } from '../../cache-rule'
 import NuxtTenancy from '../../../src/module'
 
 export default defineNuxtConfig({
@@ -9,9 +10,9 @@ export default defineNuxtConfig({
     '/spa-required': { ssr: false },
     '/prerendered': { prerender: true },
     '/themed-prerendered': { prerender: true },
-    '/cached': { swr: 60 },
-    '/cached-tenant-only': { swr: 60 },
-    '/api/cached': { cache: { maxAge: 60 } },
+    '/cached': timed(60),
+    '/cached-tenant-only': timed(60),
+    '/api/cached': { cache: { maxAge: 60, swr: false } },
   },
   compatibilityDate: 'latest',
   tenancy: {

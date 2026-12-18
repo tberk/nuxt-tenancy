@@ -1,20 +1,14 @@
-import { defineEventHandler } from 'nuxt/server'
+import { defineEventHandler, getRouteRules } from 'nuxt/server'
 import { gate, trace } from '../state'
 
 export default defineEventHandler((event) => {
-  if (!event.context.publicVary)
-    return
   const { tenancy } = event.context
+  if (!tenancy || !getRouteRules(event).cache)
+    return
   const owner = tenancy.tenantId ?? tenancy.state
   event.res.headers.append('set-cookie', `visit=${owner}; Path=/app/`)
 
-  function check(headers: Headers) {
-    if (headers.has('x-nuxt-tenancy-cache') || headers.has('x-nuxt-tenancy-override'))
-      throw new Error('Selector visible to application')
-  }
-  check(event.req.headers)
   event.context.fill = async (headers: Headers) => {
-    check(headers)
     trace.push('fill')
     if (gate.holdNext) {
       gate.holdNext = false

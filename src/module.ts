@@ -1,6 +1,6 @@
 import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
-import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG } from './cache'
+import { disableSitemapStaticCache, SITEMAP_STATIC_CONFIG } from './cache'
 import { setupRules } from './rules'
 import { setupDevtools } from './devtools'
 import { getOptionWarnings, isOverrideEnabled, matchHost, OVERRIDE_ENDPOINT, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
@@ -37,10 +37,9 @@ export default defineNuxtModule<ModuleOptions>({
     const resolverPaths = getLayerDirectories(nuxt).map(dirs => createResolver(dirs.server).resolve(RESOLVER_FILE))
     const resolverFile = await findPath(resolverPaths, { extensions: RESOLVER_EXTENSIONS }, 'file')
 
-    // Fails the build on invalid options. The cache and override options
-    // apply at build time only, so they stay out of runtime config.
-    const { cache, devOverride, ...requestOptions } = options
-    const cacheOptions = resolveCacheOptions(cache)
+    // Fails the build on invalid options. The override option applies at
+    // build time only, so it stays out of runtime config.
+    const { devOverride, ...requestOptions } = options
     // The development override exists in `nuxt dev` only: a production build
     // holds none of its code.
     const overrideEnabled = isOverrideEnabled(devOverride, nuxt.options.dev)
@@ -132,8 +131,6 @@ export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitr
 
     const getVariedHeaders = setupRules(nuxt, {
       resolved,
-      varyByHost: cacheOptions.varyByHost,
-      overrideEnabled,
       nitroVersion,
       prerenderHandler: resolver.resolve('./runtime/server/prerender'),
     })
@@ -151,31 +148,34 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
     // @nuxtjs/sitemap keeps its own cache of sitemaps, keyed by the first
     // `X-Forwarded-Host` value or else the `Host` header. Any client can send
     // the first, and the second can be the same upstream for all tenants, so one tenant's sitemap could be served to another.
-    if (cacheOptions.varyByHost) {
-      nuxt.hook('modules:done', () => {
-        if (!hasNuxtModule('@nuxtjs/sitemap') || nuxt.options.dev)
-          return
-        // The part of its config that environment variables can override.
-        const runtime = nuxt.options.runtimeConfig.sitemap as { cacheMaxAgeSeconds?: unknown } | undefined
-        if (runtime && typeof runtime === 'object')
-          runtime.cacheMaxAgeSeconds = 0
-        // Registered now, so it runs after the hook where the module writes
-        // the build-time part of its config.
-        nuxt.hook('nitro:config', (nitroConfig) => {
-          const source = nitroConfig.virtual?.[SITEMAP_STATIC_CONFIG]
-          const disabled = disableSitemapStaticCache(source)
-          if (disabled)
-            nitroConfig.virtual![SITEMAP_STATIC_CONFIG] = disabled
-          else
-            logger.warn('Could not turn off the sitemap cache of @nuxtjs/sitemap, which can serve one tenant\'s sitemap to another. Set `sitemap.cacheMaxAgeSeconds` to 0 in nuxt.config.')
-        })
-        logger.info('The sitemap cache of @nuxtjs/sitemap is turned off, as it is not kept apart per tenant.')
+    nuxt.hook('modules:done', () => {
+      if (!hasNuxtModule('@nuxtjs/sitemap') || nuxt.options.dev)
+        return
+      // The part of its config that environment variables can override.
+      // Leave a cache the app already disabled as it is.
+      const runtime = nuxt.options.runtimeConfig.sitemap as { cacheMaxAgeSeconds?: unknown } | undefined
+      let changed = false
+      if (runtime && typeof runtime === 'object' && runtime.cacheMaxAgeSeconds !== false) {
+        runtime.cacheMaxAgeSeconds = 0
+        changed = true
+      }
+      // Registered now, so it runs after the hook where the module writes
+      // the build-time part of its config.
+      nuxt.hook('nitro:config', (nitroConfig) => {
+        const source = nitroConfig.virtual?.[SITEMAP_STATIC_CONFIG]
+        const disabled = disableSitemapStaticCache(source)
+        if (disabled === null)
+          logger.warn('Could not turn off the sitemap cache of @nuxtjs/sitemap, which can serve one tenant\'s sitemap to another. Set `sitemap.cacheMaxAgeSeconds` to false in nuxt.config.')
+        else if (disabled !== source || changed)
+          logger.info('The sitemap cache of @nuxtjs/sitemap is turned off, as it is not kept apart per tenant.')
+        if (disabled)
+          nitroConfig.virtual![SITEMAP_STATIC_CONFIG] = disabled
       })
-    }
+    })
 
     prependAdmission(nuxt, resolver.resolve('./runtime/server/middleware'))
-    if (nitroVersion === 3)
-      addServerPlugin(resolver.resolve('./runtime/server/nitro/response-v3'))
+    // Restores no-store on v3 and adds the public Vary of cached routes.
+    addServerPlugin(resolver.resolve(`./runtime/server/nitro/response-v${nitroVersion}`))
 
     // The app asks this endpoint for the tenant when the page carries none,
     // with `ssr: false` and on prerendered pages.

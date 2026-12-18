@@ -316,7 +316,7 @@ for (const dev of [false, true]) {
           filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
         })
       }
-      for (const file of ['qualify.ts', 'server/partition.ts', 'server/plugins/vary.ts'])
+      for (const file of ['server/partition.ts', 'server/plugins/observe-key.ts'])
         await cp(join(fixture, '../isolation', file), join(rootDir, file))
       await mkdir(join(rootDir, 'public'))
       await mkdir(join(rootDir, 'server/public'))

@@ -1,3 +1,4 @@
+import { timed } from '../../cache-rule'
 import NuxtTenancy from '../../../src/module'
 
 export default defineNuxtConfig({
@@ -9,7 +10,7 @@ export default defineNuxtConfig({
     '/pricing': { tenancy: 'apex' },
     // The payload of a cached page is served below the page's path, which
     // this rule does not match.
-    '/reports': { tenancy: 'tenant', swr: 60 },
+    '/reports': { tenancy: 'tenant', ...timed(60) },
     '/api/tenant/**': { tenancy: 'tenant' },
     // Opens one route below a pattern that has a scope.
     '/api/tenant/open': { tenancy: 'any' },
@@ -17,7 +18,7 @@ export default defineNuxtConfig({
     // Pages that set their scope with definePageMeta, rendered without the
     // server and from the cache.
     '/spa': { ssr: false },
-    '/cached': { swr: 60 },
+    '/cached': timed(60),
     '/static-open': { prerender: true },
     // Rules on page paths, which the route middleware checks in the browser.
     '/dashboard/public': { tenancy: 'any' },

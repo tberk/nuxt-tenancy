@@ -6,15 +6,14 @@ import type { Nuxt } from '@nuxt/schema'
 import { pageScanner } from './pages'
 import { checkConflicts, publicPages, transformRules } from './transform'
 import type { RuleInputs, Rules } from './transform'
-import { checkScopePages, getCacheHeaders, OVERRIDE_HEADER, TenancyConfigError } from '../runtime/shared'
+import { checkCacheDefaults } from '../cache'
+import { checkScopePages, getCacheHeaders, TenancyConfigError } from '../runtime/shared'
 import type { ResolvedTenancyOptions } from '../runtime/shared'
 import { PRERENDER_DENIED } from '../runtime/shared/scope'
 
 interface Options {
   resolved: Omit<ResolvedTenancyOptions, 'index'>
-  varyByHost: boolean
-  overrideEnabled: boolean
-  nitroVersion: number
+  nitroVersion: 2 | 3
   prerenderHandler: string
 }
 
@@ -27,19 +26,12 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     payloadExtraction: !!nuxt.options.experimental.payloadExtraction,
     files: [],
     prerender: [],
-    vary: options.varyByHost
-      ? {
-          headers: options.overrideEnabled ? [...headers, OVERRIDE_HEADER] : headers,
-          varyHeader: options.nitroVersion === 2,
-          internalHeaders: [OVERRIDE_HEADER],
-        }
-      : undefined,
+    cache: { nitroVersion: options.nitroVersion, headers },
   }
   let variedHeaders: string[] | null = null
   let built = false
   let payloads: Rules = {}
   let current: Rules = {}
-  const warnedISR = new Set<string>()
   const scan = pageScanner(nuxt, message => logger.error(message))
   if (nuxt.options.experimental.scanPageMeta === false)
     throw new TenancyConfigError('Enable experimental.scanPageMeta so Nuxt can check tenancy before merging page rules.')
@@ -53,12 +45,6 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     const result = transformRules(rules, inputs, payloads, generated)
     if (generated && !isDeepStrictEqual(result.rules, rules))
       throw new TenancyConfigError('Generated route rules changed tenancy or cache settings. Configure rules before Nitro builds.')
-    const isr = result.isr.filter(path => !warnedISR.has(path))
-    if (isr.length && !built) {
-      for (const path of isr)
-        warnedISR.add(path)
-      logger.warn(`These route rules use platform ISR outside Nitro's host cache key: ${isr.join(', ')}. Check that the platform keeps one cache per host.`)
-    }
     variedHeaders = result.varied.length ? headers : null
     if (!generated)
       payloads = structuredClone(result.payloads)
@@ -125,6 +111,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
         config.devStorage ||= {}
         config.devStorage.cache = { driver: 'memory' }
       }
+      checkCacheDefaults((config as { cache?: { defaults?: unknown } }).cache?.defaults)
       inputs.prerender = Array.from(config.prerender?.routes ?? []).filter((route): route is string => !!route)
       config.routeRules = apply(config.routeRules as Rules ?? {}) as typeof config.routeRules
     })

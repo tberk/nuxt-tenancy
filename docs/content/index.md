@@ -201,7 +201,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Cache safety
 
   #description
-  `swr` and `cache` route rules keep separate entries by host. Purge old responses before reassigning a host.
+  `cache` and `swr` route rules keep separate entries by owner and host. A host that changes hands misses the previous owner's entries.
   :::
 
   :::u-page-feature

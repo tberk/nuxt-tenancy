@@ -9,6 +9,7 @@ import type { ModuleOptions } from '@nuxtjs/sitemap'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import { assertBuild } from './assert-build'
+import { nitroMajor } from './cache-rule'
 import { control, fixture } from './prototype'
 
 const single = '/app/sitemap.xml'
@@ -273,10 +274,10 @@ describe('unsafe sitemap configuration', () => {
       await expect(configure('safe', { sitemap: { zeroRuntime: true } })).rejects.toThrow('Unverified Sitemap generation')
       await expect(configure('safe', { nitro: { prerender: { routes: ['/sitemap_index.xml'] } } })).rejects.toThrow('Unsafe sitemap')
       await expect(configure('safe', { nitro: { prerender: { routes: ['/__sitemap__/catalog-0.xml'] } } })).rejects.toThrow('Unsafe sitemap prerender')
-      await expect(configure('safe', { routeRules: { '/sitemap.xml': { cache: { maxAge: 60 } } } }, 'single')).rejects.toThrow('Unsafe sitemap cache')
-      await expect(configure('safe', { routeRules: { '/sitemap_index.xml': { cache: { maxAge: 60 } } } })).rejects.toThrow('Unsafe sitemap cache')
-      await expect(configure('safe', { routeRules: { '/__sitemap__/**': { swr: 80 } } })).rejects.toThrow('Unsafe sitemap')
-      await expect(configure('safe', { routeRules: { '/api/feeds/**': { isr: 60 } } })).rejects.toThrow('Unsafe sitemap')
+      await expect(configure('safe', { routeRules: { '/sitemap.xml': { cache: { maxAge: 60, swr: false } } } }, 'single')).rejects.toThrow('Unsafe sitemap cache')
+      await expect(configure('safe', { routeRules: { '/sitemap_index.xml': { cache: { maxAge: 60, swr: false } } } })).rejects.toThrow('Unsafe sitemap cache')
+      await expect(configure('safe', { routeRules: { '/__sitemap__/**': { swr: 80 } } })).rejects.toThrow(nitroMajor === 3 ? 'Unsupported "swr"' : 'Unsafe sitemap')
+      await expect(configure('safe', { routeRules: { '/api/feeds/**': { isr: 60 } } })).rejects.toThrow('Remove "isr"')
       await expect(configure('safe', { routeRules: { '/__sitemap__/**': { prerender: true } } })).rejects.toThrow('Unsafe sitemap prerender')
       await expect(configure('safe', { routeRules: { '/sitemap_index.xml': { headers: { 'cache-control': 'public' } } } })).rejects.toThrow('Unsafe sitemap headers')
       const asset = join(rootDir, 'public/sitemap_index.xml')

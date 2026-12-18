@@ -9,7 +9,7 @@ const options: RuleInputs = {
   pages: new Map(),
   ignorePaths: [],
   prerender: [],
-  vary: { headers: ['host', 'x-forwarded-host'], varyHeader: true },
+  cache: { nitroVersion: 2, headers: ['host', 'x-forwarded-host'] },
 }
 
 describe('route rule transformation', () => {
@@ -39,6 +39,19 @@ describe('route rule transformation', () => {
     expect(() => transformRules(encoded, options)).toThrow('Explicit payload rule')
   })
 
+  it('keeps a cached parent\'s variants on nested rules and every rule below the bootstrap path uncached', () => {
+    // Nitro v3 replaces a parent's list with the one written on the child.
+    const { rules } = transformRules({
+      '/**': { cache: { maxAge: 60, swr: false, varies: ['X-Locale'] } },
+      '/blog/**': { cache: { maxAge: 10, swr: false } },
+      '/__tenancy/requests': { cache: { maxAge: 60, swr: false } },
+      '/__tenancy/tenants': { swr: 60 },
+    }, { ...options, cache: { ...options.cache, nitroVersion: 3 }, payloadExtraction: false })
+    expect(rules['/blog/**']?.cache).toEqual({ maxAge: 10, swr: false, varies: ['host', 'x-forwarded-host', 'x-locale'] })
+    expect(rules['/__tenancy/requests']).toEqual({ cache: false })
+    expect(rules['/__tenancy/tenants']).toEqual({ cache: false })
+  })
+
   it('can reprocess its own rules without mutating input or duplicating middleware and headers', () => {
     const before = structuredClone(input)
     const once = transformRules(input, options)
@@ -46,9 +59,12 @@ describe('route rule transformation', () => {
     expect(again).toEqual(once)
     expect(input).toEqual(before)
     expect(once.rules['/']).toMatchObject({
-      swr: 52, headers: { Vary: 'Origin, host, x-forwarded-host' },
-      cache: { varies: ['host', 'x-forwarded-host'] },
+      swr: 52, headers: { Vary: 'Origin' },
+      cache: { varies: ['host', 'x-forwarded-host', 'origin'] },
     })
+    // The bootstrap and development endpoints stay out of every cache.
+    expect(once.rules['/__tenancy']).toEqual({ cache: false })
+    expect(once.rules['/__tenancy/**']).toEqual({ cache: false })
     expect(once.rules['/_payload.json']?.tenancy).toBe('apex')
     expect(once.rules[page]?.cache).toBe(false)
     expect(once.rules[payload]).toEqual({

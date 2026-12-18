@@ -9,6 +9,7 @@ import recorder from '#nuxt-tenancy/recorder'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getScopePath, isInScope } from '../shared/scope'
+import { openRouteCache } from './cache'
 import { reportServerError } from './diagnostics'
 import { applyFallbackSiteConfig, applyTenantSiteConfig } from './site-config'
 import { getOptions } from './options'
@@ -75,23 +76,23 @@ export default defineEventHandler(async (event) => {
     return
 
   const options = getOptions()
-  // Keep the scheme in Nitro's cache key and on the request it renders.
+  // Keep the scheme on the request a cached route renders with.
   // Only HTTP and HTTPS are valid, including on an in-process request.
   if (options.trustForwardedProto) {
     const proto = readHeader(event, 'x-forwarded-proto')
     if (proto === null)
       nitro.setRequestHeader(event, 'x-forwarded-proto', getURL(event)?.protocol === 'https:' ? 'https' : 'http')
   }
-  // Read on every request, as it also sets or removes the header that cached
-  // routes vary by.
   const override = devOverride?.read(event) ?? null
 
   const url = getURL(event)
+  // Before any await, and for every path a cache rule can cover.
+  const cache = openRouteCache(event, url, options)
   // A request URL that does not parse is not one of the ignored paths.
   const path = nitro.appPath(url?.pathname ?? '', useRuntimeConfig().app.baseURL)
 
   if (isIgnoredPath(path, options.ignorePaths))
-    return
+    return cache?.exclude()
 
   // The development override's endpoint answers on every host, also on one
   // that has no tenant, so an override that leads nowhere can be cleared.
@@ -109,7 +110,7 @@ export default defineEventHandler(async (event) => {
   // Both Nuxt builders put the original, base-relative URL in the internal
   // error request. Never take this hint from a direct request.
   if (isErrorPage && isIgnoredPath(url?.searchParams.get('url') ?? '', options.ignorePaths))
-    return
+    return cache?.exclude()
   const recording = recorder && !isErrorPage
     ? recorder.start({ method: nitro.requestMethod(event), path, host: normalizeHost(readRequestHost(event, options)) })
     : null
@@ -152,6 +153,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Admission is complete. Only now can Nitro find an entry for this owner.
+  cache?.partition(tenancy)
   recording?.attach(context)
   // An SSR rule also covers server endpoints. Keep tenant metadata out
   // of generic shells, including error renders, even on a reassignment.

@@ -11,7 +11,7 @@ import { defineCachedFunction } from 'nitro/cache'
 import { useKV } from 'nitro/kv'
 import { stripBase } from '../../shared/scope'
 import { markNoStore } from './response-v3'
-import type { NitroRuntime } from './types'
+import type { NitroCacheRule, NitroRuntime } from './types'
 
 const runtime: NitroRuntime = {
   useStorage: useKV,
@@ -27,6 +27,12 @@ const runtime: NitroRuntime = {
     return !!route && route !== '/**'
   },
   requestMethod: event => event.req.method,
+  // h3 stores the memoized match when it selects the route. Its cache
+  // options are the object the rule handler later reads.
+  cacheRule: event => (event.context.routeRules as { cache?: NitroCacheRule } | undefined)?.cache || undefined,
+  setCacheKey(_event, cache, getKey) {
+    (cache as { getKey?: unknown }).getKey = getKey
+  },
   isRenderingError: event => event.context.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => serverFetch(path, init, {}),
   setRequestHeader(event, name, value) {
