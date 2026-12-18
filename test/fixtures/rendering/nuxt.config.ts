@@ -23,6 +23,7 @@ export default defineNuxtConfig({
   nitro: {
     prerender: {
       failOnError: false,
+      ignoreStatusCodes: [403],
       crawlLinks: generate || process.env.RENDER_PROBE === 'crawl',
       routes: generate ? ['/account/billing', '/only/_payload.json', '/account/spa/_payload.json'] : [],
     },

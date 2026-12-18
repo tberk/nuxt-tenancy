@@ -3,6 +3,9 @@ import type { Tenancy, TenancyScope } from './types'
 /** The values of the `tenancy` route rule. */
 export const TENANCY_SCOPES: readonly TenancyScope[] = ['tenant', 'apex', 'any']
 
+/** Identifies the prerender guard's own 403 in Nitro's failed routes. */
+export const PRERENDER_DENIED = 'Nuxt Tenancy scoped or unverified page'
+
 /** Whether a value is one the `tenancy` route rule accepts. */
 export function isTenancyScope(value: unknown): value is TenancyScope {
   return TENANCY_SCOPES.includes(value as TenancyScope)

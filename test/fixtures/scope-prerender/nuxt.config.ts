@@ -8,10 +8,22 @@ export default defineNuxtConfig({
     '/dashboard/**': { tenancy: 'tenant' },
     '/dashboard/open': { tenancy: 'any', prerender: true },
     '/about': { prerender: true },
+    '/café': { tenancy: 'any' },
     '/dynamic': { ssr: false },
   },
   compatibilityDate: 'latest',
-  nitro: { prerender: { routes: target ? [target] : [] } },
+  nitro: {
+    prerender: {
+      failOnError: false,
+      routes: target === 'late' ? [] : target ? [target] : ['/café', '/forbidden', '/broken'],
+    },
+  },
+  hooks: {
+    'prerender:routes': ({ routes }) => {
+      if (target === 'late')
+        routes.add('/dashboard/static')
+    },
+  },
   tenancy: {
     rootDomains: ['localhost'],
     tenants: ['acme', 'globex'],

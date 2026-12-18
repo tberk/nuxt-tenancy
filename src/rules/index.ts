@@ -8,6 +8,7 @@ import { checkConflicts, publicPages, transformRules } from './transform'
 import type { RuleInputs, Rules } from './transform'
 import { checkScopePages, getCacheHeaders, OVERRIDE_HEADER, TenancyConfigError } from '../runtime/shared'
 import type { ResolvedTenancyOptions } from '../runtime/shared'
+import { PRERENDER_DENIED } from '../runtime/shared/scope'
 
 interface Options {
   resolved: Omit<ResolvedTenancyOptions, 'index'>
@@ -38,6 +39,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
   let built = false
   let payloads: Rules = {}
   let current: Rules = {}
+  const warnedISR = new Set<string>()
   const scan = pageScanner(nuxt, message => logger.error(message))
   if (nuxt.options.experimental.scanPageMeta === false)
     throw new TenancyConfigError('Enable experimental.scanPageMeta so Nuxt can check tenancy before merging page rules.')
@@ -51,8 +53,12 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     const result = transformRules(rules, inputs, payloads, generated)
     if (generated && !isDeepStrictEqual(result.rules, rules))
       throw new TenancyConfigError('Generated route rules changed tenancy or cache settings. Configure rules before Nitro builds.')
-    if (result.isr.length && !built)
-      logger.warn(`These route rules use platform ISR outside Nitro's host cache key: ${result.isr.join(', ')}. Check that the platform keeps one cache per host.`)
+    const isr = result.isr.filter(path => !warnedISR.has(path))
+    if (isr.length && !built) {
+      for (const path of isr)
+        warnedISR.add(path)
+      logger.warn(`These route rules use platform ISR outside Nitro's host cache key: ${isr.join(', ')}. Check that the platform keeps one cache per host.`)
+    }
     variedHeaders = result.varied.length ? headers : null
     if (!generated)
       payloads = structuredClone(result.payloads)
@@ -80,13 +86,24 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     }
   })
 
-  nuxt.hook('nitro:init', (nitro) => {
+  nuxt.hook('nitro:init', async (nitro) => {
     inputs.files = publicFiles(nuxt, nitro.options.publicAssets)
     inputs.prerender = nitro.options.prerender.routes ?? []
-    checkConflicts(current, inputs)
+    // Earlier nitro:init hooks may already have replaced the table. Reconcile
+    // it before Nuxt extracts inline rules or starts the prerender server.
+    const update = nitro.updateConfig.bind(nitro)
+    const rules = apply(nitro.options.routeRules as Rules)
+    if (!isDeepStrictEqual(rules, nitro.options.routeRules))
+      await update({ routeRules: rules as typeof nitro.options.routeRules })
+    function syncRouting() {
+      // Nuxt does this for its inline updater. A module calling updateConfig
+      // directly on v3 otherwise leaves the router on its initial rules.
+      if ('routing' in nitro)
+        (nitro.routing as { sync: () => void }).sync()
+    }
+    syncRouting()
     // Nuxt 4.7.1 updates the full table after extracting page rules. Never
     // hot-apply one half of a page/payload pair after payload generation.
-    const update = nitro.updateConfig.bind(nitro)
     nitro.updateConfig = async (config) => {
       if (!config.routeRules)
         return update(config)
@@ -96,10 +113,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
         throw new TenancyConfigError('Restart required for route rule changes after the build.')
       }
       await update({ ...config, routeRules: apply(config.routeRules as Rules) as typeof config.routeRules })
-      // Nuxt does this for its inline updater. A module calling updateConfig
-      // directly on v3 otherwise leaves the router on its initial rules.
-      if ('routing' in nitro)
-        (nitro.routing as { sync: () => void }).sync()
+      syncRouting()
     }
   })
 
@@ -118,6 +132,18 @@ export function setupRules(nuxt: Nuxt, options: Options) {
       // Both builders register their own build:before hook during nitro:init.
       // Wait until ready to inspect the generated table after those hooks.
       nuxt.hook('ready', () => {
+        // Nuxt prerenders before building the main Nitro instance.
+        nitro.hooks.hook('prerender:routes', (routes) => {
+          inputs.prerender = [...routes]
+          checkConflicts(current, inputs)
+        })
+        nitro.hooks.hook('prerender:done', ({ failedRoutes }) => {
+          const denied = failedRoutes.find(route => isPrerenderDenial(route.error))
+          if (denied) {
+            const advice = nitro.options.static ? 'Use nuxt build with a Nitro server.' : 'Keep this route dynamic.'
+            throw new TenancyConfigError(`Cannot prerender scoped or unverified page "${denied.route.split(/[?#]/)[0]}". ${advice}`)
+          }
+        })
         nitro.hooks.hook('build:before', () => {
           built = true
           apply(nitro.options.routeRules as Rules, true)
@@ -129,10 +155,6 @@ export function setupRules(nuxt: Nuxt, options: Options) {
       nitro.hooks.hook('prerender:config', (config) => {
         // Nitro creates this instance from its original config, before updates.
         config.routeRules = nitro.options.routeRules
-        const prerender = nitro.options.prerender
-        prerender.failOnError = true
-        if ('ignoreStatusCodes' in prerender && Array.isArray(prerender.ignoreStatusCodes))
-          prerender.ignoreStatusCodes = prerender.ignoreStatusCodes.filter(code => code !== 403)
         config.handlers = [{ middleware: true, handler: options.prerenderHandler }, ...config.handlers ?? []] as typeof config.handlers
         config.runtimeConfig = {
           ...config.runtimeConfig,
@@ -142,6 +164,12 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     })
   })
   return () => variedHeaders
+}
+
+// Nitro v2 and v3 expose different fields. Leave unrelated errors, including
+// application 403s, to the app's failOnError and ignoreStatusCodes settings.
+function isPrerenderDenial(error?: { statusCode?: number, statusMessage?: string, status?: number, statusText?: string }) {
+  return (error?.statusCode ?? error?.status) === 403 && (error?.statusMessage ?? error?.statusText) === PRERENDER_DENIED
 }
 
 function publicFiles(nuxt: Nuxt, assets: { dir: string, baseURL?: string }[]) {

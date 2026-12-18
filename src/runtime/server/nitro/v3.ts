@@ -16,6 +16,7 @@ const runtime: NitroRuntime = {
   useStorage: useKV,
   defineCachedFunction,
   appPath: stripBase,
+  isRenderingError: event => event.context.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => serverFetch(path, init, {}),
   setRequestHeader(event, name, value) {
     if (value === null)
