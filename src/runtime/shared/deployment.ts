@@ -19,16 +19,13 @@ export function resolveDeployment(config: unknown, capabilities: BuildCapabiliti
     throw new TenancyConfigError('This build requires a "tenants" list. Supply a JSON array or [] to clear it.')
   const input = config.tenants === null || config.tenants === '' ? { ...config, tenants: undefined } : config
   const options = resolveOptions(input as ModuleOptions, capabilities.lookup)
-  if (!capabilities.lookup && options.resolvers.includes('lookup'))
-    throw new TenancyConfigError('Lookup requires a server/tenancy resolver at build time.')
-
   if (options.ignorePaths.some(path => !isIgnoredPath(path, capabilities.ignorePaths)))
     throw new TenancyConfigError('New exclusions can bypass scoped routes. Set "ignorePaths" in nuxt.config and rebuild.')
 
   if (variedHeaders) {
     const missing = getUnvariedHeaders(options, variedHeaders)
     if (missing.length)
-      throw new TenancyConfigError(`Cached route rules lack variation by ${missing.join(', ')}. Set the trust and resolver options in nuxt.config and rebuild.`)
+      throw new TenancyConfigError(`Cached route rules lack variation by ${missing.join(', ')}. Set the proxy trust options in nuxt.config and rebuild.`)
   }
   return options
 }

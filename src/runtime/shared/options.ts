@@ -1,24 +1,16 @@
 import { normalizeLabel, parseAuthority } from './host'
 import { compileDirectory, isPlainObject, normalizeTenant, TenancyConfigError } from './directory'
-import type { ModuleOptions, PrimaryHostRedirectStatus, ResolvedTenancyOptions, TenantResolverName, UnknownHostMode } from './types'
+import type { ModuleOptions, ResolvedTenancyOptions, UnknownHostMode } from './types'
 
 export { normalizeTenant, TenancyConfigError } from './directory'
 
-const RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain', 'header', 'lookup']
-const DEFAULT_RESOLVERS: readonly TenantResolverName[] = ['customDomain', 'subdomain']
-const DEFAULT_TENANT_HEADER = 'x-tenant-id'
 const DEFAULT_APEX_SUBDOMAINS: readonly string[] = ['www']
-const REDIRECT_STATUSES: readonly PrimaryHostRedirectStatus[] = [301, 302, 307, 308]
-// An HTTP header name (RFC 9110 token).
-const HEADER_NAME_RE = /^[!#$%&'*+\-.^\w`|~]+$/
-// Headers the `header` resolver must not read: the host is resolved from them
-// already, and a cookie is never a tenant id.
-const RESERVED_HEADERS = new Set(['host', 'x-forwarded-host', 'forwarded', 'cookie', 'authorization'])
 const UNKNOWN_HOST_MODES: readonly UnknownHostMode[] = ['404', 'continue']
 
-/** Add a discovered lookup after both static address kinds. */
-export function getDefaultResolvers({ lookup }: { lookup: boolean }): TenantResolverName[] {
-  return lookup ? [...DEFAULT_RESOLVERS, 'lookup'] : [...DEFAULT_RESOLVERS]
+export const removedOptions = {
+  resolvers: 'Remove "resolvers". Configure tenant addresses in "tenants" and use server/tenancy.ts for unmatched hosts. Move path tenants to hosts.',
+  tenantHeader: 'Remove "tenantHeader". Map requests to verified hosts at your gateway and overwrite X-Forwarded-Host before trusting it.',
+  redirectToPrimaryHost: 'Remove "redirectToPrimaryHost". Aliases serve requests directly. Choose eligible routes and verify redirect destinations in your application.',
 }
 
 /**
@@ -28,29 +20,25 @@ export function getDefaultResolvers({ lookup }: { lookup: boolean }): TenantReso
 export function resolveOptions(options: Partial<ModuleOptions> = {}, hasLookup = false): ResolvedTenancyOptions {
   if (!isPlainObject(options))
     throw new TenancyConfigError('Expected a tenancy configuration object.')
+  for (const [key, message] of Object.entries(removedOptions)) {
+    if (key in options)
+      throw new TenancyConfigError(message)
+  }
   if ('customDomains' in options)
     throw new TenancyConfigError('Remove "customDomains". Set "addresses" on each entry in "tenants", primary first.')
   if ('defaultAddress' in options)
     throw new TenancyConfigError('Remove "defaultAddress". The first entry in "addresses" is primary.')
-  for (const name of ['rootDomains', 'tenants', 'resolvers', 'ignorePaths'] as const) {
+  for (const name of ['rootDomains', 'tenants', 'ignorePaths'] as const) {
     if (options[name] !== undefined && !Array.isArray(options[name]))
       throw new TenancyConfigError(`"${name}" must be a list.`)
   }
   const rootDomains = Array.from(options.rootDomains ?? [], domain => requireHost(domain, 'rootDomains'))
 
-  const resolvers = unique(options.resolvers ?? getDefaultResolvers({ lookup: hasLookup }))
-  for (const resolver of resolvers) {
-    if (String(resolver) === 'path')
-      throw new TenancyConfigError('Remove "path" from "resolvers". Move tenants to subdomains or custom domains and use ordinary Nuxt routes for workspaces.')
-    if (!RESOLVERS.includes(resolver))
-      throw new TenancyConfigError(`Unknown resolver "${String(resolver)}" in "resolvers". Use one of: ${RESOLVERS.join(', ')}.`)
-  }
-
   if (options.wildcardSubdomains !== undefined && typeof options.wildcardSubdomains !== 'boolean')
     throw new TenancyConfigError('"wildcardSubdomains" must be true or false.')
   if (options.wildcardSubdomains && hasLookup)
     throw new TenancyConfigError('"wildcardSubdomains" cannot be combined with a server/tenancy resolver.')
-  if (options.wildcardSubdomains && (!rootDomains.length || options.tenants || resolvers.includes('lookup')))
+  if (options.wildcardSubdomains && (!rootDomains.length || options.tenants))
     throw new TenancyConfigError('"wildcardSubdomains" requires a root domain and cannot be combined with "tenants" or a lookup resolver.')
 
   const wildcardSubdomains = options.wildcardSubdomains ?? false
@@ -74,8 +62,6 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}, hasLookup =
   if (!UNKNOWN_HOST_MODES.includes(unknownHost))
     throw new TenancyConfigError(`"unknownHost" must be one of: ${UNKNOWN_HOST_MODES.join(', ')}. Got "${String(unknownHost)}".`)
 
-  const tenantHeader = resolveTenantHeader(options.tenantHeader)
-
   const trustForwardedHost = options.trustForwardedHost === undefined ? false : options.trustForwardedHost
   if (typeof trustForwardedHost !== 'boolean')
     throw new TenancyConfigError(`"trustForwardedHost" must be true or false. Got "${String(trustForwardedHost)}".`)
@@ -83,9 +69,6 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}, hasLookup =
   const trustForwardedProto = options.trustForwardedProto === undefined ? false : options.trustForwardedProto
   if (typeof trustForwardedProto !== 'boolean')
     throw new TenancyConfigError(`"trustForwardedProto" must be true or false. Got "${String(trustForwardedProto)}".`)
-
-  if (trustForwardedProto && resolvers.includes('header') && tenantHeader === 'x-forwarded-proto')
-    throw new TenancyConfigError('"tenantHeader" cannot be "x-forwarded-proto" with "trustForwardedProto" enabled.')
 
   const siteConfig = options.siteConfig === undefined ? true : options.siteConfig
   if (typeof siteConfig !== 'boolean')
@@ -97,15 +80,10 @@ export function resolveOptions(options: Partial<ModuleOptions> = {}, hasLookup =
   if (both.length)
     throw new TenancyConfigError(`"apexSubdomains" and "reservedSubdomains" both list: ${both.join(', ')}.`)
 
-  const redirect = options.redirectToPrimaryHost ?? false
-  if (typeof redirect !== 'boolean' && !REDIRECT_STATUSES.includes(redirect as PrimaryHostRedirectStatus))
-    throw new TenancyConfigError(`"redirectToPrimaryHost" must be true, false or one of ${REDIRECT_STATUSES.join(', ')}. Got "${String(redirect)}".`)
-  const redirectToPrimaryHost = redirect === true ? 302 : redirect
-
   const index = compileDirectory(rootDomains, apexSubdomains, reservedSubdomains, tenants)
   // Keep the original declaration positions for collision diagnostics above.
   rootDomains.sort((a, b) => b.length - a.length)
-  return { rootDomains, resolvers, wildcardSubdomains, index, tenants, ignorePaths, unknownHost, tenantHeader, trustForwardedHost, trustForwardedProto, siteConfig, apexSubdomains, reservedSubdomains, redirectToPrimaryHost }
+  return { rootDomains, wildcardSubdomains, index, tenants, ignorePaths, unknownHost, trustForwardedHost, trustForwardedProto, siteConfig, apexSubdomains, reservedSubdomains }
 }
 
 function resolveLabels(value: unknown, option: string): string[] {
@@ -124,22 +102,11 @@ function resolveLabels(value: unknown, option: string): string[] {
   })
 }
 
-function resolveTenantHeader(value: unknown): string {
-  if (value === undefined)
-    return DEFAULT_TENANT_HEADER
-  if (typeof value !== 'string' || !HEADER_NAME_RE.test(value.trim()))
-    throw new TenancyConfigError(`"tenantHeader" must be a header name. Got "${String(value)}".`)
-  const name = value.trim().toLowerCase()
-  if (RESERVED_HEADERS.has(name))
-    throw new TenancyConfigError(`"tenantHeader" cannot be "${name}".`)
-  return name
-}
-
 /** Non-fatal problems with resolved options, worth a build-time warning. */
-export function getOptionWarnings(options: Omit<ResolvedTenancyOptions, 'index'>): string[] {
+export function getOptionWarnings(options: Omit<ResolvedTenancyOptions, 'index'>, hasLookup = false): string[] {
   const warnings: string[] = []
 
-  if (!options.tenants?.length && !options.wildcardSubdomains && !options.resolvers.includes('lookup') && !options.resolvers.includes('header'))
+  if (!options.tenants?.length && !options.wildcardSubdomains && !hasLookup)
     warnings.push('No tenant source configured. Add "tenants", a server/tenancy resolver, or explicitly enable "wildcardSubdomains" with a root domain.')
 
   return warnings

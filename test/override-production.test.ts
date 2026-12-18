@@ -32,9 +32,11 @@ describe('development override in a production build', async () => {
     })
   })
 
-  it('still redirects to the primary host with the cookie', async () => {
-    const res = await fetchWithHost('/', 'globex.localhost', { headers: { accept: 'text/html', cookie: `${COOKIE}=host%3Dglobex.localhost` } })
-    expect(res.status).toBe(302)
+  it('serves the real alias even with another tenant’s cookie', async () => {
+    const res = await fetchWithHost('/', 'globex.localhost', { headers: { accept: 'text/html', cookie: `${COOKIE}=host%3Dacme.localhost` } })
+    expect(res.status).toBe(200)
+    expect(res.headers.location).toBeUndefined()
+    expect(res.body).toContain('globex:Globex')
   })
 
   it('holds none of its code', async () => {

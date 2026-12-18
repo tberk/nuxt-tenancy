@@ -12,7 +12,7 @@ export default defineNuxtConfig({
     rootDomains: ['localhost', 'eu.localhost'],
     reservedSubdomains: ['admin'],
     ignorePaths: ['/api/ignored'],
-    // `lookup` is added after these, because the app has a server/tenancy.ts.
+    // These static addresses never reach server/tenancy.ts.
     tenants: ['acme', { id: 'Fixed', addresses: [{ domain: 'fixed.test' }, { domain: 'brand.eu.localhost' }] }],
   },
 })

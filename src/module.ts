@@ -1,4 +1,3 @@
-import { relative } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG } from './cache'
@@ -28,7 +27,7 @@ export default defineNuxtModule<ModuleOptions>({
     },
   },
   // Defaults are merged with defu, which concatenates arrays, so list defaults
-  // such as `resolvers` live in resolveOptions() instead of here.
+  // such as `apexSubdomains` live in resolveOptions() instead of here.
   defaults: {},
   async setup(options, nuxt) {
     const logger = useLogger('nuxt-tenancy')
@@ -46,13 +45,8 @@ export default defineNuxtModule<ModuleOptions>({
     // holds none of its code.
     const overrideEnabled = isOverrideEnabled(devOverride, nuxt.options.dev)
     const { index, ...resolved } = resolveOptions(requestOptions, !!resolverFile)
-    for (const warning of getOptionWarnings(resolved))
+    for (const warning of getOptionWarnings(resolved, !!resolverFile))
       logger.warn(warning)
-
-    if (resolved.resolvers.includes('lookup') && !resolverFile)
-      throw new TenancyConfigError(`"resolvers" lists "lookup", but there is no "${RESOLVER_FILE}" file with a resolver in the server directory, such as "server/${RESOLVER_FILE}.ts".`)
-    if (resolverFile && !resolved.resolvers.includes('lookup'))
-      logger.warn(`"${relative(nuxt.options.rootDir, resolverFile)}" is not used, because "resolvers" does not list "lookup".`)
 
     // Storage and request APIs differ between the two Nitro builders.
     const nitroVersion = getNitroVersion(nuxt)
@@ -155,8 +149,7 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
 
     // @nuxtjs/sitemap keeps its own cache of sitemaps, keyed by the first
     // `X-Forwarded-Host` value or else the `Host` header. Any client can send
-    // the first, and with the header resolver the second is the same for all
-    // tenants, so one tenant's sitemap could be served to another.
+    // the first, and the second can be the same upstream for all tenants, so one tenant's sitemap could be served to another.
     if (cacheOptions.varyByHost) {
       nuxt.hook('modules:done', () => {
         if (!hasNuxtModule('@nuxtjs/sitemap') || nuxt.options.dev)
@@ -284,18 +277,18 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
 declare module 'nuxt/schema' {
   interface RequestEventContext {
     /** The request's tenant, set by nuxt-tenancy. \`null\` when there is none. */
-    tenant?: Tenant | null
+    readonly tenant?: Tenant | null
     /** How the request's host resolved, set by nuxt-tenancy. */
-    tenancy?: Tenancy
+    readonly tenancy?: Tenancy
   }
 
   interface NuxtServerHooks {
     /**
-     * Called once a request resolved to a tenant or the apex, before the
+     * Called once a request resolved to a tenant, apex or reserved host, before the
      * app's own server middleware runs. Set up per-tenant services here.
      */
     'tenancy:resolved': (context: TenancyResolvedContext) => void | Promise<void>
-    /** Called when a request's host is neither a tenant nor the apex. */
+    /** Called when a request's host is unknown. */
     'tenancy:unknown': (context: TenancyUnknownContext) => void | Promise<void>
   }
 }

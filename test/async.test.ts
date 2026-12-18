@@ -25,7 +25,7 @@ describe('lookup resolver', async () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({
       tenant: { id: 'initech', primary: { domain: 'initech.localhost' }, public: { name: 'Initech' }, private: { secret: 'initech-server-only-secret' } },
-      tenancy: { state: 'tenant', tenantId: 'initech', host: 'initech.localhost', resolver: 'lookup', rootDomain: 'localhost', subdomain: 'initech' },
+      tenancy: { state: 'tenant', tenantId: 'initech', host: 'initech.localhost', source: 'lookup', address: { domain: 'initech.localhost' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'initech' },
     })
   })
 
@@ -34,23 +34,23 @@ describe('lookup resolver', async () => {
     expect(initech).toMatchObject({ rootDomain: 'localhost', subdomain: 'initech' })
     // A custom domain, found by the same resolver, is below no root domain.
     const hooli = JSON.parse((await fetchWithHost('/api/tenant', 'hooli.test')).body).tenancy
-    expect(hooli).toEqual({ state: 'tenant', tenantId: 'hooli', host: 'hooli.test', resolver: 'lookup' })
+    expect(hooli).toEqual({ state: 'tenant', tenantId: 'hooli', host: 'hooli.test', source: 'lookup', address: { domain: 'hooli.test' }, isPrimary: true })
   })
 
   it('resolves a tenant id', async () => {
     const res = await fetchWithHost('/api/tenant', 'hooli.test')
-    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'hooli', public: {} }, tenancy: { resolver: 'lookup' } })
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'hooli', public: {} }, tenancy: { source: 'lookup' } })
   })
 
-  it('runs after the built-in resolvers', async () => {
+  it('runs only after a directory miss', async () => {
     const res = await fetchWithHost('/api/tenant', 'acme.localhost')
-    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'acme' }, tenancy: { resolver: 'subdomain' } })
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'acme' }, tenancy: { source: 'static' } })
     expect((await calls())['acme.localhost']).toBeUndefined()
   })
 
   it('gives the resolver the subdomain to look up', async () => {
     const res = await fetchWithHost('/api/tenant', 'umbrella.localhost')
-    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'umbrella', public: { name: 'Umbrella' } }, tenancy: { resolver: 'lookup' } })
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'umbrella', public: { name: 'Umbrella' } }, tenancy: { source: 'lookup' } })
   })
 
   it('keeps server-only data out of the page', async () => {
@@ -80,7 +80,7 @@ describe('lookup resolver', async () => {
 
   it('gives tenantFetch the same tenant from the cache', async () => {
     const res = await fetchWithHost('/api/tenant-fetch', 'globex.test')
-    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'globex' }, tenancy: { resolver: 'lookup' } })
+    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'globex' }, tenancy: { source: 'lookup' } })
     expect((await calls())['globex.test']).toBe(1)
   })
 
@@ -167,6 +167,7 @@ describe('lookup resolver', async () => {
 
   it('keeps the alias and the declared destination independent', async () => {
     const alias = await fetchWithHost('/api/tenant', 'alias.test')
+    expect(JSON.parse(alias.body).tenancy).toMatchObject({ source: 'lookup', address: { domain: 'alias.test' }, isPrimary: false })
     expect(JSON.parse(alias.body).tenant).toEqual({ id: 'Org_1', primary: { domain: 'globex.test' }, public: {}, private: {} })
     const destination = await fetchWithHost('/api/tenant', 'globex.test')
     expect(JSON.parse(destination.body).tenant).toEqual({ id: 'globex', primary: { domain: 'globex.test' }, public: {}, private: {} })

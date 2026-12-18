@@ -39,11 +39,9 @@ export default defineEventHandler((event): DevtoolsTenantsResponse => {
     baseURL: base.endsWith('/') ? base : `${base}/`,
     host: normalizeHost(readRequestHost(event, options)),
     options: {
-      resolvers: options.resolvers,
       rootDomains: options.rootDomains,
       apexSubdomains: options.apexSubdomains,
       reservedSubdomains: options.reservedSubdomains,
-      tenantHeader: options.tenantHeader,
     },
     tenants,
     seen: recorder!.tenants().filter(tenant => !options.index.byId.has(tenant.tenantId)),

@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope, isTenancyScope, SCOPE_MIDDLEWARE, stripBase, warnInvalidScope, withScopeMiddleware } from '../../src/runtime/shared'
 import type { Tenancy } from '../../src/runtime/shared'
 
-const tenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.example.com', resolver: 'subdomain' }
-const customTenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.test', resolver: 'customDomain' }
+const tenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.example.com', source: 'static', address: { subdomain: 'acme' }, isPrimary: true }
+const customTenant: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.test', source: 'static', address: { domain: 'acme.test' }, isPrimary: true }
 const apex: Tenancy = { state: 'apex', tenantId: null, host: 'example.com', rootDomain: 'example.com' }
 const www: Tenancy = { state: 'apex', tenantId: null, host: 'www.example.com', rootDomain: 'example.com', subdomain: 'www' }
-const reserved: Tenancy = { state: 'apex', tenantId: null, host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin', reserved: true }
+const reserved: Tenancy = { state: 'reserved', tenantId: null, host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin' }
 const unknown: Tenancy = { state: 'unknown', tenantId: null, host: 'evil.test', reason: 'no-match' }
 
 describe('isInScope', () => {

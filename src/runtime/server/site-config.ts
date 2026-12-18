@@ -26,7 +26,7 @@ interface SiteConfigEvent {
  * hook. At the same priority (SiteConfigPriority.nitro), this later entry
  * wins over that origin but leaves configured URLs and app overrides alone.
  */
-export function applyApexSiteConfig(event: SiteConfigEvent, tenancy: Extract<Tenancy, { state: 'apex' }>, rawHost: string | null): void {
+export function applyFallbackSiteConfig(event: SiteConfigEvent, tenancy: Extract<Tenancy, { state: 'apex' | 'reserved' }>, rawHost: string | null): void {
   const context: SiteConfigContext = event.context
   if (import.meta.prerender || typeof context.siteConfig?.push !== 'function')
     return
@@ -63,13 +63,11 @@ export function applyTenantSiteConfig(event: SiteConfigEvent, tenant: Readonly<T
     entry.indexable = false
 
   // An empty `url`, as a row without a custom domain gives, counts as none.
-  // The header resolver finds the tenant whatever the host is, so the host is
-  // not the tenant's own and the site's URL stays.
   // Under the development override, the origin is the one the browser is
   // on, so the tenant's links lead back to the dev server.
   if (url)
     entry.url = url
-  else if (tenancy.resolver !== 'header')
+  else
     entry.url = getOrigin(event, context, tenancy.overridden?.host ?? tenancy.host, rawHost)
 
   stack.push(entry)

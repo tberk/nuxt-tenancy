@@ -27,44 +27,25 @@ describe('parseOverride', () => {
     expect(parseOverride({ host: 'Acme.Example.com.:3000' })).toEqual({ host: 'acme.example.com' })
   })
 
-  it('takes a tenant header value', () => {
-    expect(parseOverride({ header: ' acme ' })).toEqual({ header: 'acme' })
-  })
-
-  it('takes both', () => {
-    expect(parseOverride({ host: 'example.com', header: 'acme' })).toEqual({ host: 'example.com', header: 'acme' })
-  })
-
-  it('treats empty values as missing', () => {
-    expect(parseOverride({ host: '', header: 'acme' })).toEqual({ header: 'acme' })
-  })
-
   it.each([
-    ['nothing', {}, /Give a "host", a "header" or both/],
-    ['empty values', { host: '', header: '' }, /Give a "host", a "header" or both/],
-    ['a host with a path', { host: 'acme.io/admin' }, /"host" must be a host name/],
-    ['a host with credentials', { host: 'user@acme.io' }, /"host" must be a host name/],
-    ['a URL', { host: 'https://acme.io' }, /"host" must be a host name/],
-    ['a list of hosts', { host: 'acme.io,evil.com' }, /"host" must be a host name/],
-    ['a repeated query parameter', { host: ['acme.io', 'evil.com'] }, /"host" must be a host name/],
-    ['a header value with a space', { header: 'acme corp' }, /"header" must be a tenant id/],
-    ['a header value with a line break', { header: 'acme\r\nx-evil: 1' }, /"header" must be a tenant id/],
-    ['a header value that is too long', { header: 'a'.repeat(129) }, /"header" must be a tenant id/],
+    ['nothing', {}, /valid "host"/],
+    ['a host with a path', { host: 'acme.io/admin' }, /valid "host"/],
+    ['a host with credentials', { host: 'user@acme.io' }, /valid "host"/],
+    ['a URL', { host: 'https://acme.io' }, /valid "host"/],
+    ['a list of hosts', { host: 'acme.io,evil.com' }, /valid "host"/],
+    ['a repeated query parameter', { host: ['acme.io', 'evil.com'] }, /valid "host"/],
+    ['a tenant header', { header: 'acme' }, /Remove "header".*"host"/],
+    ['both', { host: 'acme.test', header: 'globex' }, /Remove "header"/],
   ])('rejects %s', (_, input, message) => {
     const result = parseOverride(input)
     expect(typeof result).toBe('string')
     expect(result).toMatch(message)
   })
-
-  it('rejects a header value when the header resolver is off', () => {
-    expect(parseOverride({ header: 'acme' }, { header: false })).toMatch(/only by the "header" resolver/)
-    expect(parseOverride({ host: 'acme.io' }, { header: false })).toEqual({ host: 'acme.io' })
-  })
 })
 
 describe('the override cookie', () => {
   it('round-trips', () => {
-    for (const override of [{ host: 'acme.io' }, { header: 'acme' }, { host: 'example.com', header: 'acme' }]) {
+    for (const override of [{ host: 'acme.io' }, { host: 'example.com' }]) {
       const value = serializeOverride(override)
       expect(deserializeOverride(value)).toEqual(override)
     }
@@ -73,6 +54,8 @@ describe('the override cookie', () => {
   it.each([
     ['a missing cookie', undefined],
     ['an empty cookie', ''],
+    ['a legacy override', 'host=acme.io&header=globex'],
+    ['repeated hosts', 'host=acme.io&host=globex.test'],
     ['no known field', 'tenant=acme'],
     ['a host that is not one', 'host=acme.io%2Fadmin'],
     ['a header value that is not a tenant id', 'header=a%20b'],

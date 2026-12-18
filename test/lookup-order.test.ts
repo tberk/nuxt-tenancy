@@ -3,16 +3,16 @@ import { describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
-describe('host lookup with other resolvers', async () => {
+describe('host lookup and static addresses', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/lookup-order', import.meta.url)),
-    nuxtConfig: { tenancy: { tenants: ['fallback'], resolvers: ['lookup', 'header'] } },
+    nuxtConfig: { tenancy: { tenants: ['fallback'] } },
   })
 
   it('ends a lookup miss without trying a later tenant selector', async () => {
     const headers = { 'x-tenant-id': 'fallback' }
     const apex = await fetchWithHost('/api/tenant', 'localhost', { headers })
-    expect(JSON.parse(apex.body).tenant).toBe('fallback')
+    expect(JSON.parse(apex.body).tenant).toBeNull()
     expect((await fetchWithHost('/api/tenant', 'missing.test', { headers })).status).toBe(404)
   })
 

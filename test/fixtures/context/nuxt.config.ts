@@ -14,7 +14,6 @@ export default defineNuxtConfig({
   tenancy: {
     rootDomains: ['localhost', 'example.com'],
     reservedSubdomains: ['app'],
-    redirectToPrimaryHost: true,
     ignorePaths: ['/api/ignored'],
     unknownHost: 'continue',
   },

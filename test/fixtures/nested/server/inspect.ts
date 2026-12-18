@@ -19,7 +19,7 @@ export function inspect(event: RequestEvent) {
   const headers = event.req.headers
   return {
     id: tenant?.id ?? null,
-    state: tenancy?.reserved ? 'reserved' : tenancy?.state ?? null,
+    state: tenancy?.state ?? null,
     host: tenancy?.host ?? null,
     real: tenancy?.overridden?.host ?? null,
     authority: snapshot?.authority,

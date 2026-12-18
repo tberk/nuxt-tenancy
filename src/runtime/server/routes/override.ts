@@ -16,7 +16,7 @@ export interface OverrideResponse {
 /**
  * The development override's endpoint, registered in `nuxt dev` only:
  *
- * - `?host=acme.io` and `?header=acme`, one or both, set the override and
+ * - `?host=acme.io` sets the override and
  *   redirect to `to`, a path of this origin, or to the app's base URL.
  * - `?clear` removes the override and redirects the same way.
  * - Without a query, answers the current override as JSON.
@@ -43,7 +43,7 @@ export default defineEventHandler((event) => {
     return sendRedirect(event, to, 302)
   }
 
-  const override = parseOverride({ host: query.host, header: query.header }, { header: getOptions().resolvers.includes('header') })
+  const override = parseOverride({ host: query.host, header: query.header })
   if (typeof override === 'string')
     throw invalid(override)
 

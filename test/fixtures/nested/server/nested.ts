@@ -18,9 +18,9 @@ function freeze<T>(value: T): T {
   return value
 }
 
-async function resolve(event: RequestEvent, authority: string, scheme: string, simulated?: string) {
+async function resolve(authority: string, scheme: string, simulated?: string) {
   const real = normalizeHost(authority)!
-  const { tenancy, tenant } = await resolveHost(event, getOptions(), simulated ?? real)
+  const { tenancy, tenant } = await resolveHost(getOptions(), simulated ?? real)
   return freeze(structuredClone({
     tenancy: simulated ? { ...tenancy, overridden: { host: real } } : tenancy,
     tenant, authority, scheme,
@@ -50,7 +50,7 @@ export function nested(event: RequestEvent, beforeHook?: (event: RequestEvent) =
     const { authority, scheme } = origin(event.req.headers)
     if (!normalizeHost(authority) || !['http', 'https'].includes(scheme))
       return new Response('Bad origin', { status: 404 })
-    const snapshot = pinned ?? await resolve(event, authority!, scheme, override?.host)
+    const snapshot = pinned ?? await resolve(authority!, scheme, override?.host)
     const { tenancy, tenant } = snapshot
     event.context.tenancy = tenancy
     event.context.tenant = tenant

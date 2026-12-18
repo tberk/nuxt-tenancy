@@ -27,7 +27,7 @@ describe('resolver diagnostics', () => {
     setup()
 
     const options = resolveOptions({ rootDomains: ['localhost'], tenants: ['acme', 'globex'] }, true)
-    await expect(resolveHost({} as never, options, 'shop.test')).rejects.toEqual({ status: 500, statusText: 'Tenant Resolution Failed' })
+    await expect(resolveHost(options, 'shop.test')).rejects.toEqual({ status: 500, statusText: 'Tenant Resolution Failed' })
     expect(stderr).toHaveBeenCalledOnce()
     const output = stderr.mock.calls[0]![0]
     expect(output).toContain(diagnostic)

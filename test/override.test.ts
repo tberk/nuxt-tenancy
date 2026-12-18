@@ -44,10 +44,10 @@ describe('development override', async () => {
     })
 
     it('redirects to the base URL without a return path', async () => {
-      const res = await fetchWithHost('/__tenancy/override?header=globex', 'localhost')
+      const res = await fetchWithHost('/__tenancy/override?host=globex.test', 'localhost')
       expect(res.status).toBe(302)
       expect(res.headers.location).toBe('/')
-      expect(setCookie(res)).toMatch(new RegExp(`^${COOKIE}=header%3Dglobex;`))
+      expect(setCookie(res)).toMatch(new RegExp(`^${COOKIE}=host%3Dglobex.test;`))
     })
 
     it('clears the override', async () => {
@@ -59,8 +59,8 @@ describe('development override', async () => {
 
     it('answers the current override without a query', async () => {
       expect(json(await fetchWithHost('/__tenancy/override', 'localhost:3000'))).toEqual({ override: null, host: 'localhost' })
-      const res = await fetchWithHost('/__tenancy/override', 'localhost', { headers: { cookie: cookie({ host: 'hooli.test', header: 'acme' }) } })
-      expect(json(res)).toEqual({ override: { host: 'hooli.test', header: 'acme' }, host: 'localhost' })
+      const res = await fetchWithHost('/__tenancy/override', 'localhost', { headers: { cookie: cookie({ host: 'hooli.test' }) } })
+      expect(json(res)).toEqual({ override: { host: 'hooli.test' }, host: 'localhost' })
     })
 
     it('answers on a host that has no tenant, so an override that leads nowhere can be cleared', async () => {
@@ -96,11 +96,11 @@ describe('development override', async () => {
   })
 
   describe('resolution', () => {
-    it('resolves a custom domain on localhost with the customDomain resolver', async () => {
+    it('resolves a custom domain on localhost with an ambiguous primary', async () => {
       const res = await fetchWithHost('/api/tenant', 'localhost:3000', { headers: { cookie: cookie({ host: 'acme.test' }) } })
       expect(json(res)).toEqual({
         tenant: 'acme',
-        tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.test', resolver: 'customDomain', overridden: { host: 'localhost' } },
+        tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.test', source: 'static', address: { domain: 'acme.test' }, isPrimary: null, overridden: { host: 'localhost' } },
       })
     })
 
@@ -108,27 +108,17 @@ describe('development override', async () => {
       const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { cookie: cookie({ host: 'hooli.test' }) } })
       expect(json(res)).toEqual({
         tenant: 'hooli',
-        tenancy: { state: 'tenant', tenantId: 'hooli', host: 'hooli.test', resolver: 'lookup', overridden: { host: 'localhost' } },
+        tenancy: { state: 'tenant', tenantId: 'hooli', host: 'hooli.test', source: 'lookup', address: { domain: 'hooli.test' }, isPrimary: true, overridden: { host: 'localhost' } },
       })
     })
 
-    it('resolves a tenant of the header resolver on the request\'s own host', async () => {
-      const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { cookie: cookie({ header: 'globex' }) } })
-      expect(json(res)).toEqual({
-        tenant: 'globex',
-        tenancy: { state: 'tenant', tenantId: 'globex', host: 'localhost', rootDomain: 'localhost', resolver: 'header', overridden: { host: 'localhost' } },
-      })
-    })
-
-    it('replaces a tenant header that the request sends', async () => {
-      const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { 'cookie': cookie({ header: 'globex' }), 'x-tenant-id': 'acme' } })
-      expect(json(res).tenant).toBe('globex')
-    })
-
-    it('runs the resolvers in their order on the overridden values', async () => {
-      // A custom domain comes before the header resolver, as in production.
-      const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { cookie: cookie({ host: 'acme.test', header: 'globex' }) } })
-      expect(json(res).tenancy).toMatchObject({ tenantId: 'acme', resolver: 'customDomain' })
+    it('rejects ID simulation and ignores obsolete cookies', async () => {
+      for (const query of ['header=acme', 'host=globex.test&header=acme']) {
+        const res = await fetchWithHost(`/__tenancy/override?${query}`, 'localhost')
+        expect(res.status).toBe(400)
+        const headers = { cookie: `${COOKIE}=${encodeURIComponent(query)}` }
+        expect(json(await fetchWithHost('/api/tenant', 'localhost', { headers })).tenant).toBeNull()
+      }
     })
 
     it('resolves an overridden apex', async () => {
@@ -154,7 +144,7 @@ describe('development override', async () => {
 
     it('leaves requests without the cookie as they are', async () => {
       const res = await fetchWithHost('/api/tenant', 'acme.localhost')
-      expect(json(res).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.localhost', rootDomain: 'localhost', subdomain: 'acme', resolver: 'subdomain' })
+      expect(json(res).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.localhost', rootDomain: 'localhost', subdomain: 'acme', source: 'static', address: { subdomain: 'acme' }, isPrimary: true })
     })
 
     it('carries the override to an in-process request with tenantFetch', async () => {
@@ -164,18 +154,19 @@ describe('development override', async () => {
 
     it('applies to resolveTenancy on an ignored path', async () => {
       const res = await fetchWithHost('/api/ignored', 'localhost', { headers: { cookie: cookie({ host: 'acme.test' }) } })
-      expect(json(res).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.test', resolver: 'customDomain', overridden: { host: 'localhost' } })
+      expect(json(res)).toMatchObject({ same: true, frozen: true })
+      expect(json(res).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.test', source: 'static', address: { domain: 'acme.test' }, isPrimary: null, overridden: { host: 'localhost' } })
     })
   })
 
-  describe('primary-host redirects', () => {
-    it('redirect a tenant to its primary host without the override', async () => {
+  describe('serving aliases', () => {
+    it('serves the alias without the override', async () => {
       const res = await fetchWithHost('/', 'globex.localhost', { headers: { accept: 'text/html' } })
-      expect(res.status).toBe(302)
-      expect(res.headers.location).toBe('https://globex.test/')
+      expect(res.status).toBe(200)
+      expect(res.headers.location).toBeUndefined()
     })
 
-    it('do not happen under the override', async () => {
+    it('serves the alias under the override', async () => {
       const res = await fetchWithHost('/', 'localhost', { headers: { accept: 'text/html', cookie: cookie({ host: 'globex.localhost' }) } })
       expect(res.status).toBe(200)
       expect(res.body).toContain('globex:Globex')

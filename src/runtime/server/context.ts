@@ -3,7 +3,7 @@ import type { RequestEvent, RequestEventContext } from 'nuxt/server'
 import { getTenantList } from '../shared/resolve'
 import type { Tenancy, Tenant } from '../shared/types'
 import { getOptions } from './options'
-import { callTenancyHook, resolveRequest } from './resolver'
+import { bindRequest, callTenancyHook } from './resolver'
 import { getContextTenant } from './tenant-context'
 
 /** Any server event: the `nuxt/server` event, or an h3 event on Nitro v2. */
@@ -12,7 +12,7 @@ export interface TenancyEvent {
 }
 
 /**
- * The tenant of the request, or `null` on the apex, for an unknown host in
+ * The tenant of the request, or `null` on apex and reserved hosts, for an unknown host in
  * `continue` mode, and on paths listed in `ignorePaths`.
  *
  * Without an event, the tenant of the enclosing `runWithTenant()` call, or
@@ -58,8 +58,8 @@ export function getTenants(): readonly Readonly<Tenant>[] | null {
 }
 
 /**
- * How the request's host resolved: its `state` (`tenant`, `apex` or
- * `unknown`), the normalised host and the matching resolver or root domain.
+ * How the request's host resolved: its `state` (`tenant`, `apex`, `reserved` or
+ * `unknown`), the normalised host and the matched address or root domain.
  * `null` on paths listed in `ignorePaths`, which skip resolution.
  */
 export function getTenancy(event: TenancyEvent): Tenancy | null {
@@ -88,11 +88,16 @@ export async function resolveTenancy(event: TenancyEvent): Promise<Tenancy> {
   const known = getTenancy(event)
   if (known)
     return known
-  const options = getOptions()
-  const requestEvent = event as unknown as RequestEvent
-  const { tenancy, tenant } = await resolveRequest(requestEvent, options)
-  event.context.tenancy = tenancy
-  event.context.tenant = tenant
-  await callTenancyHook(requestEvent, tenancy, tenant)
-  return tenancy
+  let pending = onDemand.get(event.context)
+  if (!pending) {
+    const request = event as RequestEvent
+    pending = bindRequest(request, getOptions()).then(async ({ tenancy, tenant }) => {
+      await callTenancyHook(request, tenancy, tenant)
+      return tenancy
+    })
+    onDemand.set(event.context, pending)
+  }
+  return pending
 }
+
+const onDemand = new WeakMap<object, Promise<Tenancy>>()

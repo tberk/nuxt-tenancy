@@ -10,10 +10,10 @@ function valid({ tenancy, tenant }: TenancyState) {
     return false
   if (tenancy.subdomain !== (tenancy.host === 'localhost' ? undefined : tenancy.host.split('.')[0]))
     return false
-  if (tenancy.state === 'apex')
+  if (tenancy.state === 'apex' || tenancy.state === 'reserved')
     return tenant === null && tenancy.tenantId === null
-      && (tenancy.reserved === true ? tenancy.host === 'admin.localhost' : tenancy.host === 'localhost')
-  return tenancy.state === 'tenant' && tenancy.resolver === 'lookup' && !!tenancy.subdomain && tenancy.subdomain !== 'admin'
+      && (tenancy.state === 'reserved' ? tenancy.host === 'admin.localhost' : tenancy.host === 'localhost')
+  return tenancy.state === 'tenant' && tenancy.source === 'lookup' && !!tenancy.subdomain && tenancy.subdomain !== 'admin'
     && typeof tenant?.id === 'string' && !!tenant.id && tenant.id.trim() === tenant.id && tenancy.tenantId === tenant.id
     && typeof tenant.public?.name === 'string'
 }

@@ -7,7 +7,7 @@ export const rows: Record<string, Row | null> = {
   'acme': { id: 'acme', public: { name: 'Acme' }, site: { url: 'http://acme.test' } },
   'globex': { id: 'globex', public: { name: 'Globex' } },
   'initech': { id: 'initech', public: { name: 'Initech' } },
-  // Its primary host is another tenant's, so it is never redirected there.
+  // An SEO URL can name another tenant without changing the owner.
   'hooli': { id: 'hooli', public: { name: 'Hooli' }, site: { url: 'http://globex.localhost' } },
   // Custom domains.
   'acme.test': { id: 'acme', public: { name: 'Acme' }, site: { url: 'http://acme.test' } },

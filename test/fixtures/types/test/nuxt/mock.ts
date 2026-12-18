@@ -12,3 +12,8 @@ mockTenant({ id: 'acme', public: { name: 'Acme' }, private: { plan: 'pro' } })
 mockTenant({ id: 'acme', public: { name: 'Acme' } }, { resolver: 'path' })
 // @ts-expect-error the mock has no tenant prefix
 mockTenant({ id: 'acme', public: { name: 'Acme' } }, { pathPrefix: '/acme' })
+
+mockTenant(null, { state: 'reserved', subdomain: 'admin' })
+mockTenant({ id: 'acme', public: { name: 'Acme' } }, { source: 'lookup', host: 'alias.test', isPrimary: false })
+// @ts-expect-error a header cannot select a tenant
+mockTenant({ id: 'acme', public: { name: 'Acme' } }, { resolver: 'header' })

@@ -10,18 +10,18 @@ const location: AppLocation = { protocol: 'http:', hostname: 'acme.localhost', p
 
 function response(rest: Partial<DevtoolsTenantsResponse> = {}): DevtoolsTenantsResponse {
   return {
-    version: 5,
+    version: 6,
     baseURL: '/',
     host: 'acme.localhost',
-    options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'], tenantHeader: 'x-tenant-id' },
+    options: { rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'] },
     tenants: [{ id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.io' }] }, { id: 'globex', addresses: [{ subdomain: 'globex' }] }],
-    seen: [{ tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost' }],
+    seen: [{ tenantId: 'hooli', source: 'lookup', host: 'hooli.localhost' }],
     override: { enabled: true, current: null },
     ...rest,
   }
 }
 
-const acme: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' }
+const acme: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' }
 
 function snapshot(tenancy: Tenancy | null = acme, path: string | null = '/dashboard'): DevtoolsSnapshot {
   return {
@@ -104,65 +104,15 @@ describe('describeSwitcher', () => {
     expect(model.overrideEnabled).toBe(false)
   })
 
-  it('takes only the ways of the resolvers that are on', () => {
-    const model = describeSwitcher({ data: response({ options: { ...response().options, resolvers: ['subdomain'], rootDomains: ['localhost'], tenantHeader: 'x-tenant-id' } }), location, snapshot: snapshot() })
-    expect(ways(model, 'acme')).toEqual([['acme.localhost', 'link', expect.any(String)]])
-  })
-
   it('uses the declared labels and omits the implicit ID when replaced', () => {
     const data = response({ tenants: [{ id: 'acme', addresses: [{ subdomain: 'shop' }, { subdomain: 'old' }] }] })
     const model = describeSwitcher({ data, location, snapshot: snapshot() })
     expect(ways(model, 'acme')?.map(way => way[0])).toEqual(['shop.localhost', 'old.localhost'])
   })
 
-  it('keeps a tenant ID in the route when switching to the apex or a header tenant', () => {
-    const data = response({ baseURL: '/app/' })
-    data.options.resolvers = ['subdomain', 'header']
-    const input = { data, location, snapshot: snapshot(acme, '/globex/settings') }
-    const model = describeSwitcher(input)
-    expect(ways(model, null)).toEqual([['localhost', 'link', 'http://localhost:3000/app/__tenancy/override?clear&to=%2Fapp%2Fglobex%2Fsettings']])
-    expect(ways(model, 'acme')).toEqual([
-      ['acme.localhost', 'link', 'http://acme.localhost:3000/app/__tenancy/override?clear&to=%2Fapp%2Fglobex%2Fsettings'],
-      ['x-tenant-id: acme', 'override', 'http://acme.localhost:3000/app/__tenancy/override?host=localhost&header=acme&to=%2Fapp%2Fglobex%2Fsettings'],
-    ])
-    expect(openFreeHost(model, { host: 'localhost', header: 'acme' }, data, location)).toMatchObject({ href: ways(model, 'acme')![1]![2] })
-  })
-
-  it('omits header overrides on a host where lookup runs first', () => {
-    const data = response({
-      tenants: ['acme', 'globex'].map(id => ({ id, addresses: [{ domain: `${id}.test` }] })),
-      seen: [],
-    })
-    data.options.rootDomains = []
-    data.options.resolvers = ['customDomain', 'lookup', 'header']
-    const model = describeSwitcher({ data, location, snapshot: null })
-    for (const id of ['acme', 'globex'])
-      expect(ways(model, id)?.map(way => way[0])).toEqual([`${id}.test`])
-  })
-
-  it('only offers header values accepted by the override and tenant list', () => {
-    const data = response({ tenants: [{ id: 'Acme Corp', addresses: [{ domain: 'acme.test' }] }, { id: 'globex.us', addresses: [{ subdomain: 'globex' }] }] })
-    data.options.resolvers = ['customDomain', 'header']
-    const model = describeSwitcher({ data, location, snapshot: snapshot() })
-    expect(ways(model, 'Acme Corp')?.map(way => way[0])).toEqual(['acme.test'])
-    expect(ways(model, 'globex.us')?.map(way => way[0])).toEqual(['x-tenant-id: globex.us'])
-    expect(openFreeHost(model, { host: '', header: 'Acme Corp' }, data, location)).toEqual({ error: expect.stringContaining('header') })
-  })
-
   it('leaves out the subdomain of an id that is no DNS label', () => {
     const model = describeSwitcher({ data: response({ tenants: [{ id: 'Acme Corp', addresses: [{ domain: 'a.test' }] }] }), location, snapshot: snapshot() })
     expect(ways(model, 'Acme Corp')?.map(way => way[0])).toEqual(['a.test'])
-  })
-
-  it('opens a tenant of the header resolver with its header value on the apex, through the override', () => {
-    const data = response({ options: { ...response().options, resolvers: ['subdomain', 'header'], rootDomains: ['localhost'], tenantHeader: 'x-tenant' }, seen: [] })
-    const model = describeSwitcher({ data, location, snapshot: snapshot() })
-    expect(ways(model, 'globex')).toEqual([
-      ['globex.localhost', 'link', expect.any(String)],
-      ['x-tenant: globex', 'override', 'http://acme.localhost:3000/__tenancy/override?host=localhost&header=globex&to=%2Fdashboard'],
-    ])
-    expect(model.headerResolver).toBe(true)
-    expect(model.tenantHeader).toBe('x-tenant')
   })
 
   it('lists exact addresses in declaration order', () => {
@@ -173,10 +123,10 @@ describe('describeSwitcher', () => {
   it('opens a seen tenant the way it was resolved, once for each way', () => {
     const data = response({
       seen: [
-        { tenantId: 'hooli', resolver: 'lookup', host: 'shop.localhost' },
-        { tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost' },
-        { tenantId: 'umbrella', resolver: 'lookup', host: 'umbrella.test' },
-        { tenantId: 'acme', resolver: 'lookup', host: 'acme.localhost' },
+        { tenantId: 'hooli', source: 'lookup', host: 'shop.localhost' },
+        { tenantId: 'hooli', source: 'lookup', host: 'hooli.localhost' },
+        { tenantId: 'umbrella', source: 'lookup', host: 'umbrella.test' },
+        { tenantId: 'acme', source: 'lookup', host: 'acme.localhost' },
       ],
     })
     const model = describeSwitcher({ data, location, snapshot: snapshot() })
@@ -200,7 +150,7 @@ describe('describeSwitcher', () => {
     expect(model.rows.filter(row => row.current).map(row => row.id)).toEqual([null])
     expect(model.rows[0]!.ways[0]!.current).toBe(true)
 
-    const overridden: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.io', resolver: 'customDomain', overridden: { host: 'globex.localhost' } }
+    const overridden: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.io', source: 'static', address: { domain: 'acme.io' }, isPrimary: true, overridden: { host: 'globex.localhost' } }
     model = describeSwitcher({ data: response(), location: { ...location, hostname: 'globex.localhost' }, snapshot: snapshot(overridden) })
     expect(model.rows.flatMap(row => row.ways).filter(way => way.current).map(way => way.label)).toEqual(['acme.io'])
   })
@@ -226,17 +176,17 @@ describe('describeSwitcher', () => {
   })
 
   it('describes the override of this host with a link that clears it and stays on the page', () => {
-    const overridden: Tenancy = { state: 'tenant', tenantId: 'globex', host: 'localhost', resolver: 'header', rootDomain: 'localhost', overridden: { host: 'acme.localhost' } }
-    const model = describeSwitcher({ data: response({ override: { enabled: true, current: { host: 'localhost', header: 'globex' } } }), location, snapshot: snapshot(overridden) })
+    const overridden: Tenancy = { state: 'tenant', tenantId: 'globex', host: 'globex.localhost', source: 'static', address: { subdomain: 'globex' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'globex', overridden: { host: 'acme.localhost' } }
+    const model = describeSwitcher({ data: response({ override: { enabled: true, current: { host: 'globex.localhost' } } }), location, snapshot: snapshot(overridden) })
     expect(model.override).toEqual({
-      text: 'This browser resolves acme.localhost as localhost with x-tenant-id: globex, through the development override.',
+      text: 'This browser resolves acme.localhost as globex.localhost, through the development override.',
       clearHref: 'http://acme.localhost:3000/__tenancy/override?clear&to=%2Fdashboard',
     })
     expect(describeSwitcher({ data: response(), location, snapshot: snapshot() }).override).toBeNull()
   })
 
   it('lists no apex without a root domain', () => {
-    const model = describeSwitcher({ data: response({ options: { ...response().options, resolvers: ['customDomain'], rootDomains: [], tenantHeader: 'x-tenant-id' }, tenants: [{ id: 'acme', addresses: [{ domain: 'acme.io' }] }], seen: [] }), location, snapshot: snapshot() })
+    const model = describeSwitcher({ data: response({ options: { ...response().options, rootDomains: [] }, tenants: [{ id: 'acme', addresses: [{ domain: 'acme.io' }] }], seen: [] }), location, snapshot: snapshot() })
     expect(model.rows.map(row => [row.id, ways(model, row.id)])).toEqual([['acme', [['acme.io', 'override', expect.any(String)]]]])
   })
 })
@@ -251,11 +201,6 @@ describe('openFreeHost', () => {
 
   it('opens any other host through the override on this host', () => {
     expect(openFreeHost(model, { host: 'umbrella.test' }, data, location)).toEqual({ via: 'override', href: 'http://acme.localhost:3000/__tenancy/override?host=umbrella.test&to=%2Fdashboard' })
-  })
-
-  it('opens a header value through the override, with or without a host', () => {
-    expect(openFreeHost(model, { host: '', header: 'globex' }, data, location)).toEqual({ via: 'override', href: 'http://acme.localhost:3000/__tenancy/override?header=globex&to=%2Fdashboard' })
-    expect(openFreeHost(model, { host: 'localhost', header: 'globex' }, data, location)).toEqual({ via: 'override', href: 'http://acme.localhost:3000/__tenancy/override?host=localhost&header=globex&to=%2Fdashboard' })
   })
 
   it('refuses what is not a host', () => {

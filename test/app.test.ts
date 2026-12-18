@@ -74,7 +74,7 @@ describe('app context', async () => {
       expect(res.headers['cache-control']).toBe('no-store')
       expect(JSON.parse(res.body)).toEqual({
         tenant: { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' } },
-        tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
+        tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' },
       })
       expect(res.body).not.toContain(SECRET)
     })

@@ -5,30 +5,34 @@ describe('resolveOptions', () => {
   it('applies defaults', () => {
     expect(resolveOptions()).toEqual({
       rootDomains: [],
-      resolvers: ['customDomain', 'subdomain'],
       wildcardSubdomains: false,
       index: { byId: new Map(), byHost: new Map(), list: null },
       tenants: null,
       ignorePaths: [],
       unknownHost: '404',
-      tenantHeader: 'x-tenant-id',
       trustForwardedHost: false,
       trustForwardedProto: false,
       siteConfig: true,
       apexSubdomains: ['www'],
       reservedSubdomains: [],
-      redirectToPrimaryHost: false,
     })
   })
 
-  it('normalises roots and deduplicates paths and resolvers', () => {
+  it.each([
+    [{ resolvers: [] }, /Remove "resolvers".*addresses.*server\/tenancy/],
+    [{ tenantHeader: 'x-tenant' }, /Remove "tenantHeader".*verified hosts/],
+    [{ redirectToPrimaryHost: false }, /Remove "redirectToPrimaryHost".*application/],
+    [{ redirectToPrimaryHost: 308 }, /Remove "redirectToPrimaryHost".*application/],
+  ] as const)('explains how to replace %j', (options, message) => {
+    expect(() => resolveOptions(options as never)).toThrow(message)
+  })
+
+  it('normalises roots and deduplicates paths', () => {
     expect(resolveOptions({
       rootDomains: ['Example.COM.', 'localhost'],
-      resolvers: ['subdomain', 'subdomain'],
       ignorePaths: ['/healthz', '/healthz'],
     })).toMatchObject({
       rootDomains: ['example.com', 'localhost'],
-      resolvers: ['subdomain'],
       ignorePaths: ['/healthz'],
     })
   })
@@ -48,14 +52,8 @@ describe('resolveOptions', () => {
     [{ reservedSubdomains: 'app' }, /must be a list/],
     [{ apexSubdomains: ['www'], reservedSubdomains: ['www'] }, /both list: www/],
     [{ trustForwardedProto: 'yes' }, /trustForwardedProto/],
-    [{ redirectToPrimaryHost: 'yes' }, /"redirectToPrimaryHost" must be true, false or one of 301, 302, 307, 308/],
-    [{ redirectToPrimaryHost: 303 }, /"redirectToPrimaryHost" must be true, false or one of/],
   ])('rejects %j', (options, message) => {
     expect(() => resolveOptions(options as never)).toThrow(message)
-  })
-
-  it('lowercases the tenant header', () => {
-    expect(resolveOptions({ tenantHeader: ' X-Acme-Tenant ' }).tenantHeader).toBe('x-acme-tenant')
   })
 
   it('keeps siteConfig, and rejects a value that is not a boolean', () => {
@@ -65,11 +63,6 @@ describe('resolveOptions', () => {
 
   it('rejects a tenant whose site is not an object', () => {
     expect(() => resolveOptions({ tenants: [{ id: 'acme', site: 'Acme' as never }] })).toThrow(/"site" field/)
-  })
-
-  it('redirects to the primary host with a 302 unless a status is given', () => {
-    expect(resolveOptions({ redirectToPrimaryHost: true }).redirectToPrimaryHost).toBe(302)
-    expect(resolveOptions({ redirectToPrimaryHost: 301 }).redirectToPrimaryHost).toBe(301)
   })
 
   it('sorts root domains longest first', () => {
@@ -92,10 +85,6 @@ describe('resolveOptions', () => {
     expect(resolveOptions({ rootDomains: ['localhost'], tenants }).tenants).toStrictEqual([{ id: 'acme', addresses: [{ subdomain: 'acme' }], public: {}, private: {} }])
   })
 
-  it('keeps an explicitly empty resolver list', () => {
-    expect(resolveOptions({ resolvers: [] }).resolvers).toEqual([])
-  })
-
   it.each([
     ['a malformed root domain', { rootDomains: ['exa mple.com'] }, /"rootDomains" entry "exa mple.com" is not a valid host/],
     ['a root domain with a port', { rootDomains: ['localhost:3000'] }, /must not include a port/],
@@ -104,12 +93,6 @@ describe('resolveOptions', () => {
     ['removed domain map set to undefined', { customDomains: undefined }, /Remove "customDomains"/],
     ['removed default address set to undefined', { defaultAddress: undefined }, /Remove "defaultAddress"/],
     ['duplicate roots', { rootDomains: ['localhost', 'LocalHost.'] }, /rootDomains.*rootDomains/],
-    ['an unknown resolver', { resolvers: ['cookie'] }, /Unknown resolver "cookie"/],
-    ['a tenant header that is not a header name', { tenantHeader: 'x tenant' }, /"tenantHeader" must be a header name/],
-    ['an empty tenant header', { tenantHeader: '' }, /"tenantHeader" must be a header name/],
-    ['the host as tenant header', { tenantHeader: 'Host' }, /"tenantHeader" cannot be "host"/],
-    ['x-forwarded-proto as tenant header', { tenantHeader: 'x-forwarded-proto', trustForwardedProto: true, resolvers: ['header'] }, /cannot be "x-forwarded-proto"/],
-    ['x-forwarded-host as tenant header', { tenantHeader: 'x-forwarded-host' }, /cannot be "x-forwarded-host"/],
     ['a trustForwardedHost that is not a boolean', { trustForwardedHost: 'yes' }, /"trustForwardedHost" must be true or false/],
     ['an empty tenant in the tenant list', { tenants: [''] }, /"tenants" contains an empty tenant id/],
     ['a tenant object without an id', { tenants: [{ public: {} }] }, /nonempty "id"/],
@@ -121,7 +104,6 @@ describe('resolveOptions', () => {
     ['invalid wildcard flag', { wildcardSubdomains: 'true' }, /must be true or false/],
     ['wildcard without roots', { wildcardSubdomains: true }, /requires a root/],
     ['wildcard with a list', { wildcardSubdomains: true, rootDomains: ['localhost'], tenants: [] }, /cannot be combined/],
-    ['wildcard with lookup', { wildcardSubdomains: true, rootDomains: ['localhost'], resolvers: ['lookup'] }, /cannot be combined/],
     ['a tenant with data listed twice', { rootDomains: ['localhost'], tenants: ['acme', { id: 'acme' }] }, /"acme".*tenants\[0\].*tenants\[1\]/],
     ['a tenant listed again after its data', { rootDomains: ['localhost'], tenants: [{ id: 'acme' }, 'acme'] }, /"acme".*tenants\[0\].*tenants\[1\]/],
     ['a tenant list that is not a list', { tenants: 'acme' }, /must be a list/],
@@ -142,7 +124,7 @@ describe('getOptionWarnings', () => {
 
   it('accepts explicit wildcard, lookup and exact-only installations', () => {
     expect(getOptionWarnings(resolveOptions({ rootDomains: ['localhost'], wildcardSubdomains: true }))).toEqual([])
-    expect(getOptionWarnings(resolveOptions({}, true))).toEqual([])
+    expect(getOptionWarnings(resolveOptions(), true)).toEqual([])
     expect(getOptionWarnings(resolveOptions({ tenants: [{ id: 'org_1', addresses: [{ domain: 'acme.io' }] }] }))).toEqual([])
   })
 })

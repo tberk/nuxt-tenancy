@@ -22,7 +22,6 @@ export default defineNuxtConfig({
   },
   compatibilityDate: 'latest',
   tenancy: {
-    redirectToPrimaryHost: true,
     rootDomains: ['localhost'],
     tenants: [
       { id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.test' }], public: { name: 'Acme', color: '#e11d48' }, private: { plan: 'secret-plan' } },

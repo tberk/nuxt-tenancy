@@ -61,7 +61,7 @@ export async function getVerifiedPrimaryUrl(event: RequestEvent, { path }: { pat
   const { host, tenantId } = tenancy
   const { byId, byHost } = getOptions().index
   requireValid(typeof tenantId === 'string' && tenantId && tenantId === tenantId.trim())
-  const dynamic = tenancy.resolver === 'lookup'
+  const dynamic = tenancy.source === 'lookup'
   if (dynamic)
     requireValid(!byId.has(tenantId))
   const target = concrete(host, tenant.primary, dynamic)

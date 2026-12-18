@@ -19,7 +19,7 @@ const router = {
 
 const acme: TenancyState = {
   tenant: { id: 'acme', public: {} },
-  tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
+  tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' },
 }
 
 describe('the DevTools snapshot', () => {

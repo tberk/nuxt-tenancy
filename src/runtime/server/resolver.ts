@@ -5,10 +5,11 @@ import type { RequestEvent } from 'nuxt/server'
 import tenantResolver from '#nuxt-tenancy/resolver'
 // The development override in `nuxt dev`, or `null` in a production build.
 import devOverride from '#nuxt-tenancy/override'
+import { primaryHost } from '../shared/directory'
 import { normalizeHost, requestProtocol } from '../shared/host'
 import { TenancyConfigError } from '../shared/options'
 import type { TenancyOverride } from '../shared/override'
-import { bareTenant, getHostPlace, getRequestHost, getTenantById, matchDirectory, resolveUnmatched, runResolver } from '../shared/resolve'
+import { deepFreeze, directoryOutcome, getHostPlace, getRequestHost, matchDirectory } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, TenancyResolvedContext, TenancyUnknownContext, Tenant } from '../shared/types'
 import { createTenantLookup } from './lookup'
 import { getOptions } from './options'
@@ -33,7 +34,7 @@ function reportResolverError(error: unknown) {
   resolverLog.error('[nuxt-tenancy] The tenant resolver failed:', detail)
 }
 
-// URL checks may filter the resolver list, but share the same compiled directory.
+// URL checks and requests share the same compiled directory.
 const lookups = new WeakMap<ResolvedTenancyOptions['index'], TenantLookup>()
 
 function getLookup(directory = getOptions()): TenantLookup {
@@ -94,10 +95,10 @@ export function getTenantLookupCacheStats(): TenantCacheStats | null {
 
 /** How a request resolved: its tenancy, its tenant, and its host as sent. */
 export interface Resolved {
-  tenancy: Tenancy
-  tenant: Readonly<Tenant> | null
+  readonly tenancy: Tenancy
+  readonly tenant: Readonly<Tenant> | null
   /** The host as the request sent it, with its port. `null` when malformed. */
-  rawHost: string | null
+  readonly rawHost: string | null
 }
 
 /**
@@ -127,80 +128,76 @@ export function getHeaders(event: RequestEvent): Headers {
   return (typeof headers?.get === 'function' ? headers : h3Event.headers)!
 }
 
-/**
- * Resolve a host with the configured resolvers. `header` is the
- * value the `header` resolver reads, which by default is the request's
- * `tenantHeader`. `trace` is told of each resolver that is asked, in `nuxt
- * dev` with DevTools, for the Requests view of its Tenancy tab.
- */
-export async function resolveHost(event: RequestEvent, options: ResolvedTenancyOptions, rawHost: string | null, header?: string, trace?: ResolutionTrace | null): Promise<Resolved> {
+/** A directory miss is the only question sent to the app resolver. */
+export async function resolveHost(options: ResolvedTenancyOptions, rawHost: string | null, trace?: ResolutionTrace | null): Promise<Resolved> {
   const host = normalizeHost(rawHost)
   if (!host)
     return { tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, tenant: null, rawHost: null }
 
   const directory = matchDirectory(host, options)
   const { match } = directory
-  const place = getHostPlace(match)
-
-  const input = {
-    header: options.resolvers.includes('header') ? header ?? getHeaders(event).get(options.tenantHeader) : null,
-  }
-
-  for (const name of options.resolvers) {
-    if (name === 'lookup') {
-      if (directory.state !== 'unknown') {
-        trace?.step(name)
-        continue
-      }
-      let tenant: Readonly<Tenant> | null
-      try {
-        tenant = trace
-          ? await trace.lookup(name, report => getLookup(options).lookup(match, report))
-          : await getLookup(options).lookup(match)
-      }
-      catch (error) {
-        reportResolverError(error)
-        // Other callers, including URL checks and on-demand resolution, can
-        // run outside the middleware. Never forward a resolver's error.
-        throw createError({ status: 500, statusText: 'Tenant Resolution Failed' })
-      }
-      if (tenant === null)
-        break
-      return { tenancy: { state: 'tenant', tenantId: tenant.id, host, resolver: name, ...place }, tenant, rawHost }
+  trace?.step('directory', directory.state === 'tenant' ? directory.tenant.id : null)
+  if (directory.state === 'unknown' && tenantResolver) {
+    let tenant: Readonly<Tenant> | null
+    try {
+      const lookup = getLookup(options)
+      tenant = trace
+        ? await trace.lookup(report => lookup.lookup(match, report))
+        : await lookup.lookup(match)
     }
-    const id = runResolver(name, host, options, input, directory)
-    trace?.step(name, id)
-    if (id !== null) {
-      const tenant = name !== 'header' && directory.state === 'tenant'
-        ? directory.tenant
-        : getTenantById(id, options) ?? bareTenant(id)
-      return { tenancy: { state: 'tenant', tenantId: id, host, resolver: name, ...place }, tenant, rawHost }
+    catch (error) {
+      reportResolverError(error)
+      throw createError({ status: 500, statusText: 'Tenant Resolution Failed' })
+    }
+    if (tenant) {
+      const primary = tenant.primary ? primaryHost(tenant.primary, options.rootDomains, match.rootDomain) : host
+      const tenancy: Tenancy = {
+        state: 'tenant', tenantId: tenant.id, host, ...getHostPlace(match),
+        source: 'lookup', address: { domain: host }, isPrimary: primary === null ? null : primary === host,
+      }
+      return { tenancy, tenant, rawHost }
     }
   }
 
-  return { tenancy: resolveUnmatched(host, directory), tenant: null, rawHost }
+  return { tenancy: directoryOutcome(directory), tenant: directory.state === 'tenant' ? directory.tenant : null, rawHost }
 }
 
-/**
- * Resolve a request: its host, or in `nuxt dev` the host and tenant header of
- * the development override, which the resolvers then run on as they would
- * in production. An overridden resolution is marked with the real host in
- * `overridden`, and its `rawHost` stays the real one, as that is where the
- * browser is.
- */
+/** Resolve the simulated host only after validating the real request authority. */
 export async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions, override: TenancyOverride | null = devOverride?.read(event) ?? null, trace?: ResolutionTrace | null): Promise<Resolved> {
   const rawHost = readRequestHost(event, options)
-  if (!override || !normalizeHost(rawHost))
-    return resolveHost(event, options, rawHost, undefined, trace)
-  const result = await resolveHost(event, options, override.host ?? rawHost, override.header, trace)
-  return { ...result, tenancy: { ...result.tenancy, overridden: { host: normalizeHost(rawHost) } }, rawHost }
+  const real = normalizeHost(rawHost)
+  const result = await resolveHost(options, real && override ? override.host : rawHost, trace)
+  if (real && override)
+    return deepFreeze({ ...result, tenancy: { ...result.tenancy, overridden: { host: real } }, rawHost })
+  return deepFreeze(result)
+}
+
+// Nitro v2 can expose different wrappers for the same event. Its context is
+// stable, and ordinary child requests on both builders get a new context.
+const snapshots = new WeakMap<object, Promise<Resolved>>()
+
+export function bindRequest(event: RequestEvent, options: ResolvedTenancyOptions, override?: TenancyOverride | null, trace?: ResolutionTrace | null): Promise<Resolved> {
+  const context = event.context
+  let snapshot = snapshots.get(context)
+  if (!snapshot) {
+    snapshot = resolveRequest(event, options, override, trace).then((result) => {
+      // Keep bindings out of shallow context copies and prevent reassignment.
+      Object.defineProperties(context, {
+        tenant: { value: result.tenant },
+        tenancy: { value: result.tenancy },
+      })
+      return result
+    })
+    snapshots.set(context, snapshot)
+  }
+  return snapshot
 }
 
 type HookCaller = (name: string, context: TenancyResolvedContext | TenancyUnknownContext) => void | Promise<void>
 
 /**
  * Call the server hook for a resolution: `tenancy:resolved` for a tenant or
- * the apex, `tenancy:unknown` for an unknown host.
+ * an apex or reserved host, `tenancy:unknown` for an unknown host.
  */
 export async function callTenancyHook(event: RequestEvent, tenancy: Tenancy, tenant: Readonly<Tenant> | null): Promise<void> {
   const hooks = useServerHooks() as unknown as { callHook: HookCaller }

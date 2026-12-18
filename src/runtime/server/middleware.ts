@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, matchRouteRules, sendRedirect, useRuntimeConfig } from 'nuxt/server'
+import { createError, defineEventHandler, matchRouteRules, useRuntimeConfig } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import nitro from '#nuxt-tenancy/nitro'
 // The development override in `nuxt dev`, or `null` in a production build.
@@ -9,12 +9,11 @@ import recorder from '#nuxt-tenancy/recorder'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getScopePath, isInScope, OUT_OF_SCOPE_KEY } from '../shared/scope'
-import type { ResolvedTenancyOptions, Tenancy, Tenant } from '../shared/types'
-import { applyApexSiteConfig, applyTenantSiteConfig } from './site-config'
+import type { Tenancy, Tenant } from '../shared/types'
+import { applyFallbackSiteConfig, applyTenantSiteConfig } from './site-config'
 import { getOptions } from './options'
-import { callTenancyHook, readRequestHost, resolveRequest } from './resolver'
+import { bindRequest, callTenancyHook, readRequestHost } from './resolver'
 import type { RequestRecording } from './recorder'
-import { primaryOrigin } from './url'
 import type { Resolved } from './resolver'
 
 // Terminate in middleware. Rendering Nuxt's error page would retry the lookup.
@@ -75,26 +74,14 @@ function checkScope(event: RequestEvent, tenancy: Tenancy, path: string, recordi
   return true
 }
 
-/**
- * Where a tenant's `GET` or `HEAD` request goes on its primary host, from its
- * `site.url`, or `null` when nowhere: the request has another method, the
- * tenant has no `site.url` or is on that host already, or that host does not
- * resolve to the same tenant. Only page requests are redirected there.
- */
-async function getPrimaryHostRedirect(event: RequestEvent, options: ResolvedTenancyOptions, result: Resolved, url: URL | null): Promise<string | null> {
-  const { tenancy, tenant } = result
-  if (!url || !tenant || tenancy.state !== 'tenant' || tenancy.resolver === 'header')
-    return null
-  const method = event.req.method
-  if (method !== 'GET' && method !== 'HEAD')
-    return null
-  if (!tenant.site?.url)
-    return null
-  const origin = await primaryOrigin(event, options, tenant.id, tenant.site.url, tenancy.host)
-  return origin ? `${origin}${url.pathname}${url.search}` : null
-}
-
 export default defineEventHandler(async (event) => {
+  // Local requests can carry a shallow copy of their parent's context.
+  // Clear it even for excluded paths and framework endpoints.
+  const context = event.context as Record<string, unknown>
+  delete context.tenant
+  delete context.tenancy
+  Reflect.deleteProperty(context, OUT_OF_SCOPE_KEY)
+
   // Prerendered pages are served to every host, so they are rendered with no
   // tenant. The app resolves the tenant in the browser after hydration.
   if (import.meta.prerender)
@@ -132,7 +119,7 @@ export default defineEventHandler(async (event) => {
 
   let result: Resolved
   try {
-    result = await resolveRequest(event, options, override, recording)
+    result = await bindRequest(event, options, override, recording)
   }
   catch {
     recording?.failed()
@@ -140,46 +127,18 @@ export default defineEventHandler(async (event) => {
   }
   recording?.resolved(result.tenancy)
 
-  // An overridden request stays on the host the browser is on: the primary
-  // host is rarely one that resolves on this machine.
-  if (options.redirectToPrimaryHost && !isErrorPage && !result.tenancy.overridden) {
-    let location: string | null
-    try {
-      location = await getPrimaryHostRedirect(event, options, result, url)
-    }
-    catch {
-      recording?.outcome('error')
-      return resolutionFailure()
-    }
-    if (location) {
-      // The redirect comes before the scope of a route rule: the primary
-      // host then answers a path outside its scope and a path that does not
-      // exist alike, where a 404 for the first here would tell them apart.
-      // Only page requests, which accept HTML, are redirected, so on this
-      // host the answer depends on Accept, the redirect and every other
-      // answer alike: a cache must not serve one in place of the other.
-      event.res.headers.append('vary', 'accept')
-      if (event.req.headers.get('accept')?.includes('text/html')) {
-        recording?.outcome('redirect')
-        return sendRedirect(event, location, options.redirectToPrimaryHost)
-      }
-    }
-  }
-
   const rejected = result.tenancy.state === 'unknown' && (options.unknownHost === '404' || result.tenancy.reason === 'malformed-host')
   const outOfScope = !rejected && checkScope(event, result.tenancy, path, recording)
   if (rejected)
     recording?.outcome('unknown-host')
 
-  event.context.tenancy = result.tenancy
-  event.context.tenant = result.tenant
   recording?.attach(event.context)
 
   if (options.siteConfig) {
     if (result.tenant && result.tenancy.state === 'tenant')
       applyTenantSiteConfig(event, result.tenant, result.tenancy, result.rawHost)
-    else if (result.tenancy.state === 'apex')
-      applyApexSiteConfig(event, result.tenancy, result.rawHost)
+    else if (result.tenancy.state === 'apex' || result.tenancy.state === 'reserved')
+      applyFallbackSiteConfig(event, result.tenancy, result.rawHost)
   }
 
   // The request goes on with its tenant, as one for a path that does not

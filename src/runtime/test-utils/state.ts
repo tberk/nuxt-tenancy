@@ -1,4 +1,4 @@
-import type { BareTenantId, PublicFields, PublicTenant, Tenancy, TenancyState, TenantPublicData, TenantResolverName } from '../shared/types'
+import type { BareTenantId, PublicFields, PublicTenant, Tenancy, TenancyState, TenantAddress, TenantPublicData, TenantSource } from '../shared/types'
 
 /** A tenant for `mockTenant`: its id, or its id and public data. */
 export type MockTenantInput = BareTenantId<PublicFields> | ({ id: string } & PublicFields)
@@ -15,29 +15,34 @@ export interface MockTenancyOptions {
   state?: Tenancy['state']
   /** The normalised host. `null` only for an unknown host. */
   host?: string | null
-  /** The resolver that found the tenant. @default 'subdomain' */
-  resolver?: TenantResolverName
+  source?: TenantSource
+  address?: TenantAddress
+  isPrimary?: boolean | null
+  overridden?: { host: string }
   /** The root domain the host is, or is below. */
   rootDomain?: string
   /** The single label under the root domain. */
   subdomain?: string
-  /** Marks a host in `reservedSubdomains`, which has no tenant. */
-  reserved?: true
   /** Why an unknown host has no tenant. @default 'no-match' */
   reason?: 'malformed-host' | 'no-match'
 }
 
 /** The fields each state takes, besides `state`. */
 const FIELDS: Record<Tenancy['state'], readonly (keyof MockTenancyOptions)[]> = {
-  tenant: ['host', 'resolver', 'rootDomain', 'subdomain'],
-  apex: ['host', 'rootDomain', 'subdomain', 'reserved'],
+  tenant: ['host', 'source', 'address', 'isPrimary', 'rootDomain', 'subdomain'],
+  apex: ['host', 'rootDomain', 'subdomain'],
+  reserved: ['host', 'rootDomain', 'subdomain'],
   unknown: ['host', 'reason', 'rootDomain', 'subdomain'],
 }
 
 /** The tenancy state that `mockTenant` sets. */
 export function createMockState(tenant: MockTenantInput | null, options: MockTenancyOptions = {}): TenancyState {
-  if (String(options.resolver) === 'path' || 'pathPrefix' in options)
+  if (('resolver' in options && options.resolver === 'path') || 'pathPrefix' in options)
     throw new TypeError('[nuxt-tenancy] Path tenancy was removed. Remove resolver "path" and "pathPrefix" from mockTenant(). Use a tenant host instead.')
+  if ('resolver' in options)
+    throw new TypeError('[nuxt-tenancy] Replace "resolver" with "source" and "address" in mockTenant().')
+  if ('reserved' in options)
+    throw new TypeError('[nuxt-tenancy] Replace "reserved" with state: "reserved" in mockTenant().')
   if (tenant !== null && (typeof tenant === 'string' ? !tenant : !tenant?.id))
     throw new TypeError('[nuxt-tenancy] mockTenant() takes a tenant id, a tenant with an `id`, or `null`.')
   const publicTenant: PublicTenant | null = tenant === null
@@ -58,7 +63,7 @@ export function createMockState(tenant: MockTenantInput | null, options: MockTen
   for (const [key, value] of Object.entries(options)) {
     if (key === 'state' || value === undefined)
       continue
-    if (!FIELDS[state].includes(key as keyof MockTenancyOptions))
+    if (key !== 'overridden' && !FIELDS[state].includes(key as keyof MockTenancyOptions))
       throw new TypeError(`[nuxt-tenancy] mockTenant() was given "${key}", which a resolution in the state "${state}" does not have. It takes ${FIELDS[state].map(field => `"${field}"`).join(', ')}.`)
     given[key] = value
   }
@@ -68,32 +73,26 @@ export function createMockState(tenant: MockTenantInput | null, options: MockTen
     throw new TypeError('[nuxt-tenancy] mockTenant() needs a host with reason "no-match" for "rootDomain" or "subdomain" on an unknown host.')
 
   if (publicTenant) {
-    const resolver = options.resolver ?? 'subdomain'
+    const source = options.source ?? 'static'
+    const label = options.subdomain ?? options.address?.subdomain ?? publicTenant.id.toLowerCase()
+    const rootDomain = options.rootDomain ?? 'localhost'
+    const host = options.host ?? options.address?.domain ?? `${label}.${rootDomain}`
+    const relative = source === 'wildcard' || !!options.subdomain || !!options.address?.subdomain || (!options.host && !options.address?.domain)
+    const address = options.address ?? (source === 'lookup' || !relative ? { domain: host } : { subdomain: label })
+    if (source === 'lookup' && address.domain !== host)
+      throw new TypeError('[nuxt-tenancy] A lookup match needs the exact host as its domain.')
+    if (source === 'wildcard' && (address.subdomain !== publicTenant.id || host !== `${publicTenant.id}.${rootDomain}` || (options.isPrimary !== undefined && !options.isPrimary)))
+      throw new TypeError('[nuxt-tenancy] A wildcard match needs its ID as the primary subdomain.')
+    const place = relative ? { rootDomain, subdomain: label } : {}
     return {
       tenant: publicTenant,
-      tenancy: { ...defaultTenantResolution(publicTenant.id, resolver, options.host), ...given, state, tenantId: publicTenant.id, resolver } as Tenancy,
+      tenancy: { state: 'tenant', tenantId: publicTenant.id, host, source, address, isPrimary: true, ...place, ...given },
     }
   }
-  const defaults = state === 'unknown'
-    ? { host: null, reason: 'no-match' }
-    : { host: 'localhost', ...options.host === undefined && { rootDomain: 'localhost' } }
-  return { tenant: null, tenancy: { ...defaults, ...given, state, tenantId: null } as Tenancy }
-}
-
-/**
- * Where a tenant of each resolver is served by default, on `localhost` as in
- * development. A given host leaves out the root domain and subdomain, which
- * come from the host.
- */
-function defaultTenantResolution(id: string, resolver: TenantResolverName, host: string | null | undefined): Record<string, unknown> {
-  if (host !== undefined)
-    return {}
-  switch (resolver) {
-    case 'customDomain':
-      return { host: `${id}.test` }
-    case 'header':
-      return { host: 'localhost', rootDomain: 'localhost' }
-    default:
-      return { host: `${id}.localhost`, rootDomain: 'localhost', subdomain: id }
-  }
+  if (state === 'unknown')
+    return { tenant: null, tenancy: { state, tenantId: null, host: null, reason: 'no-match', ...given } }
+  const subdomain = options.subdomain ?? (state === 'reserved' ? options.host?.split('.')[0] ?? 'admin' : undefined)
+  const rootDomain = options.rootDomain ?? options.host?.replace(subdomain ? `${subdomain}.` : '', '') ?? 'localhost'
+  const host = options.host ?? (subdomain ? `${subdomain}.${rootDomain}` : rootDomain)
+  return { tenant: null, tenancy: { state, tenantId: null, rootDomain, host, ...(subdomain && { subdomain }), ...given } as Tenancy }
 }

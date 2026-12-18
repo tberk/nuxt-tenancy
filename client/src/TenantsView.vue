@@ -9,7 +9,7 @@ import type { AppLocation, SwitchRow, TenantsProblem, Way } from './switcher'
  * The view that changes tenant: the apex, the tenants of the module options
  * and those the dev server resolved, each with the ways to open it, and a
  * field for any other host. A host of this machine opens by its link; any
- * other, and a value of the tenant header, through the development override
+ * other through the development override
  * on the host the tab is open on. Links keep the path.
  */
 const props = defineProps<{
@@ -55,7 +55,6 @@ const location = computed<AppLocation>(() => props.connection?.location ?? windo
 const model = computed(() => data.value ? describeSwitcher({ data: data.value, location: location.value, snapshot: props.snapshot }) : null)
 
 const host = ref('')
-const header = ref('')
 const error = ref('')
 
 function navigate(href: string): void {
@@ -76,7 +75,7 @@ function go(event: MouseEvent, href: string): void {
 function submit(): void {
   if (!model.value || !data.value)
     return
-  const target = openFreeHost(model.value, { host: host.value, header: header.value }, data.value, location.value)
+  const target = openFreeHost(model.value, { host: host.value }, data.value, location.value)
   if ('error' in target) {
     error.value = target.error
     return
@@ -89,9 +88,7 @@ function describeWay(way: Way): string {
   if (way.via === 'link')
     return `Opens ${way.label}, a host of this machine.`
   if (way.via === 'override')
-    return way.kind === 'header'
-      ? `Opens ${location.value.hostname} with ${way.label}, through the development override.`
-      : `Opens ${location.value.hostname} as ${way.label}, through the development override.`
+    return `Opens ${location.value.hostname} as ${way.label}, through the development override.`
   return `${way.label} is not a host of this machine, and the development override is off.`
 }
 </script>
@@ -227,7 +224,7 @@ function describeWay(way: Way): string {
               v-else
               class="hint tenant-none"
             >
-              No resolver in <code>resolvers</code> finds this tenant by its id. Open one of its hosts below.
+              No known host is available.
             </p>
           </li>
         </ul>
@@ -263,17 +260,6 @@ function describeWay(way: Way): string {
               aria-label="Host"
               data-testid="open-host-input"
             >
-            <input
-              v-if="model.headerResolver"
-              v-model="header"
-              class="filter"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              :placeholder="`${model.tenantHeader} value`"
-              :aria-label="`Value of ${model.tenantHeader}`"
-              data-testid="open-header-input"
-            >
             <button
               type="submit"
               class="button"
@@ -290,12 +276,7 @@ function describeWay(way: Way): string {
             {{ error }}
           </p>
           <p class="hint">
-            <template v-if="data?.options.resolvers.includes('lookup')">
-              For a tenant that only <code>server/tenancy.ts</code> knows, or any host not listed above.
-            </template>
-            <template v-else>
-              For any host not listed above.
-            </template> A host of this machine opens by its link; any other opens here, on {{ location.hostname }}, through the development override.
+            Open any host, including one known only to your lookup. A host of this machine opens by its link; any other opens here, on {{ location.hostname }}, through the development override.
           </p>
         </section>
 
@@ -316,7 +297,7 @@ function describeWay(way: Way): string {
             <div class="row">
               <dt>Override</dt>
               <dd class="none prose">
-                This host, {{ location.hostname }}, resolved as another host or with a header value, so custom domains open without DNS. It holds until it is cleared or the browser session ends.
+                This host, {{ location.hostname }}, resolved as another host, so custom domains open without DNS. It holds until it is cleared or the browser session ends.
               </dd>
             </div>
           </dl>
