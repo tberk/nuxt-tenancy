@@ -30,7 +30,13 @@ export default defineEventHandler(async (event) => {
         Object.assign(init, { body: 'data' })
       if (mode === 'list')
         Object.assign(init, { forwardHeaders: ['cookie'] })
-      response = await tenantFetch(event, String(path), init)
+      if (mode === 'redirect')
+        Object.assign(init, { redirect: 'follow' })
+      if (mode === 'signal')
+        Object.assign(init, { signal: AbortSignal.abort() })
+      if (mode === 'query')
+        Object.assign(init, { query: { page: 1 } })
+      response = await tenantFetch(event, String(path), mode === 'array' ? [] : init)
     }
   }
   catch (error) {

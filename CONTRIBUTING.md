@@ -16,7 +16,7 @@ The playground rebuilds the DevTools tab when you edit `client/`. Reload the tab
 
 ## Testing
 
-Install Chromium once for browser tests with `pnpm exec playwright-core install chromium`.
+Install Chromium once for browser tests with `pnpm exec playwright-core install chromium`. The direct HTTPS test uses the `openssl` command to generate a temporary local certificate.
 
 ```bash
 pnpm lint

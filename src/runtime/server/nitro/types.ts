@@ -1,4 +1,5 @@
 import type { RequestEvent } from 'nuxt/server'
+import type { Protocol } from '../../shared/host'
 import type { TenantStorage } from '../types'
 
 /** Both pinned unstorage versions can delete the item's metadata too. */
@@ -39,7 +40,7 @@ export interface NitroRuntime {
   /** Preserve no-store when route headers are applied after middleware. */
   markNoStore?: (event: RequestEvent) => void
   /** A fresh dispatch context and its receiving side, before app middleware. */
-  fetch: (path: string, init: RequestInit, context: Record<symbol, object>) => Promise<Response>
+  fetch: (path: string, init: RequestInit, context: Record<symbol, object>, origin: { scheme: Protocol, authority: string }) => Promise<Response>
   carrier: (event: RequestEvent) => object | undefined
   setRequestHeader: (event: RequestEvent, name: string, value: string | null) => void
   useStorage: (base?: string) => NitroStorage

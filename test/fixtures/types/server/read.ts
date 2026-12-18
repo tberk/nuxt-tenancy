@@ -130,3 +130,5 @@ void tenantFetch(event, '/api/catalog', { method: 'POST' })
 void tenantFetch(event, '/api/catalog', { body: 'data' })
 // @ts-expect-error forwarding takes a boolean
 void tenantFetch(event, '/api/catalog', { forwardHeaders: ['cookie'] })
+// @ts-expect-error redirect handling is fixed
+void tenantFetch(event, '/api/catalog', { redirect: 'follow' })

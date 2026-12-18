@@ -6,7 +6,7 @@ import { trace } from '../state'
 export default () => {
   const detached = AsyncLocalStorage.snapshot()
   const send = nitro.fetch
-  nitro.fetch = (path, init, context) => {
+  nitro.fetch = (path, init, context, origin) => {
     const headers = new Headers(init.headers)
     const fault = headers.get('x-fault')
     headers.delete('x-fault')
@@ -20,6 +20,8 @@ export default () => {
       headers.set('host', 'other.localhost')
     if (fault === 'scheme')
       headers.set('x-forwarded-proto', 'https')
+    if (fault === 'protocol')
+      origin = { ...origin, scheme: origin.scheme === 'https' ? 'http' : 'https' }
     if (fault === 'path')
       path = '/app/api/target'
     if (fault === 'query')
@@ -30,7 +32,7 @@ export default () => {
       context = {}
     const dispatch = () => {
       trace.push('dispatch')
-      return send(path, { ...init, headers: new Headers(headers), method: fault === 'method' ? 'POST' : init.method }, { ...context })
+      return send(path, { ...init, headers: new Headers(headers), method: fault === 'method' ? 'POST' : init.method }, { ...context }, origin)
     }
     if (!fault)
       return dispatch()

@@ -69,7 +69,9 @@ const runtime: NitroRuntime = {
     slot.routeRules = { ...slot.routeRules, cache: { ...cache, getKey } as NitroCacheRule }
   },
   isRenderingError: event => nodeEvent(event).node.req.__unenv__?.nuxt?.['~rendering-error'] === true,
-  fetch: (path, init, context) => useNitroApp().localFetch(path, { ...init, context }),
+  // Keep the path relative to stay in-process. node-mock-http uses protocol
+  // to set the mock socket's encrypted flag.
+  fetch: (path, init, context, { scheme }) => useNitroApp().localFetch(path, { ...init, context, protocol: scheme }),
   carrier: event => nodeEvent(event).node.req.__unenv__,
   setRequestHeader(event, name, value) {
     const node = nodeEvent(event)

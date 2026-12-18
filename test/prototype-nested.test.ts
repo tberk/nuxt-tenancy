@@ -109,7 +109,7 @@ async function probe(phase: string) {
     cookie: null, snapshot: simulated.before.snapshot,
   })
   await check('simulation', ...caller, 'dispatch', ...target)
-  for (const mode of ['method', 'body', 'list']) {
+  for (const mode of ['method', 'body', 'list', 'redirect', 'signal', 'query', 'array']) {
     const invalid = await parent({ mode })
     expect(invalid.rejected).toContain('tenantFetch()')
     await check(mode, ...caller)
@@ -170,7 +170,7 @@ async function probe(phase: string) {
   const bypass = await parent({ path, fault: 'bypass' })
   expect(bypass).toMatchObject({ status: 404, cache: 'no-store', body: 'Not Found' })
   await check('bypass', ...caller)
-  for (const fault of ['forwarded', 'lost', 'unmarked', 'missing', 'orphan', 'different', 'path', 'query', 'method', 'host', 'scheme', 'replay']) {
+  for (const fault of ['forwarded', 'lost', 'unmarked', 'missing', 'orphan', 'different', 'path', 'query', 'method', 'host', 'scheme', 'protocol', 'replay']) {
     const failed = await parent({ path, fault })
     expect(failed, fault).toMatchObject({ status: 404, cache: 'no-store', body: 'Not Found', scanned: null })
     await check(fault, ...(fault === 'replay' ? hit : caller), 'dispatch')
@@ -244,7 +244,7 @@ for (const dev of [false, true]) {
       await cp(join(fixture, '../isolation/server/plugins/observe-key.ts'), join(rootDir, 'server/plugins/observe-key.ts'))
     })
     afterAll(() => rm(rootDir, { recursive: true, force: true }))
-    await setup({ rootDir, dev })
+    await setup({ rootDir, dev, nuxtConfig: { app: { baseURL: dev ? '/app/' : '/app' } } })
 
     it('separates ordinary events from single-use pinned dispatches', async () => {
       const nuxt = useTestContext().nuxt!
