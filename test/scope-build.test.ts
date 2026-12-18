@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadNuxt } from '@nuxt/kit'
+import { loadNuxt, useNitro } from '@nuxt/kit'
 import type { Nuxt, NuxtPage } from '@nuxt/schema'
 
 const rootDir = fileURLToPath(new URL('./fixtures/scope', import.meta.url))
@@ -18,6 +18,38 @@ describe('the tenancy page meta at build time', () => {
   it('has Nuxt read the scope from the page at build time', async () => {
     nuxt = await loadNuxt({ cwd: rootDir, overrides: { experimental: { extraPageMetaExtractionKeys: ['auth'] } } })
     expect(nuxt.options.experimental.extraPageMetaExtractionKeys).toEqual(['auth', 'tenancy'])
+  })
+
+  it('reconciles an earlier nitro:init update and warns once per ISR path', async () => {
+    const output: string[] = []
+    for (const stream of [process.stdout, process.stderr])
+      vi.spyOn(stream, 'write').mockImplementation((chunk: unknown) => output.push(String(chunk)) > 0)
+    nuxt = await loadNuxt({
+      cwd: rootDir,
+      overrides: {
+        routeRules: { '/platform': { isr: 20 } },
+        hooks: {
+          'nitro:init': async (nitro) => {
+            await nitro.updateConfig({
+              routeRules: {
+                ...nitro.options.routeRules,
+                '/early': { tenancy: 'tenant', cache: { swr: false, maxAge: 20 } },
+              },
+            })
+            expect(nitro.options.routeRules['/early']?.appMiddleware).toBeUndefined()
+          },
+        },
+      },
+    })
+    const nitro = nuxt.runWithContext(useNitro)
+    const rules = nitro.options.routeRules
+    const appMiddleware = { 'nuxt-tenancy-scope-tenant': true, 'nuxt-tenancy-scope-apex': false }
+    expect(rules['/early']).toMatchObject({ appMiddleware, cache: { varies: ['host'] } })
+    expect(rules['/early/_payload.json']).toMatchObject({ appMiddleware, tenancy: 'tenant' })
+    await nitro.updateConfig({ routeRules: { ...rules, '/later': { isr: 30 } } })
+    const warnings = output.join('').split('\n').filter(line => line.includes('platform ISR'))
+    for (const path of ['/platform', '/later'])
+      expect(warnings.filter(line => line.includes(path))).toHaveLength(1)
   })
 
   it('accepts the three scopes', async () => {

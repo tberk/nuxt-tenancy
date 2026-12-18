@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { transformRules } from '../../src/rules/transform'
+import { publicPages, transformRules } from '../../src/rules/transform'
 import type { RuleInputs, Rules } from '../../src/rules/transform'
 import { SCOPE_MIDDLEWARE } from '../../src/runtime/shared/scope'
 
@@ -20,6 +20,24 @@ describe('route rule transformation', () => {
     [page]: { tenancy: 'any', cache: false, appMiddleware: { auth: false, mark: true } },
     '/': { tenancy: 'apex', swr: 52, headers: { Vary: 'Origin' } },
   }
+
+  it('reports the payload path even if a module supplies an undefined value', () => {
+    expect(() => transformRules({ [payload]: undefined } as unknown as Rules, options))
+      .toThrow(`Explicit payload rule at "${payload}"`)
+  })
+
+  it('recognizes literal Unicode pages without accepting encoded separators or ambiguous paths', () => {
+    const paths = ['/café', '/%E6%9D%B1%E4%BA%AC', '/%2F', '/%252F', '/%3Aid', '/bad%C3', '/:id']
+    expect(publicPages(new Map(paths.map(path => [path, 'any'])))).toEqual(['/caf%C3%A9', '/%E6%9D%B1%E4%BA%AC'])
+    const pages = new Map([['/caf%C3%A9', 'tenant']])
+    expect(() => transformRules({}, { ...options, pages, prerender: ['/café'] })).toThrow('conflicts with prerender')
+    expect(() => transformRules({}, { ...options, pages, prerender: ['/other'] })).not.toThrow()
+    expect(() => transformRules({ '/café': { tenancy: 'apex' } }, { ...options, prerender: ['/caf%C3%A9'] })).toThrow('conflicts with prerender')
+    const first = transformRules({ '/café': { tenancy: 'tenant' } }, options)
+    const encoded = Object.fromEntries(Object.entries(first.rules).map(([path, rule]) => [encodeURI(path), rule]))
+    expect(transformRules(encoded, options, first.payloads).rules).toEqual(encoded)
+    expect(() => transformRules(encoded, options)).toThrow('Explicit payload rule')
+  })
 
   it('can reprocess its own rules without mutating input or duplicating middleware and headers', () => {
     const before = structuredClone(input)
@@ -101,7 +119,7 @@ describe('route rule transformation', () => {
     expect(() => transformRules({}, { ...options, ...constraints, pages })).toThrow('conflicts with')
   })
 
-  it.each(['/a/:id', '/*/b', '/**/foo', 'GET /a'])('rejects unverified scope patterns like %s', (path) => {
+  it.each(['/a/:id', '/*/b', '/**/foo', 'GET /a', '/a%2Fb', '/a%252Fb', '/%C3'])('rejects unverified scope patterns like %s', (path) => {
     expect(() => transformRules({ [path]: { tenancy: 'tenant' } }, options)).toThrow('literal path')
   })
 })

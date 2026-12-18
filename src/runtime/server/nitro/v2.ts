@@ -5,18 +5,27 @@
 import { defineCachedFunction, useNitroApp, useStorage } from 'nitropack/runtime'
 import type { NitroRuntime } from './types'
 
+// nuxt/server wraps the h3 v1 event. Nuxt 4.7.1 reads the error render
+// flag on the mock request before copying it to the renderer's context.
+function nodeEvent(event: unknown) {
+  return ((event as { '~app'?: unknown })['~app'] ?? event) as {
+    node: { req: {
+      headers: Record<string, string | string[] | undefined>
+      __unenv__?: { nuxt?: { '~rendering-error'?: boolean } }
+    } }
+    _headers?: unknown
+  }
+}
+
 const runtime: NitroRuntime = {
   useStorage,
   defineCachedFunction,
   // The h3 v1 middleware mount already removed the app base.
   appPath: pathname => pathname,
+  isRenderingError: event => nodeEvent(event).node.req.__unenv__?.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => useNitroApp().localFetch(path, init),
   setRequestHeader(event, name, value) {
-    // nuxt/server wraps the h3 v1 event. Nitro reads the Node headers for caching.
-    const node = ((event as { '~app'?: unknown })['~app'] ?? event) as {
-      node: { req: { headers: Record<string, string | string[] | undefined> } }
-      _headers?: unknown
-    }
+    const node = nodeEvent(event)
     if (value === null)
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete node.node.req.headers[name]

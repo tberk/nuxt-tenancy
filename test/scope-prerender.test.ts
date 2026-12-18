@@ -18,8 +18,21 @@ describe('explicit prerender targets', () => {
     await expect(build(path)).rejects.toThrow('conflicts with prerender')
   })
 
-  it('allows shared pages including an explicit reset under a scoped pattern', async () => {
-    await build()
+  it('checks routes added after Nitro initialization before prerendering', async () => {
+    await expect(build('late')).rejects.toThrow('conflicts with prerender at "/dashboard/static"')
+  })
+
+  it('rejects a direct prerender of the error endpoint even with failOnError disabled', async () => {
+    await expect(build('/__nuxt_error')).rejects.toThrow('Cannot prerender scoped or unverified page "/__nuxt_error"')
+  })
+
+  it('permits shared pages and preserves the app’s prerender error policy', async () => {
+    const { stdout, stderr } = await build()
+    const log = stdout + stderr
+    expect(log).toContain('/broken (500')
+    expect(log).toContain('/forbidden (403')
+    expect(await readFile(`${output}/public/café/index.html`, 'utf8')).toContain('Public café')
+    expect(JSON.parse(await readFile(`${output}/public/café/_payload.json`, 'utf8'))).toBeInstanceOf(Array)
     for (const path of ['about', 'dashboard/open'])
       expect(await readFile(`${output}/public/${path}/index.html`, 'utf8')).toContain(path)
   })

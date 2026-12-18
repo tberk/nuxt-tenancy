@@ -415,7 +415,7 @@ describe('scoped generation', () => {
       await expect(readdir(output)).rejects.toMatchObject({ code: 'ENOENT' })
       return
     }
-    expect(log).toContain('failed to prerender')
+    expect(log).toContain('[nuxt-tenancy] Cannot prerender scoped or unverified page')
     // v2 retains the base in crawled route names, v3 strips it.
     const lines = log.split('\n').map(line => line.replace(/^(\s*)\/app\/(?=account|only|app\/repeated)/, '$1/'))
     expect(lines.some(line => line.trimStart().startsWith('/app/repeated (403')), log).toBe(true)

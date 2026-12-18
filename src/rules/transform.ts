@@ -16,14 +16,33 @@ export interface RuleInputs {
 const PAYLOAD_SUFFIX = '/_payload.json'
 const DYNAMIC = /[:*?()[\]{}%\\]/
 
+// Nuxt encodes non-ASCII filenames in page paths. Leave escaped ASCII
+// (including separators and double encoding) and malformed escapes unverified.
+function decodeUnicode(path: string) {
+  if (!path.includes('%') || /%[0-7]/.test(path))
+    return path
+  try {
+    return decodeURIComponent(path)
+  }
+  catch {
+    return path
+  }
+}
+
 export function publicPages(pages: RuleInputs['pages']) {
-  return [...pages].filter(([path, scope]) => scope === 'any' && !DYNAMIC.test(path)).map(([path]) => path)
+  const paths: string[] = []
+  for (const [path, scope] of pages) {
+    const literal = decodeUnicode(path)
+    if (scope === 'any' && !DYNAMIC.test(literal))
+      paths.push(encodeURI(literal))
+  }
+  return paths
 }
 
 function normalize(path: string) {
   // Nitro v3 also accepts method-specific rules. They can still intercept
   // a scoped page even though tenancy itself must cover every method.
-  return path.replace(/^[a-z]+\s+(?=\/)/i, '').toLowerCase().replace(/\/+$/, '') || '/'
+  return decodeUnicode(path).replace(/^[a-z]+\s+(?=\/)/i, '').toLowerCase().replace(/\/+$/, '') || '/'
 }
 
 // Check segment boundaries. Bound unverified patterns (including Vue route
@@ -55,7 +74,7 @@ export function checkConflicts(rules: Rules, inputs: RuleInputs) {
     if (isPayload(path))
       continue
     if (rule.tenancy !== undefined) {
-      if (!path.startsWith('/') || DYNAMIC.test(path.replace(/\/\*\*$/, '')))
+      if (!path.startsWith('/') || DYNAMIC.test(decodeUnicode(path).replace(/\/\*\*$/, '')))
         throw new TenancyConfigError(`Use a literal path or a final "/**" for the "tenancy" route rule at "${path}".`)
       if (rule.tenancy === 'any')
         resets.push(pattern(path))
@@ -130,8 +149,9 @@ export function transformRules(input: Rules, options: RuleInputs, previous: Rule
       continue
     }
     // Nitro v2 adds undefined redirect and proxy fields during normalization.
-    const fields = Object.fromEntries(Object.entries(rule).filter(([, value]) => value !== undefined))
-    if (!isDeepStrictEqual(fields, previous[path]))
+    const fields = Object.fromEntries(Object.entries(rule ?? {}).filter(([, value]) => value !== undefined))
+    // Nitro v3 encodes Unicode keys between nitro:config and nitro:init.
+    if (!isDeepStrictEqual(fields, previous[path] ?? previous[decodeUnicode(path)]))
       throw new TenancyConfigError(`Explicit payload rule at "${path}". Configure the page instead.`)
   }
   checkConflicts(pages, options)

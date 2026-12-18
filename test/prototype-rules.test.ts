@@ -151,6 +151,10 @@ describe('effective rules in development', async () => {
     let id = await probe(23)
     const file = join(rootDir, 'pages/inline-cache.vue')
     const original = await readFile(file, 'utf8')
+    await writeFile(file, original.replace('swr: 23', 'swr: ('))
+    await expect.poll(() => getServerLogs().join('\n'), { timeout: 20_000 }).toContain('Cannot verify page rules')
+    await writeFile(file, original)
+    await expect.poll(async () => (await rules('/inline-cache')).page.cache.maxAge, { timeout: 20_000 }).toBe(23)
     // Poll an uncached URL so the first request cannot cache the catch-all.
     await writeFile(join(rootDir, 'pages/rescan-page.vue'), '<template><div>New page</div></template>')
     await expect.poll(async () => (await fetchWithHost('/app/rescan-page', 'acme.localhost')).body, { timeout: 20_000 }).toContain('New page')
