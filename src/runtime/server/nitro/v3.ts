@@ -21,6 +21,11 @@ const runtime: NitroRuntime = {
   // h3 drops false rules. Nuxt 4.7.1 defaults ssr to false in
   // withRouteRuleDefaults and supplies true through the catch-all rule.
   isSpaRule: ssr => !ssr,
+  // h3 v2 selects the route before running global middleware.
+  isServerRoute(event) {
+    const route = (event.context.matchedRoute as { route?: string } | undefined)?.route
+    return !!route && route !== '/**'
+  },
   requestMethod: event => event.req.method,
   isRenderingError: event => event.context.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => serverFetch(path, init, {}),

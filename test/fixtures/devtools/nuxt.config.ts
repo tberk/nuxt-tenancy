@@ -15,6 +15,7 @@ export default defineNuxtConfig({
     '/**': { tenancy: 'tenant' },
     '/': { tenancy: 'any' },
     '/pricing': { tenancy: 'apex' },
+    '/spa': { ssr: false },
     '/globex/settings': { tenancy: 'any' },
     '/settings/help': { tenancy: 'any' },
     '/_lookups/**': { tenancy: 'any' },

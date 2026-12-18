@@ -9,7 +9,6 @@ import { useDocumentTenancy } from './state'
 export async function getScopeError(to: RouteLocationNormalized): Promise<NuxtError | undefined> {
   const app = useNuxtApp()
   const binding = useDocumentTenancy()
-  binding.enter(to)
   if (import.meta.client && app.isHydrating && app.payload.serverRendered && useError().value)
     return
   // A single prerender can be served at both /page and /page/. Nuxt

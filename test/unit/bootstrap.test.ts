@@ -29,6 +29,10 @@ describe('public bootstrap', () => {
     expect(validResponse(value, 'localhost', true)).toBe(true)
     expect(validResponse(value, 'localhost', false)).toBe(false)
     expect(validResponse(value, 'globex.localhost', true)).toBe(false)
+    for (const host of ['', null, 'invalid_host', 'LOCALHOST', 'localhost:3000']) {
+      const invalid = { ...tenancy, overridden: { host } }
+      expect(validResponse({ tenant, tenancy: invalid }, host, true)).toBe(false)
+    }
   })
 
   it('rejects inconsistent outcomes and extra fields without interpreting business data', () => {

@@ -308,6 +308,26 @@ describe('the DevTools tab', async () => {
   })
 
   describe('in the browser', () => {
+    it('reports pending on a participating SPA from the first Inspector snapshot', async () => {
+      const page = await createPage()
+      try {
+        await page.addInitScript(() => {
+          window.addEventListener('nuxt-tenancy:devtools', () => {
+            const host = (window as unknown as { __NUXT_TENANCY_DEVTOOLS__: { snapshot: () => DevtoolsSnapshot } }).__NUXT_TENANCY_DEVTOOLS__
+            document.body.dataset.initial = host.snapshot().bootstrap
+          })
+        })
+        for (const host of ['acme', 'globex']) {
+          await page.goto(urlWithHost('/spa', host + '.localhost'), { waitUntil: 'hydration' })
+          expect(await page.getAttribute('body', 'data-initial')).toBe('pending')
+          expect(await page.textContent('#spa')).toBe(host)
+        }
+      }
+      finally {
+        await page.close()
+      }
+    })
+
     /**
      * Opens the Tenancy tab in DevTools on the page that is loaded. The dock
      * takes the switch once its connection is up. Its first one opens the

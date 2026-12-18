@@ -1,5 +1,7 @@
 <script setup lang="ts">
 defineProps<{ error: { status: number, statusText: string } }>()
+const tenant = useTenant()
+const tenancy = useTenancy()
 async function clear(redirect?: string) {
   try {
     await clearError({ redirect })
@@ -21,6 +23,9 @@ async function clear(redirect?: string) {
     </p>
     <p id="message">
       {{ error.statusText }}
+    </p>
+    <p id="readers">
+      {{ tenant?.id ?? 'empty' }}|{{ tenancy?.state ?? 'empty' }}
     </p>
     <button
       id="clear"

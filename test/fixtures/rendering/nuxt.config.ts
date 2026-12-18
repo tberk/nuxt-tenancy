@@ -18,6 +18,7 @@ export default defineNuxtConfig({
     '/account/spa': { tenancy: 'any', ssr: false },
     '/app/repeated': { tenancy: 'tenant', ssr: false },
     '/only': { tenancy: 'tenant', ssr: false },
+    '/api/rescan': { ssr: false },
     '/shared': { prerender: true },
   },
   experimental: { payloadExtraction: true },

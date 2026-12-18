@@ -106,6 +106,10 @@ export default defineEventHandler(async (event) => {
 
   // The error page is a second request for a visit that is recorded already.
   const isErrorPage = path === NUXT_ERROR_PATH && nitro.isRenderingError(event)
+  // Both Nuxt builders put the original, base-relative URL in the internal
+  // error request. Never take this hint from a direct request.
+  if (isErrorPage && isIgnoredPath(url?.searchParams.get('url') ?? '', options.ignorePaths))
+    return
   const recording = recorder && !isErrorPage
     ? recorder.start({ method: nitro.requestMethod(event), path, host: normalizeHost(readRequestHost(event, options)) })
     : null
@@ -149,14 +153,17 @@ export default defineEventHandler(async (event) => {
   }
 
   recording?.attach(context)
-  // Shell metadata can outlive a host reassignment before bootstrap.
-  // Inject the tenant on the bootstrap request instead.
-  const shell = !bootstrap && (spa || nitro.isSpaRule(rule.ssr))
-  if (options.siteConfig && !shell) {
-    if (tenant && tenancy.state === 'tenant')
-      applyTenantSiteConfig(event, tenant, tenancy, rawHost)
-    else if (tenancy.state === 'apex' || tenancy.state === 'reserved')
-      applyFallbackSiteConfig(event, tenancy, rawHost)
+  // An SSR rule also covers server endpoints. Keep tenant metadata out
+  // of generic shells, including error renders, even on a reassignment.
+  if (options.siteConfig && context.siteConfig) {
+    const shell = !bootstrap && (spa || nitro.isSpaRule(rule.ssr))
+      && (path === NUXT_ERROR_PATH || !nitro.isServerRoute(event))
+    if (!shell) {
+      if (tenant && tenancy.state === 'tenant')
+        applyTenantSiteConfig(event, tenant, tenancy, rawHost)
+      else if (tenancy.state === 'apex' || tenancy.state === 'reserved')
+        applyFallbackSiteConfig(event, tenancy, rawHost)
+    }
   }
 
   if (!isErrorPage)
