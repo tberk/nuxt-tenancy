@@ -42,9 +42,9 @@ describe('mockTenant', () => {
   })
 
   it('serves the composables outside a component', () => {
-    restore = mockTenant('acme', { resolver: 'customDomain' })
+    restore = mockTenant('acme', { address: { domain: 'acme.test' } })
     expect(useTenant().value).toEqual({ id: 'acme', public: {} })
-    expect(useTenancy().value).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.test', resolver: 'customDomain' })
+    expect(useTenancy().value).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.test', source: 'static', address: { domain: 'acme.test' }, isPrimary: true })
   })
 
   it('mocks the apex', async () => {

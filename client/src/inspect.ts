@@ -8,7 +8,7 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'muted'
 /** What the inspector says first: how the host of the page resolved, in a sentence. */
 export interface StateSummary {
   /** `pending` while the app has no state, `skipped` for one without a resolution. */
-  kind: 'pending' | 'skipped' | Tenancy['state'] | 'reserved'
+  kind: 'pending' | 'skipped' | Tenancy['state']
   tone: Tone
   /** A word or two for the badge. */
   label: string
@@ -48,13 +48,6 @@ export interface RouteSummary {
   rows: ScopeRow[]
 }
 
-const RESOLVERS: Record<string, string> = {
-  customDomain: 'its exact domain in tenants',
-  subdomain: 'a subdomain of a root domain',
-  header: 'the tenant header',
-  lookup: 'your resolver in server/tenancy.ts',
-}
-
 /** How the host of the page resolved, as a sentence. */
 export function describeState(snapshot: DevtoolsSnapshot): StateSummary {
   const tenancy = snapshot.state?.tenancy
@@ -76,24 +69,22 @@ export function describeState(snapshot: DevtoolsSnapshot): StateSummary {
   }
   const host = tenancy.host ?? 'the host'
   if (tenancy.state === 'tenant') {
-    const how = RESOLVERS[tenancy.resolver]
-    const found = `is the tenant ${tenancy.tenantId}, found by the ${tenancy.resolver} resolver${how ? ` (${how})` : ''}.`
     return {
       kind: 'tenant',
       tone: 'ok',
       label: 'Tenant',
-      text: `${host} ${found}`,
+      text: `${host} belongs to ${tenancy.tenantId} (${tenancy.source}).`,
+    }
+  }
+  if (tenancy.state === 'reserved') {
+    return {
+      kind: 'reserved',
+      tone: 'warn',
+      label: 'Reserved subdomain',
+      text: `${host} is in reservedSubdomains. It has no tenant and can only open unscoped routes and routes with scope 'any'.`,
     }
   }
   if (tenancy.state === 'apex') {
-    if (tenancy.reserved) {
-      return {
-        kind: 'reserved',
-        tone: 'warn',
-        label: 'Reserved subdomain',
-        text: `${host} is in reservedSubdomains. It has no tenant and no resolver is asked about it. It is not the apex either: it gets routes with no scope, and none that are scoped to 'tenant' or to 'apex'.`,
-      }
-    }
     return {
       kind: 'apex',
       tone: 'ok',
@@ -130,7 +121,9 @@ export function getResolutionRows(snapshot: DevtoolsSnapshot): Row[] {
   const rows: Row[] = [
     { key: 'state', label: 'State', value: tenancy.state },
     { key: 'tenant', label: 'Tenant', value: tenancy.tenantId },
-    { key: 'resolver', label: 'Resolver', value: tenant?.resolver ?? null },
+    { key: 'source', label: 'Source', value: tenant?.source ?? null },
+    { key: 'address', label: 'Matched address', value: tenant ? JSON.stringify(tenant.address) : null },
+    { key: 'isPrimary', label: 'Primary', value: tenant ? tenant.isPrimary === null ? 'Ambiguous' : tenant.isPrimary ? 'Yes' : 'No' : null },
     { key: 'host', label: 'Host', value: tenancy.host },
     { key: 'rootDomain', label: 'Root domain', value: tenancy.rootDomain ?? null },
     { key: 'subdomain', label: 'Subdomain', value: tenancy.subdomain ?? null },
@@ -157,7 +150,7 @@ function describeHost(tenancy: Tenancy): string {
     return 'a tenant'
   if (tenancy.state === 'unknown')
     return 'an unknown host'
-  return tenancy.reserved ? 'a reserved subdomain' : 'the apex'
+  return tenancy.state === 'reserved' ? 'a reserved subdomain' : 'the apex'
 }
 
 /** A source of a route's scope as a line: what it sets, and what that does to the host. */

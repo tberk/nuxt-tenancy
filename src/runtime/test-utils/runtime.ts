@@ -10,8 +10,8 @@ export type { MockTenancyOptions, MockTenantInput } from './state'
  * and `useRequiredTenant()` then read it as they do in the app.
  *
  * By default a tenant resolves as a subdomain of `localhost`, such as
- * `acme.localhost`, and no tenant as the apex on `localhost`. Another
- * `resolver` moves the tenant to `localhost` for `header` or to `acme.test` for `customDomain`.
+ * `acme.localhost`, and no tenant as the apex on `localhost`. Pass `source`, `address`
+ * and `isPrimary` to model a different match.
  * A given `host` leaves out the root domain and subdomain unless they are
  * given too.
  *

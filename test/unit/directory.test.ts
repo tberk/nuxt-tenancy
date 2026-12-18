@@ -84,9 +84,9 @@ describe('static host ownership', () => {
     }
   })
 
-  it('keeps an exact tenant domain out of the apex when customDomain is disabled', () => {
-    const options = resolveOptions({ rootDomains, tenants, resolvers: ['subdomain'] })
-    expect(resolveTenant('eu.example.com', options).state).toBe('unknown')
+  it('keeps an exact tenant domain ahead of the apex', () => {
+    const options = resolveOptions({ rootDomains, tenants })
+    expect(resolveTenant('eu.example.com', options).state).toBe('tenant')
     expect(resolveTenant('example.com', options).state).toBe('apex')
     expect(resolveTenant('shop.eu.example.com', options).tenantId).toBe('Org_1')
   })
@@ -186,7 +186,7 @@ describe('deployment overrides', () => {
   })
 
   it('rejects the removed path resolver even without cached routes', () => {
-    expect(() => resolveDeployment({ ...config, resolvers: ['subdomain', 'path'] }, capabilities, null)).toThrow(/Remove "path".*subdomains or custom domains/)
+    expect(() => resolveDeployment({ ...config, resolvers: ['subdomain', 'path'] }, capabilities, null)).toThrow(/Remove "resolvers".*path tenants to hosts/)
   })
 
   it('allows absent list representations only when the build omitted the list', () => {

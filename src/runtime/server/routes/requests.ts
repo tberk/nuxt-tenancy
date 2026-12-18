@@ -18,7 +18,7 @@ import { getTenantLookupCacheStats } from '../resolver'
  */
 export default defineEventHandler((event): DevtoolsRequestsResponse => {
   event.res.headers.set('cache-control', 'no-store')
-  const { resolvers, rootDomains, unknownHost } = getOptions()
+  const { rootDomains, unknownHost } = getOptions()
   let cache: DevtoolsRequestsResponse['cache'] = null
   try {
     cache = getTenantLookupCacheStats()
@@ -31,6 +31,6 @@ export default defineEventHandler((event): DevtoolsRequestsResponse => {
     version: DEVTOOLS_VERSION,
     ...recorder!.list(),
     cache,
-    options: { resolvers, rootDomains, unknownHost },
+    options: { rootDomains, unknownHost },
   }
 })

@@ -91,9 +91,9 @@ describe('nuxt-site-config', async () => {
     expect(await getSite('acme.localhost')).toMatchObject({ indexable: false })
   })
 
-  it('keeps the url of the site for a tenant from the header resolver', async () => {
+  it('ignores tenant IDs on the apex', async () => {
     expect(await getSite('localhost', { 'x-tenant-id': 'globex' })).toMatchObject({ url: 'https://example.com' })
-    expect(await getSite('localhost', { 'x-tenant-id': 'acme' })).toMatchObject({ url: 'https://acme.io', name: 'Acme' })
+    expect(await getSite('localhost', { 'x-tenant-id': 'acme' })).toMatchObject({ url: 'https://example.com', name: 'Example' })
   })
 
   it('answers the browser with the site config of a tenant, and with none on the apex', async () => {

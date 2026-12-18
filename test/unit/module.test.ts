@@ -1,36 +1,20 @@
 import { fileURLToPath } from 'node:url'
 import { getNitroVersion, loadNuxt } from '@nuxt/kit'
 import { describe, expect, it, vi } from 'vitest'
-import type { Nuxt } from '@nuxt/schema'
 import NuxtTenancy from '../../src/module'
-import { getDefaultResolvers, resolveOptions } from '../../src/runtime/shared'
 
 vi.mock(import('@nuxt/kit'), async (importOriginal) => {
   const kit = await importOriginal()
   return { ...kit, getNitroVersion: vi.fn(kit.getNitroVersion) }
 })
 
-function fakeNuxt(tenancy: Record<string, unknown>) {
-  return { options: { tenancy } } as unknown as Nuxt
-}
-
 describe('module options', () => {
-  it('does not merge default resolvers into a configured list', async () => {
-    const options = await NuxtTenancy.getOptions!({}, fakeNuxt({ resolvers: ['subdomain'] }))
-    expect(resolveOptions(options).resolvers).toEqual(['subdomain'])
-  })
-
-  it('applies the default resolver order when none is configured', async () => {
-    const options = await NuxtTenancy.getOptions!({}, fakeNuxt({}))
-    expect(resolveOptions(options).resolvers).toEqual(['customDomain', 'subdomain'])
-  })
-
   it('explains how to replace path tenancy at build time', async () => {
     const cwd = fileURLToPath(new URL('../fixtures/hosts', import.meta.url))
     const tenancy = { tenants: ['acme', 'globex'], resolvers: ['subdomain', 'path'] }
     const nuxt = await loadNuxt({ cwd, ready: false, overrides: { tenancy: tenancy as never } })
     try {
-      await expect(nuxt.ready()).rejects.toThrow(/Remove "path" from "resolvers".*subdomains or custom domains.*Nuxt routes/)
+      await expect(nuxt.ready()).rejects.toThrow(/Remove "resolvers".*path tenants to hosts/)
     }
     finally {
       await nuxt.close()
@@ -84,8 +68,7 @@ describe('module options', () => {
     ['false', /must be true or false/],
   ] as const)('checks wildcardSubdomains %j when server/tenancy.ts exists', async (wildcardSubdomains, message) => {
     const cwd = fileURLToPath(new URL('../fixtures/context', import.meta.url))
-    // Exclude lookup from the list so only discovery of the file can trigger the conflict.
-    const tenancy = { wildcardSubdomains, resolvers: ['subdomain'] }
+    const tenancy = { wildcardSubdomains }
     const nuxt = await loadNuxt({ cwd, ready: false, overrides: { tenancy: tenancy as never } })
     try {
       await expect(nuxt.ready()).rejects.toThrow(message)
@@ -93,15 +76,5 @@ describe('module options', () => {
     finally {
       await nuxt.close()
     }
-  })
-})
-
-describe('getDefaultResolvers', () => {
-  it('uses the built-in resolvers without a lookup resolver', () => {
-    expect(getDefaultResolvers({ lookup: false })).toEqual(['customDomain', 'subdomain'])
-  })
-
-  it('runs lookup after both configured address kinds', () => {
-    expect(getDefaultResolvers({ lookup: true })).toEqual(['customDomain', 'subdomain', 'lookup'])
   })
 })

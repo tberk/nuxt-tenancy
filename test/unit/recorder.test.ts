@@ -4,7 +4,7 @@ import { DEVTOOLS_REPORT_KEY, DEVTOOLS_REQUESTS_LIMIT } from '../../src/runtime/
 import type { DevtoolsScopeReport } from '../../src/runtime/shared/devtools'
 import type { Tenancy } from '../../src/runtime/shared/types'
 
-const acme = (): Tenancy => ({ state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' })
+const acme = (): Tenancy => ({ state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' })
 const apex = (): Tenancy => ({ state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' })
 const unknown = (): Tenancy => ({ state: 'unknown', tenantId: null, host: 'nope.localhost', reason: 'no-match' })
 
@@ -44,8 +44,7 @@ describe('the recorder of the Requests view', () => {
   it('records a request with its resolution, its resolvers and how long it took', () => {
     const { recorder, clock } = setup()
     const recording = recorder.start(request('/dashboard'))
-    recording.step('customDomain', null)
-    recording.step('subdomain', 'acme')
+    recording.step('directory', 'acme')
     clock.elapsed = 0.34
     recording.resolved(acme())
     expect(recorder.list().requests).toEqual([{
@@ -55,36 +54,28 @@ describe('the recorder of the Requests view', () => {
       path: '/dashboard',
       host: 'acme.localhost',
       tenancy: acme(),
-      steps: [{ resolver: 'customDomain', result: 'none' }, { resolver: 'subdomain', result: 'tenant', tenantId: 'acme' }],
+      steps: [{ resolver: 'directory', result: 'tenant', tenantId: 'acme' }],
       duration: 0.3,
       scopes: [],
       outcome: 'served',
     }])
   })
 
-  it('records a resolver that was not asked', () => {
-    const { recorder } = setup()
-    const recording = recorder.start(request('/', 'www.localhost'))
-    recording.step('lookup')
-    recording.resolved(apex())
-    expect(recorder.list().requests[0]!.steps).toEqual([{ resolver: 'lookup', result: 'skipped' }])
-  })
-
   it('times a lookup and notes where its answer came from', async () => {
     const { recorder, clock } = setup()
     const recording = recorder.start(request('/', 'hooli.localhost'))
-    const found = await recording.lookup('lookup', async (report) => {
+    const found = await recording.lookup(async (report) => {
       report('shared')
       clock.elapsed += 42.26
       return { id: 'hooli', public: {}, private: {} }
     })
     expect(found).toEqual({ id: 'hooli', public: {}, private: {} })
-    const none = await recording.lookup('lookup', async (report) => {
+    const none = await recording.lookup(async (report) => {
       report('memory')
       return null
     })
     expect(none).toBeNull()
-    const id = await recording.lookup('lookup', async () => found)
+    const id = await recording.lookup(async () => found)
     expect(id).toBe(found)
     recording.resolved(acme())
     expect(recorder.list().requests[0]!.steps).toEqual([
@@ -97,7 +88,7 @@ describe('the recorder of the Requests view', () => {
   it('records a lookup that failed, and passes the error on', async () => {
     const { recorder, clock } = setup()
     const recording = recorder.start(request('/', 'broken.test'))
-    await expect(recording.lookup('lookup', async () => {
+    await expect(recording.lookup(async () => {
       clock.elapsed = 100
       throw new Error('database down')
     })).rejects.toThrow('database down')
@@ -141,10 +132,7 @@ describe('the recorder of the Requests view', () => {
     const rejected = recorder.start(request('/', 'nope.localhost'))
     rejected.resolved(unknown())
     rejected.outcome('unknown-host')
-    const redirected = recorder.start(request())
-    redirected.resolved(acme())
-    redirected.outcome('redirect')
-    expect(recorder.list().requests.map(item => item.outcome)).toEqual(['redirect', 'unknown-host'])
+    expect(recorder.list().requests.map(item => item.outcome)).toEqual(['unknown-host'])
   })
 
   describe('what the app reports', () => {
@@ -223,15 +211,15 @@ describe('the recorder of the Requests view', () => {
   describe('the tenants it saw', () => {
     it('lists each tenant of the kept requests once, newest first', () => {
       const { recorder } = setup()
-      const hooli: Tenancy = { state: 'tenant', tenantId: 'hooli', host: 'hooli.localhost', resolver: 'lookup', rootDomain: 'localhost', subdomain: 'hooli' }
+      const hooli: Tenancy = { state: 'tenant', tenantId: 'hooli', host: 'hooli.localhost', source: 'lookup', address: { domain: 'hooli.localhost' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'hooli' }
       recorder.start(request('/a')).resolved(acme())
       recorder.start(request('/b', 'hooli.localhost')).resolved(hooli)
       recorder.start(request('/c')).resolved(acme())
-      recorder.start(request('/d', 'shop.test')).resolved({ state: 'tenant', tenantId: 'acme', host: 'shop.test', resolver: 'customDomain' })
+      recorder.start(request('/d', 'shop.test')).resolved({ state: 'tenant', tenantId: 'acme', host: 'shop.test', source: 'static', address: { domain: 'shop.test' }, isPrimary: true })
       expect(recorder.tenants()).toEqual([
-        { tenantId: 'acme', resolver: 'customDomain', host: 'shop.test' },
-        { tenantId: 'acme', resolver: 'subdomain', host: 'acme.localhost' },
-        { tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost' },
+        { tenantId: 'acme', source: 'static', host: 'shop.test' },
+        { tenantId: 'acme', source: 'static', host: 'acme.localhost' },
+        { tenantId: 'hooli', source: 'lookup', host: 'hooli.localhost' },
       ])
     })
 
@@ -246,8 +234,8 @@ describe('the recorder of the Requests view', () => {
 
     it('names the host a request resolved as under the development override', () => {
       const { recorder } = setup()
-      recorder.start(request('/', 'localhost')).resolved({ state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', resolver: 'lookup', overridden: { host: 'localhost' } })
-      expect(recorder.tenants()).toEqual([{ tenantId: 'umbrella', resolver: 'lookup', host: 'umbrella.test' }])
+      recorder.start(request('/', 'localhost')).resolved({ state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', source: 'lookup', address: { domain: 'umbrella.test' }, isPrimary: true, overridden: { host: 'localhost' } })
+      expect(recorder.tenants()).toEqual([{ tenantId: 'umbrella', source: 'lookup', host: 'umbrella.test' }])
     })
   })
 })

@@ -5,7 +5,7 @@ export default defineEventHandler((event) => {
   if (!event.context.publicVary)
     return
   const { tenancy } = event.context
-  const owner = tenancy.tenantId ?? (tenancy.reserved ? 'reserved' : tenancy.state)
+  const owner = tenancy.tenantId ?? tenancy.state
   event.res.headers.append('set-cookie', `visit=${owner}; Path=/app/`)
 
   function check(headers: Headers) {

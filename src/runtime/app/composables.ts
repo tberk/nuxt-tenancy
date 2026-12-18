@@ -17,8 +17,8 @@ export function useTenant(): ComputedRef<PublicTenant | null> {
 }
 
 /**
- * How the request's host resolved: its `state` (`tenant`, `apex` or
- * `unknown`), the normalised host and the matching resolver or root domain.
+ * How the request's host resolved: its `state` (`tenant`, `apex`, `reserved` or
+ * `unknown`), the normalised host and the matched address or root domain.
  * `null` until the tenant is resolved.
  */
 export function useTenancy(): ComputedRef<Tenancy | null> {

@@ -26,11 +26,11 @@ export type {
   TenantPrivateData,
   TenantPublicData,
   TenantRecordInput,
-  TenantResolverName,
+  TenantSource,
   TenantSiteConfig,
   UnknownHostMode,
 } from './shared/types'
 export type { HostMatch } from './shared/resolve'
-export type { PrimaryHostRedirectStatus, TenancyOverridden, TenancyResolvedContext, TenancyState, TenancyUnknownContext } from './shared/types'
+export type { TenancyOverridden, TenancyResolvedContext, TenancyState, TenancyUnknownContext } from './shared/types'
 export type { TenantCacheStats, TenantCacheTarget, TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './server/lookup'
 export type { TenantCachedFunctionOptions, TenantStorage, TenantStorageValue } from './server/types'

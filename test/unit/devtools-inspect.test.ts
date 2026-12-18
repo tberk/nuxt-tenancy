@@ -3,9 +3,9 @@ import { describeOverride, describeRoute, describeState, formatValue, getPublicR
 import type { DevtoolsRoute, DevtoolsScopeSource, DevtoolsSnapshot } from '../../src/runtime/shared/devtools'
 import type { Tenancy } from '../../src/runtime/shared/types'
 
-const acme: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' }
+const acme: Tenancy = { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' }
 const apex: Tenancy = { state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' }
-const admin: Tenancy = { state: 'apex', tenantId: null, host: 'admin.localhost', rootDomain: 'localhost', subdomain: 'admin', reserved: true }
+const admin: Tenancy = { state: 'reserved', tenantId: null, host: 'admin.localhost', rootDomain: 'localhost', subdomain: 'admin' }
 const unknown: Tenancy = { state: 'unknown', tenantId: null, host: 'initech.localhost', reason: 'no-match', rootDomain: 'localhost', subdomain: 'initech' }
 
 function snapshot(tenancy: Tenancy | null | undefined, rest: Partial<DevtoolsSnapshot> = {}): DevtoolsSnapshot {
@@ -41,7 +41,7 @@ describe('describeState', () => {
   it('names the tenant, its host and its resolver', () => {
     const summary = describeState(snapshot(acme))
     expect(summary).toMatchObject({ kind: 'tenant', label: 'Tenant', tone: 'ok' })
-    expect(summary.text).toBe('acme.localhost is the tenant acme, found by the subdomain resolver (a subdomain of a root domain).')
+    expect(summary.text).toBe('acme.localhost belongs to acme (static).')
   })
 
   it('explains the apex, on the root domain and on an apex subdomain', () => {
@@ -55,7 +55,7 @@ describe('describeState', () => {
     const summary = describeState(snapshot(admin))
     expect(summary).toMatchObject({ kind: 'reserved', label: 'Reserved subdomain', tone: 'warn' })
     expect(summary.text).toContain('admin.localhost is in reservedSubdomains')
-    expect(summary.text).toContain('routes with no scope')
+    expect(summary.text).toContain('unscoped routes')
   })
 
   it('gives the reason of an unknown host', () => {
@@ -85,11 +85,11 @@ describe('getResolutionRows', () => {
   })
 
   it('lists every field of a tenant, set or not', () => {
-    expect(values(acme)).toEqual({ state: 'tenant', tenant: 'acme', resolver: 'subdomain', host: 'acme.localhost', rootDomain: 'localhost', subdomain: 'acme' })
+    expect(values(acme)).toEqual({ state: 'tenant', tenant: 'acme', source: 'static', address: '{"subdomain":"acme"}', isPrimary: 'Yes', host: 'acme.localhost', rootDomain: 'localhost', subdomain: 'acme' })
   })
 
   it('leaves the fields of a tenant empty on the apex', () => {
-    expect(values(apex)).toEqual({ state: 'apex', tenant: null, resolver: null, host: 'localhost', rootDomain: 'localhost', subdomain: null })
+    expect(values(apex)).toEqual({ state: 'apex', tenant: null, source: null, address: null, isPrimary: null, host: 'localhost', rootDomain: 'localhost', subdomain: null })
   })
 
   it('adds the reason of an unknown host', () => {

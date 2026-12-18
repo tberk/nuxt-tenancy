@@ -1,7 +1,7 @@
 import { DEVTOOLS_REPORT_KEY, DEVTOOLS_REQUESTS_ENDPOINT, DEVTOOLS_REQUESTS_LIMIT, DEVTOOLS_TENANTS_ENDPOINT } from '../shared/devtools'
 import type { DevtoolsOutcome, DevtoolsRequest, DevtoolsScopeReport, DevtoolsScopeSource, DevtoolsSeenTenant } from '../shared/devtools'
 import { isInScope, isTenancyScope } from '../shared/scope'
-import type { Tenancy, TenantResolverName } from '../shared/types'
+import type { Tenancy } from '../shared/types'
 import type { LookedUpTenant, TenantLookupSource } from './lookup'
 
 /**
@@ -9,17 +9,13 @@ import type { LookedUpTenant, TenantLookupSource } from './lookup'
  * order, and what it answered.
  */
 export interface ResolutionTrace {
-  /**
-   * A resolver that answers without waiting: the tenant id it found, `null`
-   * when it found none, or `undefined` when it was not asked.
-   */
-  step: (resolver: TenantResolverName, tenantId?: string | null) => void
+  step: (resolver: 'directory', tenantId: string | null) => void
   /**
    * Makes a call of the lookup resolver, and notes where its answer came from
    * and how long the request waited for it. `run` gets the function that the
    * lookup reports its source to.
    */
-  lookup: (resolver: TenantResolverName, run: (report: (source: TenantLookupSource) => void) => Promise<LookedUpTenant | null>) => Promise<LookedUpTenant | null>
+  lookup: (run: (report: (source: TenantLookupSource) => void) => Promise<LookedUpTenant | null>) => Promise<LookedUpTenant | null>
 }
 
 /** The recording of one request, which the server middleware fills in as it goes. */
@@ -63,7 +59,7 @@ export interface Recorder {
   list: () => { recorderId: string, requests: DevtoolsRequest[], total: number, limit: number }
   /**
    * The tenants of the requests that are kept, newest first, each once by
-   * its id, resolver and host.
+   * its id, source and host.
    */
   tenants: () => DevtoolsSeenTenant[]
 }
@@ -117,14 +113,13 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
 
     return {
       step(resolver, tenantId) {
-        if (tenantId === undefined)
-          request.steps.push({ resolver, result: 'skipped' })
-        else if (tenantId === null)
+        if (tenantId === null)
           request.steps.push({ resolver, result: 'none' })
         else
           request.steps.push({ resolver, result: 'tenant', tenantId })
       },
-      async lookup(resolver, run) {
+      async lookup(run) {
+        const resolver = 'lookup'
         const asked = elapsed()
         // A call that fails before the lookup says so made a call of its own.
         let source: TenantLookupSource = 'resolver'
@@ -201,8 +196,8 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
         const tenancy = requests[index]!.tenancy
         if (tenancy?.state !== 'tenant' || !tenancy.host)
           continue
-        const tenant: DevtoolsSeenTenant = { tenantId: tenancy.tenantId, resolver: tenancy.resolver, host: tenancy.host }
-        const key = JSON.stringify([tenant.tenantId, tenant.resolver, tenant.host])
+        const tenant: DevtoolsSeenTenant = { tenantId: tenancy.tenantId, source: tenancy.source, host: tenancy.host }
+        const key = JSON.stringify([tenant.tenantId, tenant.source, tenant.host])
         if (!seen.has(key))
           seen.set(key, tenant)
       }

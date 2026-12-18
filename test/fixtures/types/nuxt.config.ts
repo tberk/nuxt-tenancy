@@ -42,3 +42,8 @@ void ({ ...tenants[0], addresses: [{ domain: 'acme.test', subdomain: 'acme' }] }
 const lookup = { ...tenants[1], primary: { domain: 'globex.test' } }
 // @ts-expect-error even a previously loaded record cannot supply a lookup primary in config
 defineNuxtConfig({ tenancy: { tenants: [lookup] } })
+
+// @ts-expect-error tenant selection uses hosts only
+defineNuxtConfig({ tenancy: { tenantHeader: 'x-tenant' } })
+// @ts-expect-error aliases are served directly
+defineNuxtConfig({ tenancy: { redirectToPrimaryHost: 302 } })

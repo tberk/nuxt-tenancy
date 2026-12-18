@@ -1,4 +1,4 @@
-import type { Tenancy, TenancyState, TenantAddresses, TenantResolverName, UnknownHostMode } from './types'
+import type { Tenancy, TenancyState, TenantAddresses, TenantSource, UnknownHostMode } from './types'
 
 /**
  * The path of the Tenancy tab of Nuxt DevTools, below `app.baseURL`. The
@@ -20,7 +20,7 @@ export const DEVTOOLS_GLOBAL = '__NUXT_TENANCY_DEVTOOLS__'
 export const DEVTOOLS_EVENT = 'nuxt-tenancy:devtools'
 
 /** The version of the {@link DevtoolsHost} contract, raised on a breaking change. */
-export const DEVTOOLS_VERSION = 5
+export const DEVTOOLS_VERSION = 6
 
 /**
  * The sources of a route's scope, in the order they are checked.
@@ -107,15 +107,10 @@ export type DevtoolsScopeReport = (scopes: DevtoolsScopeSource[]) => void
 /** Where the answer of a lookup came from. As `TenantLookupSource` of the server. */
 export type DevtoolsLookupSource = 'memory' | 'shared' | 'rejected' | 'resolver'
 
-/** One resolver that a request was resolved with, in the order of `resolvers`. */
+/* Only record work actually performed for this host. */
 export interface DevtoolsResolverStep {
-  resolver: TenantResolverName
-  /**
-   * `'tenant'` when it found one, which ends the resolution, `'none'` when it
-   * found none, `'skipped'` when it was not asked, as the lookup resolver is
-   * not about `www`, and `'failed'` when it threw.
-   */
-  result: 'tenant' | 'none' | 'skipped' | 'failed'
+  resolver: 'directory' | 'lookup'
+  result: 'tenant' | 'none' | 'failed'
   /** The tenant it found. */
   tenantId?: string
   /** The call of the lookup resolver, for a host. */
@@ -128,10 +123,9 @@ export interface DevtoolsResolverStep {
 
 /**
  * What the module did with a request: let it through, answered the 404 of an
- * unknown host or of a route outside its scope, redirected it to the tenant's
- * primary host, or failed to resolve it.
+ * unknown host or of a route outside its scope, or failed to resolve it.
  */
-export type DevtoolsOutcome = 'served' | 'unknown-host' | 'out-of-scope' | 'redirect' | 'error'
+export type DevtoolsOutcome = 'served' | 'unknown-host' | 'out-of-scope' | 'error'
 
 /**
  * One request as the dev server resolved it. It holds no header, cookie or
@@ -149,7 +143,7 @@ export interface DevtoolsRequest {
   tenancy: Tenancy | null
   /** The host the request was made to, normalised, or `null` for a malformed one. Under the development override, `tenancy.host` is the host it resolved as. */
   host: string | null
-  /** The resolvers that were asked, in order. */
+  /** Directory match and optional lookup. */
   steps: DevtoolsResolverStep[]
   /** How long the resolution took, in milliseconds. */
   duration: number
@@ -173,7 +167,6 @@ export interface DevtoolsRequestsResponse {
   cache: DevtoolsCacheStats | null
   /** The part of the module options that decides how a host resolves. */
   options: {
-    resolvers: TenantResolverName[]
     rootDomains: string[]
     unknownHost: UnknownHostMode
   }
@@ -201,8 +194,7 @@ export const DEVTOOLS_TENANTS_ENDPOINT = '/__tenancy/tenants'
 /** A tenant the dev server resolved that the module options do not list. */
 export interface DevtoolsSeenTenant {
   tenantId: string
-  /** The resolver that found it. */
-  resolver: TenantResolverName
+  source: TenantSource
   /** The host it resolved on, which is the overridden host under the development override. */
   host: string
 }
@@ -221,11 +213,9 @@ export interface DevtoolsTenantsResponse {
   host: string | null
   /** The part of the module options that decides which hosts a tenant opens on. */
   options: {
-    resolvers: TenantResolverName[]
     rootDomains: string[]
     apexSubdomains: string[]
     reservedSubdomains: string[]
-    tenantHeader: string
   }
   /** Only the routing fields of configured tenants, in order. */
   tenants: { id: string, addresses: TenantAddresses }[] | null
@@ -240,6 +230,6 @@ export interface DevtoolsTenantsResponse {
     /** Whether the override is on, which `devOverride: false` turns off. */
     enabled: boolean
     /** The override, or `null` without one. */
-    current: { host?: string, header?: string } | null
+    current: { host: string } | null
   }
 }

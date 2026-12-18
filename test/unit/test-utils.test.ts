@@ -6,7 +6,7 @@ describe('createMockState', () => {
   it('resolves a tenant id as a subdomain of localhost', () => {
     expect(createMockState('acme')).toEqual({
       tenant: { id: 'acme', public: {} },
-      tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
+      tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' },
     })
   })
 
@@ -15,15 +15,13 @@ describe('createMockState', () => {
     expect(createMockState({ id: 'acme' }).tenant).toEqual({ id: 'acme', public: {} })
   })
 
-  it('places a tenant where its resolver serves it', () => {
-    expect(createMockState('acme', { resolver: 'header' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'header', rootDomain: 'localhost' })
-    expect(createMockState('acme', { resolver: 'customDomain' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.test', resolver: 'customDomain' })
-    expect(createMockState('acme', { resolver: 'lookup' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'lookup', rootDomain: 'localhost', subdomain: 'acme' })
-  })
-
-  it('leaves out the root domain and subdomain of a given host', () => {
-    expect(createMockState('acme', { host: 'acme.io', resolver: 'customDomain' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.io', resolver: 'customDomain' })
-    expect(createMockState('acme', { host: 'acme.example.com', rootDomain: 'example.com', subdomain: 'acme' }).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.example.com', resolver: 'subdomain', rootDomain: 'example.com', subdomain: 'acme' })
+  it('models aliases, lookup and wildcard matches', () => {
+    expect(createMockState('acme', { host: 'shop.test', isPrimary: null }).tenancy)
+      .toEqual({ state: 'tenant', tenantId: 'acme', host: 'shop.test', source: 'static', address: { domain: 'shop.test' }, isPrimary: null })
+    expect(createMockState('acme', { source: 'lookup', host: 'shop.test', isPrimary: false }).tenancy)
+      .toMatchObject({ source: 'lookup', address: { domain: 'shop.test' }, isPrimary: false })
+    expect(createMockState('acme', { source: 'wildcard' }).tenancy)
+      .toMatchObject({ source: 'wildcard', address: { subdomain: 'acme' }, isPrimary: true })
   })
 
   it('resolves no tenant as the apex on localhost', () => {
@@ -31,7 +29,12 @@ describe('createMockState', () => {
   })
 
   it('mocks a reserved subdomain', () => {
-    expect(createMockState(null, { host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin', reserved: true }).tenancy).toEqual({ state: 'apex', tenantId: null, host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin', reserved: true })
+    expect(createMockState(null, { host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin', state: 'reserved' }).tenancy).toEqual({ state: 'reserved', tenantId: null, host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin' })
+  })
+
+  it('rejects inconsistent matched addresses', () => {
+    expect(() => createMockState('acme', { source: 'lookup', host: 'shop.test', address: { subdomain: 'acme' } })).toThrow(/exact host/)
+    expect(() => createMockState('acme', { source: 'wildcard', address: { domain: 'shop.test' } })).toThrow(/primary subdomain/)
   })
 
   it('mocks an unknown host', () => {
@@ -51,11 +54,11 @@ describe('createMockState', () => {
   })
 
   it('refuses fields the state does not have', () => {
-    expect(() => createMockState('acme', { reserved: true })).toThrow('"reserved", which a resolution in the state "tenant" does not have')
-    expect(() => createMockState(null, { resolver: 'subdomain' })).toThrow('"resolver"')
+    expect(() => createMockState('acme', { reserved: true } as never)).toThrow('Replace "reserved"')
+    expect(() => createMockState(null, { resolver: 'subdomain' } as never)).toThrow('"resolver"')
     expect(() => createMockState(null, { state: 'unknown', rootDomain: 'localhost' })).toThrow('"rootDomain"')
     expect(() => createMockState(null, { state: 'unknown', reason: 'malformed-host', host: 'bad host', subdomain: 'bad' })).toThrow('"subdomain"')
-    expect(() => createMockState(null, { state: 'unknown', reserved: true })).toThrow('"reserved"')
+    expect(() => createMockState(null, { state: 'unknown', reserved: true } as never)).toThrow('"reserved"')
     expect(() => createMockState('acme', { host: null })).toThrow('only an unknown host has')
   })
 

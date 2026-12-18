@@ -66,18 +66,18 @@ describe('varyCacheRulesByHost', () => {
   })
 
   describe('with headers the tenant is resolved from', () => {
-    const headers = ['host', 'x-forwarded-host', 'x-tenant-id']
+    const headers = ['host', 'x-forwarded-host', 'x-forwarded-proto']
 
     it('adds every header to varies', () => {
-      const rules: Record<string, CacheableRouteRule> = { '/': { swr: 60, cache: { varies: ['X-Tenant-Id'] } } }
+      const rules: Record<string, CacheableRouteRule> = { '/': { swr: 60, cache: { varies: ['X-Forwarded-Proto'] } } }
       varyCacheRulesByHost(rules, { headers, varyHeader: false })
-      expect(rules['/']!.cache).toEqual({ varies: ['X-Tenant-Id', 'host', 'x-forwarded-host'] })
+      expect(rules['/']!.cache).toEqual({ varies: ['X-Forwarded-Proto', 'host', 'x-forwarded-host'] })
     })
 
     it('adds every header to Vary', () => {
       const rules: Record<string, CacheableRouteRule> = { '/': { swr: 60, headers: { vary: 'Host' } } }
       varyCacheRulesByHost(rules, { headers, varyHeader: true })
-      expect(rules['/']!.headers).toEqual({ vary: 'Host, x-forwarded-host, x-tenant-id' })
+      expect(rules['/']!.headers).toEqual({ vary: 'Host, x-forwarded-host, x-forwarded-proto' })
     })
   })
 

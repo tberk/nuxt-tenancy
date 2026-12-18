@@ -575,16 +575,6 @@ dd.none {
   color: var(--warn);
 }
 
-.chain {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-.chain-then {
-  color: var(--muted);
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 14px;
-}
-
 .tenants-view {
   margin-top: 16px;
 }

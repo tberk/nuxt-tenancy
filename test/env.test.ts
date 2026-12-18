@@ -51,8 +51,8 @@ describe('deployment host index', async () => {
     expect(JSON.parse((await fetchWithHost('/api/tenant', 'www.eu.example.com')).body).tenancy.state).toBe('apex')
   })
 
-  it('rejects deployments that enable the removed path resolver', async () => {
-    await startServer({ env: { NUXT_TENANCY_RESOLVERS: '["subdomain","path"]' } })
+  it.each(['NUXT_TENANCY_RESOLVERS', 'NUXT_TENANCY_TENANT_HEADER', 'NITRO_TENANCY_REDIRECT_TO_PRIMARY_HOST'])('rejects removed deployment setting %s', async (key) => {
+    await startServer({ env: { [key]: 'false' } })
     for (const host of ['acme.localhost', 'globex.localhost'])
       expect((await fetchWithHost('/api/tenant', host)).status).toBe(500)
   })
@@ -68,32 +68,33 @@ for (const tenants of [['acme', 'initech'], []]) {
   describe(`deployment with ${tenants.length} configured tenants`, async () => {
     await setup({
       rootDir: fileURLToPath(new URL('./fixtures/lookup-order', import.meta.url)),
-      nuxtConfig: { tenancy: { tenants, resolvers: ['header', 'lookup'] } },
+      nuxtConfig: { tenancy: { tenants } },
     })
 
     async function checkList(ids: string[]) {
       for (const id of ['acme', 'globex']) {
-        const header = await fetchWithHost('/__tenancy', 'localhost', { headers: { 'x-tenant-id': id } })
-        expect(header.status).toBe(200)
-        expect(JSON.parse(header.body).tenancy.tenantId).toBe(ids.includes(id) ? id : null)
+        const response = await fetchWithHost('/__tenancy', `${id}.localhost`)
+        expect(response.status).toBe(ids.includes(id) ? 200 : 404)
+        if (ids.includes(id))
+          expect(JSON.parse(response.body).tenancy.tenantId).toBe(id)
       }
     }
 
-    it('never hands registered hosts to lookup when subdomain resolution is disabled', async () => {
+    it('never hands registered hosts to lookup with a configured list', async () => {
       for (const host of ['acme.localhost', 'initech.localhost', 'other.localhost'])
-        expect((await fetchWithHost('/__tenancy', host)).status).toBe(404)
+        expect((await fetchWithHost('/__tenancy', host)).status).toBe(tenants.includes(host.split('.')[0]!) ? 200 : 404)
       const calls: string[] = JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body)
       expect(calls).toContain('other.localhost')
       for (const id of ['acme', 'initech'])
         expect(calls.includes(`${id}.localhost`)).toBe(!tenants.includes(id))
     })
 
-    it('keeps header selection closed across deployment overrides', async () => {
+    it('keeps host selection closed across deployment overrides', async () => {
       await checkList(tenants)
       await startServer({ env: { NUXT_TENANCY_TENANTS: '' } })
       if (getNitroVersion(useTestContext().nuxt!) === 2) {
         for (const id of ['acme', 'globex'])
-          expect((await fetchWithHost('/__tenancy', 'localhost', { headers: { 'x-tenant-id': id } })).status).toBe(500)
+          expect((await fetchWithHost('/__tenancy', `${id}.localhost`)).status).toBe(500)
       }
       else {
         // Nitro v3 discards the empty string for an array default.
@@ -118,7 +119,11 @@ describe('roots without a tenant list', async () => {
     await startServer({ env: { NUXT_TENANCY_WILDCARD_SUBDOMAINS: 'true' } })
     for (const host of hosts) {
       const response = await fetchWithHost('/__tenancy', host)
-      expect(JSON.parse(response.body).tenant).toEqual({ id: host.split('.')[0], public: {} })
+      const id = host.split('.')[0]
+      expect(JSON.parse(response.body)).toMatchObject({
+        tenant: { id, public: {} },
+        tenancy: { state: 'tenant', tenantId: id, source: 'wildcard', address: { subdomain: id }, isPrimary: true },
+      })
     }
     for (const host of ['eu.localhost', 'admin.eu.localhost', 'www.localhost'])
       expect(JSON.parse((await fetchWithHost('/__tenancy', host)).body).tenant).toBeNull()

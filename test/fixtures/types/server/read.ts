@@ -5,8 +5,20 @@ declare const event: RequestEvent
 const tenant: Tenant = requireTenant(event)
 const tenancy = getTenancy(event)
 if (tenancy?.state === 'tenant') {
+  const source: 'static' | 'wildcard' | 'lookup' = tenancy.source
+  const primary: boolean | null = tenancy.isPrimary
+  void [source, primary, tenancy.address.domain]
+  // @ts-expect-error provenance is immutable
+  tenancy.source = 'lookup'
+  // @ts-expect-error no ordered resolver name
+  void tenancy.resolver
   // @ts-expect-error tenants have no path prefix
   void tenancy.pathPrefix
+}
+if (tenancy?.state === 'reserved') {
+  tenancy.subdomain.toUpperCase()
+  // @ts-expect-error reserved is a separate state
+  void tenancy.reserved
 }
 tenant.public.name.toUpperCase()
 event.context.tenant?.private.plan.toUpperCase()

@@ -62,7 +62,7 @@ export function isInScope(scope: unknown, tenancy: Tenancy): boolean {
   if (scope === 'tenant')
     return tenancy.state === 'tenant'
   if (scope === 'apex')
-    return tenancy.state === 'apex' && !tenancy.reserved
+    return tenancy.state === 'apex'
   return false
 }
 

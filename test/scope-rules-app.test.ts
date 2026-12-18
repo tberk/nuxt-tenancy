@@ -134,7 +134,7 @@ describe('the tenancy route rule on pages', async () => {
 
     it('are those of a route that does not exist, for server routes', async () => {
       const json = { accept: 'application/json' }
-      for (const [host, scoped, stamp] of [['localhost', '/api/tenant', 'apex'], ['acme.localhost', '/api/apex', 'acme'], ['admin.localhost', '/api/apex', 'apex']] as const) {
+      for (const [host, scoped, stamp] of [['localhost', '/api/tenant', 'apex'], ['acme.localhost', '/api/apex', 'acme'], ['admin.localhost', '/api/apex', 'reserved']] as const) {
         const outside = await fetchWithHost(scoped, host, { headers: json })
         const missing = await fetchWithHost('/api/missing', host, { headers: json })
         expect(outside.status).toBe(404)
@@ -142,7 +142,7 @@ describe('the tenancy route rule on pages', async () => {
         // The app's own middleware and the middleware of a module that was
         // set up later both ran, with the tenant of the request.
         expect(outside.headers['x-stamp']).toBe(stamp)
-        expect(outside.headers['x-late']).toBe(host === 'acme.localhost' ? 'tenant' : 'apex')
+        expect(outside.headers['x-late']).toBe(host === 'acme.localhost' ? 'tenant' : stamp)
       }
     })
 

@@ -17,15 +17,15 @@ Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request a
 
 ## Features
 
-- 🔌 &nbsp;**Pluggable tenant resolution**: ordered exact domains and subdomains, explicit wildcard mode, an opt-in tenant header, and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
+- 🔌 &nbsp;**Host-based tenant resolution**: ordered exact domains and subdomains, explicit wildcard mode and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
 - 🧩 &nbsp;**Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with [server-only tenant data](https://nuxt-tenancy.tberk.com/guide/tenant-data) kept out of the page
-- 🛡 &nbsp;**Host validation**: three outcomes per request (tenant, apex, unknown) with excluded paths such as health checks
+- 🛡 &nbsp;**Host validation**: one immutable snapshot per participating event (tenant, apex, reserved or unknown) with excluded paths such as health checks
 - 🚦 &nbsp;**[Route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping)**: `definePageMeta({ tenancy })` and a `tenancy` route rule serve a page or a server route only to tenants or only on the apex, and answer the other side with a 404
 - 🪝 &nbsp;**[Tenant lifecycle](https://nuxt-tenancy.tberk.com/guide/tenant-context)**: `tenancy:resolved` hooks to set up services per tenant, and `runWithTenant()` for tasks and queue workers
 - 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches varied by host, plus tenant-scoped storage and cached functions
-- 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` forwards the request's host and tenant headers on in-process API calls
+- 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` forwards the request's host headers on in-process API calls
 - 🔍 &nbsp;**[Nuxt SEO per tenant](https://nuxt-tenancy.tberk.com/guide/site-config)**: with `nuxt-site-config` installed, each tenant gets its own site URL and site config, so sitemaps and `robots.txt` are per tenant
-- 💻 &nbsp;**[Local development](https://nuxt-tenancy.tberk.com/guide/local-development)**: in `nuxt dev`, open a custom domain, a looked-up tenant or a tenant of the header resolver on `localhost`, with no hosts-file edits
+- 💻 &nbsp;**[Local development](https://nuxt-tenancy.tberk.com/guide/local-development)**: in `nuxt dev`, open a custom domain or a looked-up tenant on `localhost`, with no hosts-file edits
 - 🧭 &nbsp;**[Nuxt DevTools](https://nuxt-tenancy.tberk.com/guide/devtools)**: a Tenancy tab in DevTools v4 shows how the page and each recent request resolved, which scope let them through, and switches tenant in one click
 - 🧪 &nbsp;**[Test helpers](https://nuxt-tenancy.tberk.com/guide/testing)**: request the test server under a tenant's host, open a tenant's pages in a browser test, and give components a tenant with `mockTenant()`
 - 🚀 &nbsp;CI tests Nuxt 4 on both Nitro v2 and Nitro v3
@@ -59,6 +59,8 @@ Keep the same case-sensitive ID when adding a domain. For example, replace the l
 ```ts
 tenants: [{ id: 'acme', addresses: [{ domain: 'acme.io' }, { subdomain: 'acme' }] }, 'globex'],
 ```
+
+Aliases serve requests directly. On a tenant request, `getTenancy(event)` exposes the matched `address`, its `source` and whether the host is primary. See [moving from 0.6](https://nuxt-tenancy.tberk.com/getting-started/configuration#moving-from-06) for removed options and the new `reserved` state.
 
 ```ts
 // server/api/projects.ts

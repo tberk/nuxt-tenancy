@@ -74,7 +74,7 @@ async function checkPages(rescanned: boolean) {
     [apex, 'login', 'apex'],
     [globex, 'login', 'rule'],
     [acme, 'open', 'ACME'],
-    ['admin.localhost', 'open', 'apex'],
+    ['admin.localhost', 'open', 'reserved'],
     ['admin.localhost', 'billing', 'meta'],
     ['admin.localhost', 'login', 'rule'],
     ...rescanned ? [[apex, 'added', 'meta'], [globex, 'added', 'GLOBEX']] as const : [],

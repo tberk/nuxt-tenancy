@@ -9,8 +9,8 @@ const acme: DevtoolsRequest = {
   method: 'GET',
   path: '/dashboard',
   host: 'acme.localhost',
-  tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
-  steps: [{ resolver: 'subdomain', result: 'tenant', tenantId: 'acme' }],
+  tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' },
+  steps: [{ resolver: 'directory', result: 'tenant', tenantId: 'acme' }],
   duration: 0.2,
   scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: true }, { source: 'page', scope: 'tenant', valid: true, inScope: true }],
   outcome: 'served',
@@ -23,7 +23,7 @@ const unknown: DevtoolsRequest = {
   path: '/',
   host: 'initech.localhost',
   tenancy: { state: 'unknown', tenantId: null, host: 'initech.localhost', reason: 'no-match' },
-  steps: [{ resolver: 'subdomain', result: 'none' }, { resolver: 'lookup', result: 'none', lookup: { source: 'resolver', duration: 204 } }],
+  steps: [{ resolver: 'directory', result: 'none' }, { resolver: 'lookup', result: 'none', lookup: { source: 'resolver', duration: 204 } }],
   duration: 204.2,
   scopes: [],
   outcome: 'unknown-host',
@@ -31,13 +31,13 @@ const unknown: DevtoolsRequest = {
 
 function response(rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
   return {
-    version: 5,
+    version: 6,
     recorderId: 'first',
     requests: [unknown, acme],
     total: 2,
     limit: 100,
     cache: { entries: { hosts: 1, unknownHosts: 1 }, maxEntries: 1000, pending: 0, maxPending: 1000, maxAge: 60, unknownMaxAge: 10, lookups: { memory: 3, shared: 0, rejected: 0, resolver: 2, failed: 0 } },
-    options: { resolvers: ['subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' },
+    options: { rootDomains: ['localhost'], unknownHost: '404' },
     ...rest,
   }
 }
@@ -63,7 +63,7 @@ describe('the Requests view', () => {
     const tenant = wrapper.get(line('acme.localhost/dashboard'))
     expect(tenant.get('time').text()).toBe('14:03:07')
     expect(tenant.get('[data-part="state"]').text()).toBe('Tenant')
-    expect(tenant.get('[data-part="tenant"]').text()).toBe('acme by subdomain')
+    expect(tenant.get('[data-part="tenant"]').text()).toBe('acme (static)')
     expect(tenant.get('[data-part="outcome"]').text()).toBe('Let through')
     expect(tenant.find('[data-part="lookup"]').exists()).toBe(false)
   })
@@ -76,7 +76,7 @@ describe('the Requests view', () => {
     expect(request.get('[data-part="outcome"]').text()).toBe('404 Unknown host')
     expect(request.get('[data-part="lookup"]').text()).toBe('lookup, 204 ms')
     expect(request.get('[data-part="text"]').text()).toContain('No resolver found a tenant for initech.localhost')
-    expect(request.get('[data-resolver="subdomain"]').text()).toContain('No tenant')
+    expect(request.get('[data-resolver="directory"]').text()).toContain('No tenant')
     expect(request.get('[data-resolver="lookup"]').text()).toContain('Called the resolver, 204 ms')
     expect(request.find('[data-part="scopes"]').exists()).toBe(false)
     expect(request.find('[data-part="no-scope"]').exists()).toBe(false)
@@ -91,7 +91,6 @@ describe('the Requests view', () => {
 
   it('shows how hosts resolve and the numbers of the lookup cache', async () => {
     const { wrapper } = await open()
-    expect(wrapper.get('[data-testid="setup"] [data-row="resolvers"] dd').text().replace(/\s+/g, ' ')).toBe('subdomain, then lookup')
     expect(wrapper.get('[data-testid="setup"] [data-row="rootDomains"] dd').text()).toBe('localhost')
     expect(wrapper.get('[data-testid="setup"] [data-row="unknownHost"] dd').text()).toBe('Answered with a 404')
     expect(wrapper.get('[data-testid="cache-text"]').text()).toBe('3 of 5 lookups reused an answer or joined a pending call.')
@@ -161,7 +160,7 @@ describe('the Requests view', () => {
   })
 
   it('marks a request that the development override resolved as another host', async () => {
-    const overridden: DevtoolsRequest = { ...acme, id: 3, host: 'localhost', path: '/', tenancy: { state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', resolver: 'lookup', overridden: { host: 'localhost' } } }
+    const overridden: DevtoolsRequest = { ...acme, id: 3, host: 'localhost', path: '/', tenancy: { state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', source: 'lookup', address: { domain: 'umbrella.test' }, isPrimary: true, overridden: { host: 'localhost' } } }
     const { wrapper } = await open(response({ requests: [overridden, acme], total: 2 }))
     expect(wrapper.get(`${line('localhost/')} [data-part="override"]`).text()).toBe('as umbrella.test')
     expect(wrapper.get(`${line('localhost/')} [data-part="note"]`).text()).toContain('the request was made to localhost and resolved as umbrella.test')

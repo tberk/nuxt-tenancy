@@ -20,18 +20,18 @@ type ServerFetchEvent = Parameters<typeof serverFetch>[0]
 const ABSOLUTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i
 
 /**
- * Fetch a route of this app in-process with the request's host and tenant headers.
+ * Fetch a route of this app in-process with the request's host headers.
  *
  * Works like `serverFetch(event, path, init)` from `nuxt/server`, and also
  * passes on the request headers the tenant was resolved from: `Host`, and
- * `X-Forwarded-Host` and the tenant header when the options read them. The
- * called route resolves its own tenant. If the host changes hands between
+ * `X-Forwarded-Host` when trusted. The called route resolves its
+ * own tenant. If the host changes hands between
  * requests, the two routes can resolve different tenants. With
  * `trustForwardedProto`, it also sends the scheme in `X-Forwarded-Proto`.
  * `serverFetch` alone forwards only `cookie` and `authorization`, so the
  * route sees no tenant.
  *
- * Only paths of this app are accepted: an absolute URL throws, so tenant
+ * Only paths of this app are accepted: an absolute URL throws, so host
  * headers never reach another server.
  *
  * @example

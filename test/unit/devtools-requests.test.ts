@@ -6,8 +6,6 @@ import { getRequestsURL, isOnScreen, REQUESTS_INTERVAL, useRequests } from '../.
 import { describeCache, describeRequest, filterRequests, formatDuration, formatTime, getSetupRows, getStepRows } from '../../client/src/requests'
 import type { DevtoolsCacheStats, DevtoolsRequest, DevtoolsRequestsResponse } from '../../src/runtime/shared/devtools'
 
-const RESOLVERS = ['customDomain', 'subdomain', 'lookup']
-
 function request(rest: Partial<DevtoolsRequest> = {}): DevtoolsRequest {
   return {
     id: 1,
@@ -15,8 +13,8 @@ function request(rest: Partial<DevtoolsRequest> = {}): DevtoolsRequest {
     method: 'GET',
     path: '/dashboard',
     host: 'acme.localhost',
-    tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
-    steps: [{ resolver: 'customDomain', result: 'none' }, { resolver: 'subdomain', result: 'tenant', tenantId: 'acme' }],
+    tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' },
+    steps: [{ resolver: 'directory', result: 'tenant', tenantId: 'acme' }],
     duration: 0.3,
     scopes: [],
     outcome: 'served',
@@ -29,7 +27,7 @@ const unknown = request({
   path: '/',
   host: 'nope.localhost',
   tenancy: { state: 'unknown', tenantId: null, host: 'nope.localhost', reason: 'no-match' },
-  steps: [{ resolver: 'customDomain', result: 'none' }, { resolver: 'subdomain', result: 'none' }, { resolver: 'lookup', result: 'none', lookup: { source: 'resolver', duration: 204.4 } }],
+  steps: [{ resolver: 'directory', result: 'none' }, { resolver: 'lookup', result: 'none', lookup: { source: 'resolver', duration: 204.4 } }],
   duration: 204.6,
   outcome: 'unknown-host',
 })
@@ -45,7 +43,7 @@ const cache: DevtoolsCacheStats = {
 }
 
 function response(requests: DevtoolsRequest[] = [unknown, request()], rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
-  return { version: 5, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
+  return { version: 6, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
 }
 
 describe('formatTime and formatDuration', () => {
@@ -63,7 +61,7 @@ describe('formatTime and formatDuration', () => {
 
 describe('describeRequest', () => {
   it('describes a request of a tenant', () => {
-    expect(describeRequest(request(), RESOLVERS)).toMatchObject({
+    expect(describeRequest(request())).toMatchObject({
       id: 1,
       time: '14:03:07',
       method: 'GET',
@@ -71,16 +69,16 @@ describe('describeRequest', () => {
       path: '/dashboard',
       kind: 'tenant',
       state: { tone: 'ok', label: 'Tenant' },
-      tenant: { id: 'acme', resolver: 'subdomain' },
+      tenant: { id: 'acme', source: 'static' },
       lookup: null,
       outcome: { kind: 'served', tone: 'muted', label: 'Let through' },
-      text: 'acme.localhost is the tenant acme, found by the subdomain resolver (a subdomain of a root domain).',
+      text: 'acme.localhost belongs to acme (static).',
       notes: ['Resolved in 0.3 ms.'],
     })
   })
 
   it('describes the 404 of an unknown host, with the lookup it waited for', () => {
-    const row = describeRequest(unknown, RESOLVERS)
+    const row = describeRequest(unknown)
     expect(row).toMatchObject({
       kind: 'unknown',
       state: { tone: 'bad', label: 'Unknown host' },
@@ -95,80 +93,66 @@ describe('describeRequest', () => {
   })
 
   it('says of a lookup from memory only that it was cached', () => {
-    const row = describeRequest(request({ steps: [{ resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'memory', duration: 0 } }] }), RESOLVERS)
+    const row = describeRequest(request({ steps: [{ resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'memory', duration: 0 } }] }))
     expect(row.lookup).toBe('cached lookup')
-    expect(describeRequest(request({ steps: [{ resolver: 'lookup', result: 'none', lookup: { source: 'shared', duration: 80 } }] }), RESOLVERS).lookup).toBe('shared lookup, 80 ms')
+    expect(describeRequest(request({ steps: [{ resolver: 'lookup', result: 'none', lookup: { source: 'shared', duration: 80 } }] })).lookup).toBe('shared lookup, 80 ms')
   })
 
   it('keeps the elapsed time for a rejected lookup in the expanded details only', () => {
-    const row = describeRequest(request({ steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'rejected', duration: 3.2 } }] }), RESOLVERS)
+    const row = describeRequest(request({ steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'rejected', duration: 3.2 } }] }))
     expect(row.lookup).toBe('lookup rejected')
     expect(row.steps[0]!.detail).toContain('Pending lookup limit reached, 3.2 ms')
   })
 
   it('describes each outcome', () => {
-    const label = (outcome: DevtoolsRequest['outcome']) => describeRequest(request({ outcome }), RESOLVERS).outcome
+    const label = (outcome: DevtoolsRequest['outcome']) => describeRequest(request({ outcome })).outcome
     expect(label('out-of-scope')).toEqual({ kind: 'out-of-scope', tone: 'bad', label: '404 Out of scope' })
-    expect(label('redirect')).toEqual({ kind: 'redirect', tone: 'warn', label: 'Redirect to primary host' })
     expect(label('error')).toEqual({ kind: 'error', tone: 'bad', label: '500 Resolution failed' })
-    expect(describeRequest(request({ outcome: 'redirect' }), RESOLVERS).notes.at(-1)).toContain('redirectToPrimaryHost')
   })
 
   it('describes a resolution that failed', () => {
-    const row = describeRequest(request({ tenancy: null, host: 'broken.test', steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'resolver', duration: 100 } }], outcome: 'error' }), RESOLVERS)
+    const row = describeRequest(request({ tenancy: null, host: 'broken.test', steps: [{ resolver: 'lookup', result: 'failed', lookup: { source: 'resolver', duration: 100 } }], outcome: 'error' }))
     expect(row).toMatchObject({ kind: 'failed', state: { tone: 'bad', label: 'Failed' }, tenant: null, host: 'broken.test', scopeNote: null })
     expect(row.text).toContain('Tenant resolution failed')
     expect(row.steps.find(step => step.resolver === 'lookup')).toEqual({ resolver: 'lookup', tone: 'bad', result: 'Failed', detail: 'Called the resolver, 100 ms. The terminal of nuxt dev has the error.' })
   })
 
   it('names the override and both hosts', () => {
-    const row = describeRequest(request({ host: 'localhost', tenancy: { state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', resolver: 'lookup', overridden: { host: 'localhost' } } }), RESOLVERS)
+    const row = describeRequest(request({ host: 'localhost', tenancy: { state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', source: 'lookup', address: { domain: 'umbrella.test' }, isPrimary: true, overridden: { host: 'localhost' } } }))
     expect(row.host).toBe('localhost')
     expect(row.overriddenAs).toBe('umbrella.test')
-    expect(describeRequest(request(), RESOLVERS).overriddenAs).toBeNull()
+    expect(describeRequest(request()).overriddenAs).toBeNull()
     expect(row.notes[0]).toBe('Development override: the request was made to localhost and resolved as umbrella.test.')
     expect(row.search).toContain('umbrella.test')
   })
 
   it('lists the scopes that were set, and says so when none was', () => {
-    const scoped = describeRequest(request({ scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: true }, { source: 'page', scope: 'apex', valid: true, inScope: false }], outcome: 'out-of-scope' }), RESOLVERS)
+    const scoped = describeRequest(request({ scopes: [{ source: 'rule', scope: 'tenant', valid: true, inScope: true }, { source: 'page', scope: 'apex', valid: true, inScope: false }], outcome: 'out-of-scope' }))
     expect(scoped.scopes).toMatchObject([
       { source: 'rule', label: 'Route rule', scope: 'tenant', tone: 'ok', result: 'Includes this host' },
       { source: 'page', label: 'Page meta', scope: 'apex', tone: 'bad', result: 'Excludes this host' },
     ])
-    expect(describeRequest(request(), RESOLVERS)).toMatchObject({ scopes: [], scopeNote: 'No route rule scopes this path, and no page with a scope was rendered for it.' })
+    expect(describeRequest(request())).toMatchObject({ scopes: [], scopeNote: 'No route rule scopes this path, and no page with a scope was rendered for it.' })
   })
 
   it('shows a malformed host as none', () => {
-    const row = describeRequest(request({ host: null, tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, steps: [] }), RESOLVERS)
+    const row = describeRequest(request({ host: null, tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }, steps: [] }))
     expect(row.host).toBeNull()
-    expect(row.steps.map(step => step.result)).toEqual(['Not asked', 'Not asked', 'Not asked'])
+    expect(row.steps).toEqual([])
   })
 })
 
 describe('getStepRows', () => {
-  it('marks resolvers after a lookup miss as unreachable', () => {
-    expect(getStepRows(unknown, [...RESOLVERS, 'header']).at(-1)).toMatchObject({ resolver: 'header', result: 'Not reached' })
-  })
-
-  it('lists the resolvers that were asked, then those the resolution never reached', () => {
-    expect(getStepRows(request(), RESOLVERS)).toEqual([
-      { resolver: 'customDomain', tone: 'muted', result: 'No tenant', detail: null },
-      { resolver: 'subdomain', tone: 'ok', result: 'Found acme', detail: null },
-      { resolver: 'lookup', tone: 'muted', result: 'Not reached', detail: null },
+  it('lists only directory and lookup work that ran', () => {
+    expect(getStepRows(request())).toEqual([
+      { resolver: 'directory', tone: 'ok', result: 'Found acme', detail: null },
     ])
-  })
-
-  it('says why a resolver was not asked, and how a lookup was answered', () => {
-    expect(getStepRows(request({ steps: [{ resolver: 'lookup', result: 'skipped' }] }), ['lookup'])).toEqual([
-      { resolver: 'lookup', tone: 'muted', result: 'Not asked', detail: 'Skipped for configured addresses, roots, apex aliases and reserved hosts' },
-    ])
-    expect(getStepRows(unknown, RESOLVERS).at(-1)).toEqual({ resolver: 'lookup', tone: 'muted', result: 'No tenant', detail: 'Called the resolver, 204 ms' })
+    expect(getStepRows(unknown).at(-1)).toEqual({ resolver: 'lookup', tone: 'muted', result: 'No tenant', detail: 'Called the resolver, 204 ms' })
   })
 })
 
 describe('filterRequests', () => {
-  const rows = [unknown, request()].map(item => describeRequest(item, RESOLVERS))
+  const rows = [unknown, request()].map(item => describeRequest(item))
 
   it('keeps every request without a filter', () => {
     expect(filterRequests(rows, '  ')).toHaveLength(2)
@@ -177,7 +161,7 @@ describe('filterRequests', () => {
   it('matches the host, the path, the tenant, the state and the outcome, whatever the case', () => {
     expect(filterRequests(rows, 'NOPE').map(row => row.id)).toEqual([2])
     expect(filterRequests(rows, '/dashboard').map(row => row.id)).toEqual([1])
-    expect(filterRequests(rows, 'acme subdomain').map(row => row.id)).toEqual([1])
+    expect(filterRequests(rows, 'acme static').map(row => row.id)).toEqual([1])
     expect(filterRequests(rows, '404').map(row => row.id)).toEqual([2])
     expect(filterRequests(rows, 'unknown host').map(row => row.id)).toEqual([2])
     expect(filterRequests(rows, 'acme 404')).toEqual([])
@@ -191,11 +175,11 @@ describe('filterRequests', () => {
 
 describe('getSetupRows', () => {
   it('lists the root domains and what an unknown host gets', () => {
-    expect(getSetupRows({ resolvers: [], rootDomains: ['example.com', 'localhost'], unknownHost: '404' })).toEqual([
+    expect(getSetupRows({ rootDomains: ['example.com', 'localhost'], unknownHost: '404' })).toEqual([
       { key: 'rootDomains', label: 'Root domains', value: 'example.com, localhost' },
       { key: 'unknownHost', label: 'Unknown hosts', value: 'Answered with a 404' },
     ])
-    expect(getSetupRows({ resolvers: [], rootDomains: [], unknownHost: 'continue' }).map(row => row.value)).toEqual([null, 'Let through with no tenant (\'continue\')'])
+    expect(getSetupRows({ rootDomains: [], unknownHost: 'continue' }).map(row => row.value)).toEqual([null, 'Let through with no tenant (\'continue\')'])
   })
 })
 

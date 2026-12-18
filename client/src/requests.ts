@@ -8,13 +8,13 @@ export interface Label {
   label: string
 }
 
-/** One resolver of a request: whether it was asked, and what it answered. */
+/** One directory decision or lookup. */
 export interface StepRow {
   resolver: string
   tone: Tone
   /** What it answered, in a word or two. */
   result: string
-  /** Where a lookup's answer came from and how long it took, or why the resolver was not asked. */
+  /** Where a lookup's answer came from and how long it took. */
   detail: string | null
 }
 
@@ -34,8 +34,8 @@ export interface RequestRow {
   /** How the host resolved: the kind for styling, and a badge. */
   kind: string
   state: Label
-  /** The tenant and the resolver that found it, or `null` without a tenant. */
-  tenant: { id: string, resolver: string } | null
+  /** The tenant and its source, or `null` without a tenant. */
+  tenant: { id: string, source: string } | null
   /** The call of the lookup resolver in a few words, or `null` when the resolver was not asked. */
   lookup: string | null
   outcome: Label & { kind: DevtoolsRequest['outcome'] }
@@ -55,7 +55,6 @@ const OUTCOMES: Record<DevtoolsRequest['outcome'], Label> = {
   'served': { tone: 'muted', label: 'Let through' },
   'unknown-host': { tone: 'bad', label: '404 Unknown host' },
   'out-of-scope': { tone: 'bad', label: '404 Out of scope' },
-  'redirect': { tone: 'warn', label: 'Redirect to primary host' },
   'error': { tone: 'bad', label: '500 Resolution failed' },
 }
 
@@ -73,11 +72,6 @@ function lookupSummary({ source, duration }: NonNullable<DevtoolsResolverStep['l
   if (source === 'rejected')
     return 'lookup rejected'
   return `${source === 'shared' ? 'shared lookup' : 'lookup'}, ${formatDuration(duration)}`
-}
-
-/** Why a resolver is not asked about a host it is listed for. */
-const SKIPPED: Record<string, string> = {
-  lookup: 'Skipped for configured addresses, roots, apex aliases and reserved hosts',
 }
 
 function pad(value: number): string {
@@ -111,40 +105,26 @@ function toStepRow(step: DevtoolsResolverStep): StepRow {
     return { resolver: step.resolver, tone: 'ok', result: `Found ${step.tenantId}`, detail }
   if (step.result === 'failed')
     return { resolver: step.resolver, tone: 'bad', result: 'Failed', detail: detail ? `${detail}. The terminal of nuxt dev has the error.` : 'The terminal of nuxt dev has the error.' }
-  if (step.result === 'skipped')
-    return { resolver: step.resolver, tone: 'muted', result: 'Not asked', detail: SKIPPED[step.resolver] ?? null }
   return { resolver: step.resolver, tone: 'muted', result: 'No tenant', detail }
 }
 
-/**
- * The resolvers of a request in the order of `resolvers`: those that were
- * asked with their answers, then those the resolution never reached.
- */
-export function getStepRows(request: DevtoolsRequest, resolvers: readonly string[]): StepRow[] {
-  const asked = request.steps.map(toStepRow)
-  const ended = request.steps.some(step => step.result === 'tenant' || step.result === 'failed'
-    || (step.resolver === 'lookup' && step.result === 'none'))
-  const rest = resolvers
-    .filter(name => !request.steps.some(step => step.resolver === name))
-    .map((name): StepRow => ({ resolver: name, tone: 'muted', result: ended ? 'Not reached' : 'Not asked', detail: null }))
-  return [...asked, ...rest]
+export function getStepRows(request: DevtoolsRequest): StepRow[] {
+  return request.steps.map(toStepRow)
 }
 
 /** A request as the view shows it: a line, and what opens below it. */
-export function describeRequest(request: DevtoolsRequest, resolvers: readonly string[]): RequestRow {
+export function describeRequest(request: DevtoolsRequest): RequestRow {
   const { tenancy } = request
   const summary = tenancy
     ? describeState({ state: { tenant: null, tenancy }, route: null, error: null })
     : { kind: 'failed', tone: 'bad' as const, label: 'Failed', text: 'Tenant resolution failed and the request got a 500. The terminal of nuxt dev has the error.' }
-  const tenant = tenancy?.state === 'tenant' ? { id: tenancy.tenantId, resolver: tenancy.resolver } : null
+  const tenant = tenancy?.state === 'tenant' ? { id: tenancy.tenantId, source: tenancy.source } : null
   const called = request.steps.find(step => step.lookup)
 
   const notes: string[] = []
   if (tenancy?.overridden)
     notes.push(`Development override: the request was made to ${tenancy.overridden.host ?? 'a malformed host'} and resolved as ${tenancy.host ?? 'a malformed host'}.`)
   notes.push(`Resolved in ${formatDuration(request.duration)}.`)
-  if (request.outcome === 'redirect')
-    notes.push('The tenant has another primary host in site.url, and redirectToPrimaryHost sent the page request there.')
 
   const outcome = { kind: request.outcome, ...(OUTCOMES[request.outcome] ?? { tone: 'muted' as const, label: request.outcome }) }
   return {
@@ -162,20 +142,20 @@ export function describeRequest(request: DevtoolsRequest, resolvers: readonly st
     outcome,
     text: summary.text,
     notes,
-    steps: getStepRows(request, resolvers),
+    steps: getStepRows(request),
     scopes: request.scopes.map(scope => toScopeRow(scope.source, scope)),
     // The module answers these before the scope of a route is looked at.
-    scopeNote: request.outcome === 'unknown-host' || request.outcome === 'error' || request.outcome === 'redirect'
+    scopeNote: request.outcome === 'unknown-host' || request.outcome === 'error'
       ? null
       : 'No route rule scopes this path, and no page with a scope was rendered for it.',
-    search: [request.method, request.host, request.path, tenancy?.host, tenancy?.tenantId, tenant?.resolver, summary.label, outcome.label].filter(Boolean).join(' ').toLowerCase(),
+    search: [request.method, request.host, request.path, tenancy?.host, tenancy?.tenantId, tenant?.source, summary.label, outcome.label].filter(Boolean).join(' ').toLowerCase(),
   }
 }
 
 /**
  * The requests to show, newest first: those after the one the list was
  * cleared at, which match every word of the filter in their method, host,
- * path, tenant, resolver, state or outcome.
+ * path, tenant, source, state or outcome.
  */
 export function filterRequests(rows: RequestRow[], filter: string, clearedAt = 0): RequestRow[] {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean)

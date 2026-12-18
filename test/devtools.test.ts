@@ -82,7 +82,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 5, limit: 100 })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 6, limit: 100 })
     })
 
     it('resolves no host and is not recorded itself', async () => {
@@ -98,8 +98,8 @@ describe('the DevTools tab', async () => {
       expect((await fetchWithHost('/__tenancy/requests', 'acme.localhost', { method: 'POST' })).status).not.toBe(200)
     })
 
-    it('names the resolver order, the root domains and the unknown-host mode, and no other option', async () => {
-      expect((await getLog()).options).toEqual({ resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], unknownHost: '404' })
+    it('names the root domains and the unknown-host mode, and no other option', async () => {
+      expect((await getLog()).options).toEqual({ rootDomains: ['localhost'], unknownHost: '404' })
     })
 
     it('records the 404 of an unknown host, with each resolver it asked', async () => {
@@ -113,8 +113,7 @@ describe('the DevTools tab', async () => {
         outcome: 'unknown-host',
       })
       expect(request!.steps).toEqual([
-        { resolver: 'customDomain', result: 'none' },
-        { resolver: 'subdomain', result: 'none' },
+        { resolver: 'directory', result: 'none' },
         { resolver: 'lookup', result: 'none', lookup: { source: expect.stringMatching(/^(?:resolver|memory)$/), duration: expect.any(Number) } },
       ])
       expect(Math.abs(Date.now() - request!.time)).toBeLessThan(60_000)
@@ -122,18 +121,15 @@ describe('the DevTools tab', async () => {
       expect((await getLog()).requests.some(item => item.path === '/__nuxt_error')).toBe(false)
     })
 
-    it('records a failed primary host lookup on the original request', async () => {
+    it('records the alias without consulting its SEO destination', async () => {
       const res = await fetchWithHost('/dashboard', 'alias.localhost', html)
-      expect(res.status).toBe(500)
-      expect(res.body).toBe('Tenant Resolution Failed')
-      expect(res.headers['cache-control']).toBe('no-store')
-      expect((await fetchWithHost('/__tenancy/requests', 'localhost')).body).not.toContain('Primary host lookup failed')
+      expect(res.status).toBe(200)
+      expect(res.headers.location).toBeUndefined()
       expect(await findRequest('alias.localhost', '/dashboard')).toMatchObject({
-        tenancy: { state: 'tenant', tenantId: 'alias' },
-        outcome: 'error',
+        tenancy: { state: 'tenant', tenantId: 'alias', address: { domain: 'alias.localhost' }, isPrimary: true },
+        outcome: 'served',
       })
-      expect((await fetchWithHost('/dashboard', 'acme.localhost', html)).status).toBe(200)
-      expect((await findRequest('acme.localhost', '/dashboard'))?.outcome).toBe('served')
+      expect((await getLookups())['primary.localhost']).toBeUndefined()
     })
 
     it('records paths without their query strings, and no tenant data', async () => {
@@ -149,11 +145,11 @@ describe('the DevTools tab', async () => {
       expect(body).not.toMatch(/cookie|user-agent|"headers"/i)
     })
 
-    it('records the tenant, the resolver that found it and the ones before it', async () => {
+    it('records the tenant, its source and the directory decision', async () => {
       await fetchWithHost('/', 'globex.localhost', html)
       expect(await findRequest('globex.localhost', '/')).toMatchObject({
-        tenancy: { state: 'tenant', tenantId: 'globex', host: 'globex.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'globex' },
-        steps: [{ resolver: 'customDomain', result: 'none' }, { resolver: 'subdomain', result: 'tenant', tenantId: 'globex' }],
+        tenancy: { state: 'tenant', tenantId: 'globex', host: 'globex.localhost', source: 'static', rootDomain: 'localhost', subdomain: 'globex' },
+        steps: [{ resolver: 'directory', result: 'tenant', tenantId: 'globex' }],
         // The '/' rule is 'any', which the server sees and the app does not.
         scopes: [{ source: 'rule', scope: 'any', valid: true, inScope: true }],
         outcome: 'served',
@@ -165,11 +161,10 @@ describe('the DevTools tab', async () => {
       await fetchWithHost('/settings', 'hooli.localhost', html)
       const request = await findRequest('hooli.localhost', '/settings')
       expect(request!.steps).toEqual([
-        { resolver: 'customDomain', result: 'none' },
-        { resolver: 'subdomain', result: 'none' },
+        { resolver: 'directory', result: 'none' },
         { resolver: 'lookup', result: 'tenant', tenantId: 'hooli', lookup: { source: 'memory', duration: expect.any(Number) } },
       ])
-      expect(request!.tenancy).toMatchObject({ tenantId: 'hooli', resolver: 'lookup' })
+      expect(request!.tenancy).toMatchObject({ tenantId: 'hooli', source: 'lookup' })
 
       const { cache } = await getLog()
       expect(cache).toMatchObject({ maxEntries: 1000, pending: 0, maxPending: 1000, maxAge: 60, unknownMaxAge: 10 })
@@ -215,7 +210,7 @@ describe('the DevTools tab', async () => {
       await fetchWithHost('/settings', 'localhost', { headers: { accept: 'text/html', cookie: 'nuxt-tenancy-override=host%3Dhooli.localhost' } })
       expect(await findRequest('localhost', '/settings')).toMatchObject({
         host: 'localhost',
-        tenancy: { state: 'tenant', tenantId: 'hooli', host: 'hooli.localhost', resolver: 'lookup', overridden: { host: 'localhost' } },
+        tenancy: { state: 'tenant', tenantId: 'hooli', host: 'hooli.localhost', source: 'lookup', overridden: { host: 'localhost' } },
         outcome: 'served',
       })
     })
@@ -249,13 +244,13 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 5, host })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 6, host })
     })
 
     it('names the tenants and custom domains of the options, and the options that place them', async () => {
       expect(await getTenants()).toMatchObject({
         baseURL: '/',
-        options: { resolvers: ['customDomain', 'subdomain', 'lookup'], rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'], tenantHeader: 'x-tenant-id' },
+        options: { rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'] },
         tenants: [{ id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.test' }] }, { id: 'globex', addresses: [{ subdomain: 'globex' }] }],
         override: { enabled: true, current: null },
       })
@@ -265,7 +260,7 @@ describe('the DevTools tab', async () => {
       await fetchWithHost('/', 'hooli.localhost', html)
       const lookups = await getLookups()
       const { seen } = await getTenants()
-      expect(seen).toContainEqual({ tenantId: 'hooli', resolver: 'lookup', host: 'hooli.localhost' })
+      expect(seen).toContainEqual({ tenantId: 'hooli', source: 'lookup', host: 'hooli.localhost' })
       // The tenants of the options are listed by them.
       expect(seen.some(tenant => tenant.tenantId === 'acme' || tenant.tenantId === 'globex')).toBe(false)
       expect(await getLookups()).toEqual(lookups)
@@ -361,7 +356,7 @@ describe('the DevTools tab', async () => {
       const globex = await openTab('/', 'globex.localhost')
       expect((await acme.snapshot()).state).toEqual({
         tenant: { id: 'acme', public: { name: 'Acme', color: '#e11d48' } },
-        tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
+        tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' },
       })
       expect((await globex.snapshot()).state?.tenant?.id).toBe('globex')
       expect((await acme.snapshot()).state?.tenant?.id).toBe('acme')
@@ -453,7 +448,9 @@ describe('the DevTools tab', async () => {
         for (const [tab, id, name, color] of [[acme, 'acme', 'Acme', '#e11d48'], [globex, 'globex', 'Globex', '#2563eb']] as const) {
           expect(await tab.text('state-label')).toBe('Tenant')
           expect(await tab.row('resolution', 'tenant')).toBe(id)
-          expect(await tab.row('resolution', 'resolver')).toBe('subdomain')
+          expect(await tab.row('resolution', 'source')).toBe('static')
+          expect(await tab.row('resolution', 'address')).toBe(JSON.stringify({ subdomain: id }))
+          expect(await tab.row('resolution', 'isPrimary')).toBe('Yes')
           expect(await tab.row('resolution', 'host')).toBe(`${id}.localhost`)
           expect(await tab.row('resolution', 'rootDomain')).toBe('localhost')
           expect(await tab.row('resolution', 'subdomain')).toBe(id)
@@ -480,8 +477,8 @@ describe('the DevTools tab', async () => {
 
         const hooli = await openTab('/', 'hooli.localhost')
         expect(await hooli.row('resolution', 'tenant')).toBe('hooli')
-        expect(await hooli.row('resolution', 'resolver')).toBe('lookup')
-        expect(await hooli.text('state-text')).toContain('found by the lookup resolver')
+        expect(await hooli.row('resolution', 'source')).toBe('lookup')
+        expect(await hooli.text('state-text')).toContain('(lookup)')
         expect(await hooli.row('public-data', 'name')).toBe('Hooli')
         expect(await hooli.tab.locator('body').textContent()).not.toContain('secret-plan')
         // The lookup's answer is cached, so the page asked nothing new either.
@@ -535,7 +532,7 @@ describe('the DevTools tab', async () => {
         expect(await text('state-label')).toBe('Apex')
         expect(await text('state-text')).toBe('localhost is a root domain. It is the apex, which has no tenant.')
         expect(await row('resolution', 'tenant')).toBe('None')
-        expect(await row('resolution', 'resolver')).toBe('None')
+        expect(await row('resolution', 'source')).toBe('None')
         expect(await text('public-data')).toContain('This page has no tenant.')
 
         await page.click('#to-pricing')
@@ -547,7 +544,7 @@ describe('the DevTools tab', async () => {
         const { page, text, row, scope } = await openTab('/', 'admin.localhost')
         expect(await text('state-label')).toBe('Reserved subdomain')
         expect(await text('state-text')).toContain('admin.localhost is in reservedSubdomains')
-        expect(await row('resolution', 'state')).toBe('apex')
+        expect(await row('resolution', 'state')).toBe('reserved')
         expect(await row('resolution', 'subdomain')).toBe('admin')
 
         await page.click('#to-pricing')
@@ -668,7 +665,7 @@ describe('the DevTools tab', async () => {
         // The page itself, as the server resolved it.
         const own = tab.locator(line('acme.localhost/')).first()
         expect(await own.locator('[data-part="state"]').textContent()).toBe('Tenant')
-        expect((await own.locator('[data-part="tenant"]').textContent())?.trim()).toBe('acme by subdomain')
+        expect((await own.locator('[data-part="tenant"]').textContent())?.trim()).toBe('acme (static)')
         await page.close()
       })
 
@@ -688,7 +685,7 @@ describe('the DevTools tab', async () => {
         expect(await request.locator('[data-part="lookup"]').textContent()).toMatch(/^lookup, .+ ms$/)
 
         await request.locator('summary').click()
-        expect((await request.locator('[data-resolver="subdomain"]').textContent())?.replace(/\s+/g, ' ')).toContain('No tenant')
+        expect((await request.locator('[data-resolver="directory"]').textContent())?.replace(/\s+/g, ' ')).toContain('No tenant')
         expect((await request.locator('[data-resolver="lookup"]').textContent())?.replace(/\s+/g, ' ')).toContain('Called the resolver')
         expect(await tab.locator('body').textContent()).not.toContain('query-secret')
         await page.close()
@@ -699,7 +696,6 @@ describe('the DevTools tab', async () => {
         await tab.locator('[data-testid="view-requests"]').click()
         await tab.locator('[data-testid="setup"]').waitFor()
         const text = async (selector: string) => (await tab.locator(selector).textContent())?.replace(/\s+/g, ' ').trim()
-        expect(await text('[data-testid="setup"] [data-row="resolvers"] dd')).toBe('customDomain, then subdomain, then lookup')
         expect(await text('[data-testid="setup"] [data-row="rootDomains"] dd')).toBe('localhost')
         expect(await text('[data-testid="setup"] [data-row="unknownHost"] dd')).toBe('Answered with a 404')
         expect(await text('[data-testid="cache-text"]')).toMatch(/^\d+ of \d+ lookups reused an answer or joined a pending call\.$/)

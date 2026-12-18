@@ -1,19 +1,9 @@
 import { normalizeHost } from './host'
 import { TenancyConfigError } from './options'
-import { HEADER_TENANT_RE } from './resolve'
 
-/**
- * The development override: in `nuxt dev`, a request can be resolved as if it
- * came from another host, or with another value of the tenant header, so
- * tenants on custom domains, tenants only the lookup resolver knows and
- * tenants of the header resolver open on `localhost`. The resolvers run as in
- * production on the overridden values.
- */
+/** A development simulation changes only the host. */
 export interface TenancyOverride {
-  /** The host to resolve instead of the request's, normalised and without a port. */
-  host?: string
-  /** The value of the tenant header to resolve with, for the `header` resolver. */
-  header?: string
+  host: string
 }
 
 /**
@@ -47,41 +37,15 @@ export function isOverrideEnabled(option: unknown, dev: boolean): boolean {
   return dev && option !== false
 }
 
-/**
- * Check an override's values, as the endpoint gets them in its query. A
- * header value is taken only when the `header` resolver is on, as no other
- * resolver reads it. Returns the override, or an error message naming the
- * value that is not valid.
- */
-export function parseOverride(input: { host?: unknown, header?: unknown }, { header: headerResolver = true }: { header?: boolean } = {}): TenancyOverride | string {
-  const override: TenancyOverride = {}
-  if (input.host !== undefined && input.host !== '') {
-    const host = typeof input.host === 'string' ? normalizeHost(input.host) : null
-    if (!host)
-      return `"host" must be a host name, such as "acme.example.com". Got "${String(input.host)}".`
-    override.host = host
-  }
-  if (input.header !== undefined && input.header !== '') {
-    const header = typeof input.header === 'string' ? input.header.trim() : ''
-    if (!HEADER_TENANT_RE.test(header))
-      return `"header" must be a tenant id of letters, digits, "_", "-" and ".". Got "${String(input.header)}".`
-    if (!headerResolver)
-      return '"header" is read only by the "header" resolver, which "resolvers" does not list.'
-    override.header = header
-  }
-  if (!override.host && !override.header)
-    return 'Give a "host", a "header" or both, or "clear" to remove the override.'
-  return override
+export function parseOverride(input: { host?: unknown, header?: unknown }): TenancyOverride | string {
+  if (input.header !== undefined)
+    return 'Remove "header". Simulate a tenant by setting "host" to one of its addresses.'
+  const host = typeof input.host === 'string' ? normalizeHost(input.host) : null
+  return host ? { host } : 'Give a valid "host", such as "acme.example.com", or "clear" to remove the override.'
 }
 
-/** The override as the value of its cookie and of its request header. */
 export function serializeOverride(override: TenancyOverride): string {
-  const params = new URLSearchParams()
-  if (override.host)
-    params.set('host', override.host)
-  if (override.header)
-    params.set('header', override.header)
-  return params.toString()
+  return new URLSearchParams({ host: override.host }).toString()
 }
 
 /** The override in a cookie's value, or `null` when it is missing or not valid. */
@@ -95,6 +59,8 @@ export function deserializeOverride(value: string | null | undefined): TenancyOv
   catch {
     return null
   }
+  if (params.getAll('host').length !== 1)
+    return null
   const override = parseOverride({ host: params.get('host') ?? undefined, header: params.get('header') ?? undefined })
   return typeof override === 'string' ? null : override
 }

@@ -8,7 +8,7 @@ export default () => {
   useServerHooks().hook('tenancy:resolved', async ({ event, tenant, tenancy }) => {
     // Async work in the hook finishes before the request goes on.
     await new Promise(resolve => setTimeout(resolve, 5))
-    event.context.hooked = tenancy.state === 'tenant' ? `tenant:${tenant?.id}` : `apex:${tenancy.subdomain ?? ''}`
+    event.context.hooked = tenancy.state === 'tenant' ? `tenant:${tenant?.id}` : `${tenancy.state}:${tenancy.subdomain ?? ''}`
   })
   useServerHooks().hook('tenancy:unknown', ({ tenancy }) => {
     unknownHosts.push(tenancy.host)

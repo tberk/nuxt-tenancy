@@ -22,7 +22,7 @@ describe('server context', async () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toMatchObject({
       tenant: { id },
-      tenancy: { state: 'tenant', tenantId: id, resolver: 'subdomain' },
+      tenancy: { state: 'tenant', tenantId: id, source: 'static' },
     })
   })
 
@@ -87,7 +87,7 @@ describe('server context', async () => {
       expect(unknown.status).toBe(404)
     })
 
-    it('ignores the tenant header unless the header resolver is on', async () => {
+    it('ignores a tenant ID header on the apex', async () => {
       const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { 'x-tenant-id': 'acme' } })
       expect(JSON.parse(res.body)).toMatchObject({ tenant: null, tenancy: { state: 'apex' } })
     })

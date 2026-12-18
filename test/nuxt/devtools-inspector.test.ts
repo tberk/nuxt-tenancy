@@ -6,7 +6,7 @@ import type { DevtoolsSnapshot } from '../../src/runtime/shared/devtools'
 const acme: DevtoolsSnapshot = {
   state: {
     tenant: { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' } as never },
-    tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', resolver: 'subdomain', rootDomain: 'localhost', subdomain: 'acme' },
+    tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' },
   },
   route: {
     path: '/dashboard',
@@ -30,7 +30,7 @@ describe('the inspector', () => {
     const wrapper = mount(InspectorView, { props: { snapshot: acme } })
     expect(wrapper.get('[data-testid="state-label"]').text()).toBe('Tenant')
     expect(wrapper.get(row('tenant')).text()).toBe('acme')
-    expect(wrapper.get(row('resolver')).text()).toBe('subdomain')
+    expect(wrapper.get(row('source')).text()).toBe('static')
     expect(wrapper.get(row('host')).text()).toBe('acme.localhost')
     expect(wrapper.get(row('rootDomain')).text()).toBe('localhost')
     expect(wrapper.get(row('subdomain')).text()).toBe('acme')
@@ -48,7 +48,7 @@ describe('the inspector', () => {
     expect(wrapper.get('[data-testid="state-label"]').text()).toBe('Apex')
     expect(wrapper.get(row('tenant')).text()).toBe('None')
     expect(wrapper.get('[data-testid="public-data"]').text()).toContain('This page has no tenant.')
-    for (const stale of ['acme', 'Acme Corp', '#e11d48', 'subdomain resolver', '/dashboard'])
+    for (const stale of ['acme', 'Acme Corp', '#e11d48', 'acme (static)', '/dashboard'])
       expect(wrapper.text(), stale).not.toContain(stale)
 
     await wrapper.setProps({ snapshot: { state: null, route: null, error: null } })
@@ -85,7 +85,7 @@ describe('the inspector', () => {
   it('shows the override', () => {
     const snapshot: DevtoolsSnapshot = {
       ...acme,
-      state: { ...acme.state!, tenancy: { state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', resolver: 'lookup', overridden: { host: 'localhost' } } },
+      state: { ...acme.state!, tenancy: { state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', source: 'lookup', address: { domain: 'umbrella.test' }, isPrimary: true, overridden: { host: 'localhost' } } },
     }
     const wrapper = mount(InspectorView, { props: { snapshot } })
     expect(wrapper.get('[data-testid="override"]').text()).toContain('the request was made to localhost')

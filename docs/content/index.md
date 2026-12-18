@@ -74,7 +74,7 @@ A server middleware resolves the tenant before any route runs. Server code reads
   icon: i-lucide-globe
   ---
   #title
-  Subdomains, custom domains, headers or your database
+  Subdomains, custom domains or your database
   :::
 
   :::u-page-feature
@@ -138,10 +138,10 @@ Everything between the request and your code, and nothing that belongs to your a
   to: /guide/resolving-tenants
   ---
   #title
-  Pluggable resolution
+  Host-based resolution
 
   #description
-  Map custom domains, take tenants from subdomains, read a header set by your proxy or look hosts up in your own database, after the host is normalised and validated.
+  Declare tenant addresses or look up a validated host in your database.
   :::
 
   :::u-page-feature
@@ -201,7 +201,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Cache safety
 
   #description
-  `swr` and `cache` route rules get one entry per host, so one tenant's page is never served to another.
+  `swr` and `cache` route rules keep separate entries by host. Purge old responses before reassigning a host.
   :::
 
   :::u-page-feature
@@ -213,7 +213,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Tenant-aware fetch
 
   #description
-  `tenantFetch(event, path)` forwards the host and tenant headers to another route of your app. That route resolves its own tenant.
+  `tenantFetch(event, path)` forwards the host headers to another route of your app. That route resolves its own tenant.
   :::
 
   :::u-page-feature
@@ -237,7 +237,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Any tenant on localhost
 
   #description
-  In `nuxt dev`, open a custom domain, a looked-up tenant or a tenant of the header resolver on `localhost`, with no hosts-file edits.
+  In `nuxt dev`, open a custom domain or a looked-up tenant on `localhost`, with no hosts-file edits.
   :::
 
   :::u-page-feature

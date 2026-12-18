@@ -6,7 +6,7 @@ import { describeCache, describeRequest, filterRequests, formatTime, getSetupRow
 
 /**
  * The view of the dev server: its recent resolutions on every host, with the
- * resolvers each one asked, the scope of its route and what the module did
+ * directory decision and lookup, the scope of its route and what the module did
  * with it, then the numbers of the lookup resolver's cache and the options
  * that decide how a host resolves. It asks the dev server while it is on
  * screen, and every value of the app is rendered as text.
@@ -27,7 +27,7 @@ watch(() => data.value?.recorderId, () => {
   clearedAt.value = 0
 })
 
-const rows = computed(() => (data.value?.requests ?? []).map(request => describeRequest(request, data.value!.options.resolvers)))
+const rows = computed(() => (data.value?.requests ?? []).map(describeRequest))
 const shown = computed(() => filterRequests(rows.value, filter.value, clearedAt.value))
 const setup = computed(() => data.value ? getSetupRows(data.value.options) : [])
 const cache = computed(() => data.value?.cache ? describeCache(data.value.cache) : null)
@@ -154,7 +154,7 @@ function clear(): void {
                     v-if="row.tenant"
                     class="request-tenant"
                     data-part="tenant"
-                  ><code>{{ row.tenant.id }}</code> by {{ row.tenant.resolver }}</span>
+                  ><code>{{ row.tenant.id }}</code>{{ row.lookup ? '' : ` (${row.tenant.source})` }}</span>
                   <span
                     v-if="row.lookup"
                     class="request-lookup"
@@ -189,7 +189,7 @@ function clear(): void {
                   <thead>
                     <tr>
                       <th scope="col">
-                        Resolver
+                        Step
                       </th>
                       <th scope="col">
                         Answer
@@ -293,24 +293,6 @@ function clear(): void {
           </h2>
           <dl class="rows">
             <div
-              class="row"
-              data-row="resolvers"
-            >
-              <dt>Resolvers</dt>
-              <dd class="chain">
-                <template
-                  v-for="(name, index) in data.options.resolvers"
-                  :key="name"
-                >
-                  <span
-                    v-if="index"
-                    class="chain-then"
-                    aria-hidden="true"
-                  >, then </span><span>{{ name }}</span>
-                </template>
-              </dd>
-            </div>
-            <div
               v-for="row in setup"
               :key="row.key"
               class="row"
@@ -323,7 +305,7 @@ function clear(): void {
             </div>
           </dl>
           <p class="hint">
-            The first resolver that finds a tenant wins. A host that none finds is the apex on a root domain, and unknown anywhere else.
+            The directory matches configured hosts, reservations, apex hosts and wildcard labels. Only unmatched hosts go to lookup.
           </p>
         </section>
 

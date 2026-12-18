@@ -7,7 +7,7 @@ function varies(headers: Record<string, string | string[] | undefined>): string[
   return String(headers.vary ?? '').split(',').map(name => name.trim().toLowerCase())
 }
 
-// The app behind a proxy that sets X-Forwarded-Host and a tenant header. Host
+// The app behind a proxy that sets X-Forwarded-Host. Host
 // is the proxy's upstream address, the same for every tenant.
 const UPSTREAM = 'app.internal:3000'
 
@@ -16,7 +16,6 @@ describe('behind a proxy', async () => {
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
     nuxtConfig: {
       tenancy: {
-        resolvers: ['header', 'customDomain', 'subdomain'],
         trustForwardedHost: true,
       },
     },
@@ -28,7 +27,7 @@ describe('behind a proxy', async () => {
       expect(res.status).toBe(200)
       expect(JSON.parse(res.body)).toMatchObject({
         tenant: { id: 'globex' },
-        tenancy: { state: 'tenant', host: 'globex.localhost', resolver: 'subdomain' },
+        tenancy: { state: 'tenant', host: 'globex.localhost', source: 'static' },
       })
     })
 
@@ -61,24 +60,12 @@ describe('behind a proxy', async () => {
     })
   })
 
-  describe('header resolver', () => {
-    it('resolves the tenant from the header', async () => {
-      const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { 'x-tenant-id': 'acme' } })
-      expect(JSON.parse(res.body)).toMatchObject({
-        tenant: { id: 'acme', public: { name: 'Acme Corp' } },
-        tenancy: { state: 'tenant', tenantId: 'acme', host: 'localhost', resolver: 'header' },
-      })
-    })
-
-    it('comes first when listed first', async () => {
-      const res = await fetchWithHost('/api/tenant', 'globex.localhost', { headers: { 'x-tenant-id': 'acme' } })
-      expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'acme' }, tenancy: { resolver: 'header' } })
-    })
-
-    it('only accepts listed tenants', async () => {
-      const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { 'x-tenant-id': 'initech' } })
-      expect(JSON.parse(res.body)).toMatchObject({ tenant: null, tenancy: { state: 'apex' } })
-    })
+  it('ignores a forged tenant ID on both tenants and the apex', async () => {
+    for (const [host, id] of [['acme.localhost', 'acme'], ['globex.localhost', 'globex'], ['localhost', null]] as const) {
+      const headers = { 'x-tenant-id': id === 'acme' ? 'globex' : 'acme', 'x-forwarded-host': host }
+      const res = await fetchWithHost('/api/tenant', UPSTREAM, { headers })
+      expect(JSON.parse(res.body).tenancy.tenantId).toBe(id)
+    }
   })
 
   describe('cached routes', () => {
@@ -91,15 +78,6 @@ describe('behind a proxy', async () => {
       expect(JSON.parse(acmeAgain.body)).toEqual(JSON.parse(acme.body))
     })
 
-    it('keep header tenants apart', async () => {
-      const acme = await fetchWithHost('/api/cached', 'localhost', { headers: { 'x-tenant-id': 'acme' } })
-      const globex = await fetchWithHost('/api/cached', 'localhost', { headers: { 'x-tenant-id': 'globex' } })
-      const apex = await fetchWithHost('/api/cached', 'localhost')
-      expect(JSON.parse(acme.body).tenant).toBe('acme')
-      expect(JSON.parse(globex.body).tenant).toBe('globex')
-      expect(JSON.parse(apex.body).tenant).toBeNull()
-    })
-
     it('keep pages apart', async () => {
       const acme = await fetchWithHost('/cached', UPSTREAM, { headers: { 'x-forwarded-host': 'acme.localhost' } })
       const globex = await fetchWithHost('/cached', UPSTREAM, { headers: { 'x-forwarded-host': 'globex.localhost' } })
@@ -109,7 +87,8 @@ describe('behind a proxy', async () => {
 
     it('send Vary with every header the tenant comes from', async () => {
       const res = await fetchWithHost('/api/cached', UPSTREAM, { headers: { 'x-forwarded-host': 'acme.localhost' } })
-      expect(varies(res.headers)).toEqual(expect.arrayContaining(['host', 'x-forwarded-host', 'x-tenant-id']))
+      expect(varies(res.headers)).toEqual(expect.arrayContaining(['host', 'x-forwarded-host']))
+      expect(varies(res.headers)).not.toContain('x-tenant-id')
     })
   })
 
@@ -117,11 +96,6 @@ describe('behind a proxy', async () => {
     it('passes on X-Forwarded-Host', async () => {
       const res = await fetchWithHost('/api/internal/tenant-fetch', UPSTREAM, { headers: { 'x-forwarded-host': 'globex.localhost' } })
       expect(JSON.parse(res.body)).toMatchObject({ status: 200, body: { tenant: 'globex', host: UPSTREAM } })
-    })
-
-    it('passes on the tenant header', async () => {
-      const res = await fetchWithHost('/api/internal/tenant-fetch', UPSTREAM, { headers: { 'x-tenant-id': 'acme' } })
-      expect(JSON.parse(res.body)).toMatchObject({ status: 200, body: { tenant: 'acme' } })
     })
   })
 })

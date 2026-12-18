@@ -1,17 +1,6 @@
 import type { RequestEvent } from 'nuxt/schema'
 
-/**
- * A resolver, tried in the order given:
- *
- * - `customDomain`: matches an exact domain in a tenant’s addresses.
- * - `subdomain`: matches a configured label or an explicit wildcard.
- * - `header`: reads the tenant id from the `tenantHeader` request header.
- *   Clients can set any header, so enable it only behind a proxy that
- *   overwrites it.
- * - `lookup`: calls the resolver in `server/tenancy.ts`, such as a database
- *   or API lookup.
- */
-export type TenantResolverName = 'customDomain' | 'subdomain' | 'header' | 'lookup'
+export type TenantSource = 'static' | 'lookup' | 'wildcard'
 
 /** Options for `nuxt-tenancy`, set under the `tenancy` key in `nuxt.config`. */
 export type ModuleOptions = CommonOptions & (
@@ -39,22 +28,6 @@ interface CommonOptions {
   rootDomains?: readonly string[]
 
   /**
-   * Resolvers to try, in order. The first one that finds a tenant wins.
-   *
-   * @default ['customDomain', 'subdomain'], followed by 'lookup' when the app
-   * has a `server/tenancy.ts` file
-   */
-  resolvers?: TenantResolverName[]
-
-  /**
-   * The request header the `header` resolver reads the tenant id from. Only
-   * used when `resolvers` lists `header`.
-   *
-   * @default 'x-tenant-id'
-   */
-  tenantHeader?: string
-
-  /**
    * Take the host from the `X-Forwarded-Host` header when it is present, as a
    * reverse proxy or CDN sends it. Clients can set this header too, so enable
    * it only behind a proxy that sets or overwrites it. When the header lists
@@ -74,8 +47,7 @@ interface CommonOptions {
 
   /**
    * Subdomains of the root domains that are the apex, not tenants, such as
-   * `www` for `www.example.com`. They are never sent to the `subdomain` or
-   * `lookup` resolver. `getTenancy(event)` reports the label as `subdomain`.
+   * `www` for `www.example.com`. They skip lookup. `getTenancy(event)` reports the label as `subdomain`.
    * Set to `[]` before assigning `www` to a tenant.
    *
    * @default ['www']
@@ -84,29 +56,13 @@ interface CommonOptions {
 
   /**
    * Subdomains of the root domains that are never tenants, such as `app` or
-   * `admin` for a dashboard. They resolve to the apex with the label as
-   * `subdomain` and are never sent to the `subdomain` or `lookup` resolver.
+   * `admin` for a dashboard. They resolve as `reserved` with the label as
+   * `subdomain` and skip lookup.
    *
    * @example ['app', 'admin', 'api']
    * @default []
    */
   reservedSubdomains?: string[]
-
-  /**
-   * Redirect a tenant's page requests to its primary host: when the tenant
-   * has `site.url` and the request was made to another of its hosts, answer
-   * with a redirect to the same path on the host of `site.url`. Only for `GET`
-   * and `HEAD` requests that accept HTML, and only when that host resolves to
-   * the same tenant. Tenants found by the `header` resolver are never
-   * redirected.
-   *
-   * `true` answers with a temporary 302, which browsers do not keep, so a
-   * tenant's `site.url` can change later. Pass `301` or `308` for a permanent
-   * redirect once the hosts are settled: browsers keep those for good.
-   *
-   * @default false
-   */
-  redirectToPrimaryHost?: boolean | PrimaryHostRedirectStatus
 
   /**
    * Paths relative to `app.baseURL` that skip tenant resolution and host
@@ -118,7 +74,7 @@ interface CommonOptions {
   ignorePaths?: string[]
 
   /**
-   * What happens to a request whose host is neither a tenant nor the apex.
+   * What happens to a request whose host is unrecognized.
    *
    * - `'404'`: respond with a 404 before any route or page runs.
    * - `'continue'`: let the request through with no tenant. The app reads the
@@ -147,11 +103,8 @@ interface CommonOptions {
 
   /**
    * In `nuxt dev`, let the browser resolve requests as if they came from
-   * another host, or with another value of the tenant header, through the
-   * `/__tenancy/override` endpoint. Tenants on custom domains, tenants only
-   * the lookup resolver knows and tenants of the `header` resolver then open
-   * on `localhost`. A production build never has the override. Applied at
-   * build time, so it cannot be overridden by environment variables.
+   * another host through the `/__tenancy/override` endpoint. A production
+   * build never has the override. Set this at build time.
    *
    * @default true
    */
@@ -221,8 +174,7 @@ export interface TenantPrivateData {}
 export interface TenantSiteConfig {
   /**
    * The canonical origin of the tenant, such as `https://acme.io`. Defaults to
-   * the origin the tenant was requested on, or with the `header` resolver to
-   * the URL of the site. Set it when a tenant is served on several hosts.
+   * the origin the tenant was requested on. Set it when a tenant is served on several hosts.
    */
   url?: string
   /** The name of the tenant's site. */
@@ -256,10 +208,10 @@ export interface PublicTenant {
 }
 
 /** Server snapshot. Both data containers are always present. */
-export interface Tenant extends PublicTenant {
-  private: TenantPrivateData
-  site?: TenantSiteConfig
-  primary?: TenantAddress
+export interface Tenant extends Readonly<PublicTenant> {
+  readonly private: Readonly<TenantPrivateData>
+  readonly site?: Readonly<TenantSiteConfig>
+  readonly primary?: Readonly<TenantAddress>
 }
 
 type Empty = Record<never, never>
@@ -301,7 +253,6 @@ export interface TenantIndex {
 /** Validated options with normalised hosts and a compiled tenant index. */
 export interface ResolvedTenancyOptions {
   rootDomains: string[]
-  resolvers: TenantResolverName[]
   wildcardSubdomains: boolean
   /** Serializable records in declaration order. */
   tenants: ConfiguredTenant[] | null
@@ -309,92 +260,54 @@ export interface ResolvedTenancyOptions {
   index: TenantIndex
   ignorePaths: string[]
   unknownHost: UnknownHostMode
-  tenantHeader: string
   trustForwardedHost: boolean
   trustForwardedProto: boolean
   siteConfig: boolean
   apexSubdomains: string[]
   reservedSubdomains: string[]
-  /** The status of primary-host redirects, or `false` when they are off. */
-  redirectToPrimaryHost: false | PrimaryHostRedirectStatus
 }
 
-/** The statuses that a primary-host redirect can answer with. */
-export type PrimaryHostRedirectStatus = 301 | 302 | 307 | 308
-
-/**
- * How the request's host resolved, as `getTenancy(event)` and `useTenancy()`
- * return it. `state` tells the three outcomes apart.
- */
-export type Tenancy
-  = | {
+/** Public outcome of a participating event. The matched address never lists sibling aliases. */
+export type Tenancy = Readonly<{
+  /** Longest matching root, omitted outside configured roots. */
+  rootDomain?: string
+  /** Present exactly one label below the root. */
+  subdomain?: string
+  /** In development, the real host before simulation. */
+  overridden?: TenancyOverridden
+} & (
+  | {
     state: 'tenant'
-    /** The id of the tenant. `getTenant(event)` returns the tenant itself. */
     tenantId: string
-    /** The normalised host. */
     host: string
-    /** The resolver that found the tenant. */
-    resolver: TenantResolverName
-    /**
-     * The root domain the host is, or is below, such as `example.com` for
-     * `acme.example.com`. Left out for a host outside the root domains, such
-     * as a custom domain.
-     */
-    rootDomain?: string
-    /**
-     * The single label under the root domain, such as `acme` for
-     * `acme.example.com`. It can differ from the tenant ID.
-     * Left out on the root domain itself, for a host more than one label
-     * below it, and for a host outside the root domains.
-     */
-    subdomain?: string
-    /** Set in `nuxt dev` when the development override resolved the request. */
-    overridden?: TenancyOverridden
+    source: TenantSource
+    address: Readonly<TenantAddress>
+    /** Null when a relative primary has no unambiguous root. */
+    isPrimary: boolean | null
   }
   | {
     state: 'apex'
     tenantId: null
-    /** The normalised host. */
     host: string
-    /** The root domain the host matched. */
     rootDomain: string
-    /**
-     * The label under the root domain, such as `www` or `app`, for a host in
-     * `apexSubdomains` or `reservedSubdomains`. Left out on the root domain.
-     */
-    subdomain?: string
-    /**
-     * Set for a host in `reservedSubdomains`, such as `admin.example.com`. It
-     * has no tenant, like the apex, but is not served the routes and pages
-     * that are scoped to `'apex'`.
-     */
-    reserved?: true
-    /** Set in `nuxt dev` when the development override resolved the request. */
-    overridden?: TenancyOverridden
+  }
+  | {
+    state: 'reserved'
+    tenantId: null
+    host: string
+    rootDomain: string
+    subdomain: string
   }
   | {
     state: 'unknown'
     tenantId: null
-    /** The normalised host, or `null` when the host was missing or malformed. */
     host: string | null
-    /** The matching root domain, if any. */
-    rootDomain?: string
-    /** The single label under the root domain, if any. */
-    subdomain?: string
-    /** Why the host has no tenant: it is malformed, or no resolver matched it. */
     reason: 'malformed-host' | 'no-match'
-    /** Set in `nuxt dev` when the development override resolved the request. */
-    overridden?: TenancyOverridden
   }
+)>
 
-/**
- * The mark of a resolution made by the development override, in `nuxt dev`:
- * the resolvers ran on the overridden host or tenant header, and `host` is
- * the one the request was made to.
- */
 export interface TenancyOverridden {
-  /** The host the request was made to, or `null` when it was malformed. */
-  host: string | null
+  readonly host: string
 }
 
 /**
@@ -426,10 +339,10 @@ export interface TenancyResponse extends TenancyState {
 /** What the `tenancy:resolved` server hook is called with. */
 export interface TenancyResolvedContext {
   event: RequestEvent
-  /** The request's tenant, or `null` on the apex. */
+  /** The request's tenant, or `null` on apex and reserved hosts. */
   tenant: Readonly<Tenant> | null
-  /** How the request resolved: its `state` is `tenant` or `apex`. */
-  tenancy: Extract<Tenancy, { state: 'tenant' | 'apex' }>
+  /** How the request resolved: its `state` is `tenant`, `apex` or `reserved`. */
+  tenancy: Extract<Tenancy, { state: 'tenant' | 'apex' | 'reserved' }>
 }
 
 /** What the `tenancy:unknown` server hook is called with. */

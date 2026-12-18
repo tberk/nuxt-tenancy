@@ -8,15 +8,13 @@ import type { TenancyEvent } from './context'
 import { getOptions } from './options'
 import { getHeaders, readRequestHost, resolveHost } from './resolver'
 
-/** Only a host that resolves to this tenant without a header can be linked. */
-async function verify(event: RequestEvent, options: ResolvedTenancyOptions, host: string, id: string) {
-  const resolvers = options.resolvers.filter(name => name !== 'header')
-  const target = await resolveHost(event, { ...options, resolvers }, host)
+/** Only a host that resolves to this tenant can be linked. */
+async function verify(options: ResolvedTenancyOptions, host: string, id: string) {
+  const target = await resolveHost(options, host)
   return target.tenant?.id === id ? target.tenant : null
 }
 
-/** The same verified origin for links and primary-host redirects. */
-export async function primaryOrigin(event: RequestEvent, options: ResolvedTenancyOptions, id: string, url: string, currentHost?: string): Promise<string | null> {
+async function primaryOrigin(options: ResolvedTenancyOptions, id: string, url: string): Promise<string | null> {
   let primary: URL
   try {
     primary = new URL(url)
@@ -25,9 +23,9 @@ export async function primaryOrigin(event: RequestEvent, options: ResolvedTenanc
     return null
   }
   const host = normalizeHost(primary.host)
-  if ((primary.protocol !== 'https:' && primary.protocol !== 'http:') || !host || host === currentHost)
+  if ((primary.protocol !== 'https:' && primary.protocol !== 'http:') || !host)
     return null
-  return await verify(event, options, primary.host, id) ? primary.origin : null
+  return await verify(options, primary.host, id) ? primary.origin : null
 }
 
 /** A tenant's HTTP(S) origin, or null without an unambiguous, verified host. */
@@ -56,17 +54,17 @@ export async function getTenantUrl(input: string | TenantRecordInput, event: Ten
   }
 
   if (typeof input !== 'string' && rootDomain === undefined && input.site?.url)
-    return primaryOrigin(request, options, id, input.site.url)
+    return primaryOrigin(options, id, input.site.url)
   const root = rootDomain ?? currentRoot ?? (options.rootDomains.length === 1 ? options.rootDomains[0] : null)
   if (!root || !options.rootDomains.includes(root) || !isValidLabel(id))
     return null
   const destination = `${id}.${root}`
-  const target = await verify(request, options, destination, id)
+  const target = await verify(options, destination, id)
   if (!target)
     return null
   // A lookup by subdomain may have supplied a primary URL for a bare id.
   if (rootDomain === undefined && target.site?.url)
-    return primaryOrigin(request, options, id, target.site.url)
+    return primaryOrigin(options, id, target.site.url)
 
   const local = currentRoot === root
   return hostOrigin(destination, local ? protocol : 'https', local ? port : null)

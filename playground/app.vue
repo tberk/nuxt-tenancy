@@ -11,7 +11,7 @@ const base = useRuntimeConfig().app.baseURL.replace(/\/+$/, '')
 const hostLink = (host: string) => `${url.protocol}//${host}${port}${base}${route.path}`
 
 // Hosts that do not resolve on this machine open through the development
-// override, in `nuxt dev` only: the resolvers run on the host named here.
+// override, in `nuxt dev` only: the server resolves the simulated host.
 const overrides = [
   { host: 'umbrella.test', label: 'Umbrella, a custom domain from server/tenancy.ts' },
   { host: 'nowhere.test', label: 'Unknown host' },

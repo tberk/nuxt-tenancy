@@ -47,8 +47,8 @@ describe('tenant context and lifecycle', async () => {
       expect(await json('/api/calls', 'localhost')).not.toHaveProperty('www')
     })
 
-    it('resolves a reserved subdomain to the apex without asking the resolver', async () => {
-      expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ tenant: null, tenancy: { state: 'apex', subdomain: 'app', reserved: true } })
+    it('recognizes a reserved subdomain without asking the resolver', async () => {
+      expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ tenant: null, tenancy: { state: 'reserved', subdomain: 'app' } })
       expect(await json('/api/calls', 'localhost')).not.toHaveProperty('app')
     })
   })
@@ -57,7 +57,7 @@ describe('tenant context and lifecycle', async () => {
     it('calls tenancy:resolved before the app\'s routes, for tenants and the apex', async () => {
       expect(await json('/api/whoami', 'globex.localhost')).toMatchObject({ tenant: 'globex', hooked: 'tenant:globex' })
       expect(await json('/api/whoami', 'localhost')).toMatchObject({ tenant: null, hooked: 'apex:' })
-      expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ hooked: 'apex:app' })
+      expect(await json('/api/whoami', 'app.localhost')).toMatchObject({ hooked: 'reserved:app' })
     })
 
     it('does not call tenancy:resolved for a request outside the scope of a route rule', async () => {
@@ -280,57 +280,19 @@ describe('tenant context and lifecycle', async () => {
     })
   })
 
-  describe('primary-host redirects', () => {
-    it('redirects a page request to the tenant\'s primary host', async () => {
-      const res = await fetchWithHost('/about?tab=1', 'acme.localhost', { headers: html })
-      expect(res.status).toBe(302)
-      expect(res.headers.location).toBe('http://acme.test/about?tab=1')
-      expect(String(res.headers.vary).toLowerCase()).toContain('accept')
-    })
-
-    it('serves the primary host', async () => {
-      const res = await fetchWithHost('/about', 'acme.test', { headers: html })
+  it.each(['acme.localhost', 'acme.test', 'hooli.localhost', 'globex.localhost'])('serves %s directly regardless of site.url', async (host) => {
+    for (const method of ['GET', 'HEAD'] as const) {
+      const res = await fetchWithHost('/about?tab=1', host, { method, headers: html })
       expect(res.status).toBe(200)
-      expect(res.body).toMatch(/<p id="tenant">\s*acme\s*<\/p>/)
-    })
-
-    it('varies every answer of a host that redirects page requests by Accept', async () => {
-      const vary = (res: { headers: Record<string, unknown> }) => String(res.headers.vary ?? '').toLowerCase()
-      for (const path of ['/about', '/api/whoami', '/api/swr', '/api/swr']) {
-        const res = await fetchWithHost(path, 'acme.localhost', { headers: { accept: 'application/json' } })
-        expect(res.status).toBe(200)
-        expect(vary(res)).toContain('accept')
-      }
-      // Hosts that redirect nothing do not vary by it.
-      expect(vary(await fetchWithHost('/api/swr', 'acme.test', { headers: { accept: 'application/json' } }))).not.toContain('accept')
-      expect(vary(await fetchWithHost('/api/swr', 'globex.localhost', { headers: { accept: 'application/json' } }))).not.toContain('accept')
-      expect(vary(await fetchWithHost('/about', 'acme.localhost', { headers: html, method: 'POST' }))).not.toContain('accept')
-    })
-
-    it('does not redirect API calls, other methods or requests without HTML', async () => {
-      expect((await fetchWithHost('/api/whoami', 'acme.localhost')).status).toBe(200)
-      expect((await fetchWithHost('/about', 'acme.localhost', { headers: { accept: 'application/json' } })).status).toBe(200)
-      expect((await fetchWithHost('/about', 'acme.localhost', { headers: html, method: 'POST' })).status).not.toBe(302)
-      expect((await fetchWithHost('/about', 'acme.localhost', { headers: html, method: 'HEAD' })).status).toBe(302)
-    })
-
-    it('redirects before the scope of a route rule, so the primary host answers', async () => {
-      // On the secondary host a route outside its scope and a path that does
-      // not exist get the same answer, with and without HTML.
-      for (const path of ['/api/apex-only', '/api/missing']) {
-        const page = await fetchWithHost(path, 'acme.localhost', { headers: html })
-        expect(page.status).toBe(302)
-        expect(page.headers.location).toBe(`http://acme.test${path}`)
-        expect((await fetchWithHost(path, 'acme.localhost', { headers: { accept: 'application/json' } })).status).toBe(404)
-        expect((await fetchWithHost(path, 'acme.test', { headers: html })).status).toBe(404)
-      }
-      expect((await fetchWithHost('/api/apex-only', 'localhost', { headers: html })).status).toBe(200)
-    })
-
-    it('does not redirect to a host that is another tenant\'s', async () => {
-      const res = await fetchWithHost('/about', 'hooli.localhost', { headers: html })
-      expect(res.status).toBe(200)
-      expect(res.body).toMatch(/<p id="tenant">\s*hooli\s*<\/p>/)
-    })
+      expect(res.headers.location).toBeUndefined()
+      expect(String(res.headers.vary)).not.toMatch(/\baccept\b(?!-)/i)
+      if (method === 'GET')
+        expect(res.body).toContain(host.split('.')[0])
+    }
+    for (const path of ['/api/apex-only', '/api/missing']) {
+      const page = await fetchWithHost(path, host, { headers: html })
+      expect(page.status).toBe(404)
+      expect(page.headers.location).toBeUndefined()
+    }
   })
 })

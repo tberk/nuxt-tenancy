@@ -106,10 +106,10 @@ async function probe(phase: string) {
   for (const [host, state] of [['localhost', 'apex'], ['admin.localhost', 'reserved']] as const) {
     const allowed = await parent({ path: '/api/target' }, host)
     expect(allowed.body).toMatchObject({ state, id: null, snapshot: allowed.before.snapshot })
-    await check(state, ...admitted('/api/parent', 'apex'), 'dispatch', ...admitted('/api/target', 'apex'), 'target')
+    await check(state, ...admitted('/api/parent', state), 'dispatch', ...admitted('/api/target', state), 'target')
     const denied = await parent({ path: '/api/cached' }, host)
     expect(denied.status).toBe(404)
-    await check('tenant only', ...admitted('/api/parent', 'apex'), 'dispatch', 'guard:/api/cached:apex')
+    await check('tenant only', ...admitted('/api/parent', state), 'dispatch', `guard:/api/cached:${state}`)
   }
 
   const excluded = await fetchWithHost('/app/api/skip/parent', shop)

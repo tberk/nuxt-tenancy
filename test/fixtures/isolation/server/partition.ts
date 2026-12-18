@@ -47,7 +47,7 @@ export async function partition(event: RequestEvent, authorize = admit) {
   remove('if-none-match')
   remove('if-modified-since')
   const { tenancy } = event.context
-  const state = tenancy.reserved ? 'reserved' : tenancy.state
+  const state = tenancy.state
   const options = getOptions()
   const scheme = (options.trustForwardedProto && headers.get('x-forwarded-proto')) || 'http'
   const authority = getRequestHost(headers, options)

@@ -6,7 +6,7 @@ import { admitted } from './pin'
 
 export function inject(event: RequestEvent) {
   const { tenancy, tenant, authority, scheme } = admitted.get(event.context)!
-  if (!getOptions().siteConfig || tenancy.reserved)
+  if (!getOptions().siteConfig || tenancy.state === 'reserved')
     return
 
   const origin = new URL(scheme + '://' + authority)
