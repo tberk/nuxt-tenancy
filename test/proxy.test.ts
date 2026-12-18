@@ -88,9 +88,9 @@ describe('behind a proxy', async () => {
   })
 
   describe('tenantFetch', () => {
-    it('passes on X-Forwarded-Host', async () => {
+    it('uses the effective forwarded authority as Host', async () => {
       const res = await fetchWithHost('/api/internal/tenant-fetch', UPSTREAM, { headers: { 'x-forwarded-host': 'globex.localhost' } })
-      expect(JSON.parse(res.body)).toMatchObject({ status: 200, body: { tenant: 'globex', host: UPSTREAM } })
+      expect(JSON.parse(res.body)).toMatchObject({ status: 200, body: { tenant: 'globex', host: 'globex.localhost' } })
     })
   })
 })

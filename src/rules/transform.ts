@@ -67,6 +67,40 @@ function contains(a: Pattern, b: Pattern) {
   return a.subtree ? isIgnoredPath(b.path, [a.path]) : !b.subtree && a.path === b.path
 }
 
+function* staticPaths(files: string[]) {
+  for (const file of files) {
+    yield file
+    const plain = file.replace(/\.(?:gz|br|zst)$/, '')
+    if (plain !== file)
+      yield plain
+    if (plain.endsWith('/index.html'))
+      yield plain.slice(0, -'/index.html'.length) || '/'
+  }
+}
+
+// Admission cannot intercept earlier responses. Only dispatch to a literal,
+// scanned GET, and conservatively exclude any possible bypass. A prefix by
+// itself cannot distinguish an API handler from a fallback or static file.
+export function fetchTargets(handlers: { route?: string, method?: string, middleware?: boolean }[], rules: Rules, files: string[], prerender: string[]) {
+  const blocked = [
+    ...staticPaths(files),
+    ...prerender.map(route => route.split(/[?#]/)[0]!),
+    ...Object.keys(rules).filter((path) => {
+      const rule = rules[path]!
+      return rule.proxy || rule.redirect || rule.prerender
+    }),
+  ].map(path => pattern(path))
+  const targets: string[] = []
+  for (const { route, method, middleware } of handlers) {
+    if (!route || middleware || (method && method.toLowerCase() !== 'get') || !/^\/api(?:\/[\w-]+)+$/.test(route))
+      continue
+    const literal = pattern(route)
+    if (!blocked.some(match => contains(match, literal)))
+      targets.push(route)
+  }
+  return targets
+}
+
 export function checkConflicts(rules: Rules, inputs: RuleInputs) {
   const scopes = new Map<string, Pattern>()
   const resets: Pattern[] = []
@@ -92,14 +126,8 @@ export function checkConflicts(rules: Rules, inputs: RuleInputs) {
     conflicts.push([path.replace(/\/+$/, '') + '/**', 'exclusion'])
   for (const path of inputs.prerender)
     conflicts.push([path.split(/[?#]/)[0]!, 'prerender'])
-  for (const file of inputs.files) {
+  for (const file of staticPaths(inputs.files))
     conflicts.push([file, 'static file'])
-    const plain = file.replace(/\.(?:gz|br)$/, '')
-    if (plain !== file)
-      conflicts.push([plain, 'static file'])
-    if (plain.endsWith('/index.html'))
-      conflicts.push([plain.slice(0, -'/index.html'.length) || '/', 'static file'])
-  }
 
   for (const [target, reason] of conflicts) {
     const match = pattern(target)

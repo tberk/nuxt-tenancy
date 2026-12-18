@@ -1,8 +1,7 @@
 import { defineEventHandler } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { getOptions } from '../../../../src/runtime/server/options'
-import { nested } from './nested'
-import { admitted } from './pin'
+import { admitted, nested } from './nested'
 
 export function inject(event: RequestEvent) {
   const { tenancy, tenant, authority, scheme } = admitted.get(event.context)!

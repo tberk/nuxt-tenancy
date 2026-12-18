@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { publicPages, transformRules } from '../../src/rules/transform'
+import { fetchTargets, publicPages, transformRules } from '../../src/rules/transform'
 import type { RuleInputs, Rules } from '../../src/rules/transform'
 import { SCOPE_MIDDLEWARE } from '../../src/runtime/shared/scope'
 
@@ -11,6 +11,24 @@ const options: RuleInputs = {
   prerender: [],
   cache: { nitroVersion: 2, headers: ['host', 'x-forwarded-host'] },
 }
+
+describe('pinned request targets', () => {
+  it('only admits scanned literal GETs without an earlier response', () => {
+    const handlers = [
+      { route: '/api/all' }, { route: '/api/get', method: 'get' },
+      { route: '/api/write', method: 'post' }, { route: '/api/middleware', middleware: true },
+      ...['/page', '/api/:id', '/api/**', '/api/file', '/api/index', '/api/link/get', '/api/pre',
+        '/api/generated', '/api/proxy/a', '/api/redirect'].map(route => ({ route })),
+    ]
+    const rules = {
+      '/api/proxy/**': { proxy: '/api/**' },
+      'GET /api/redirect': { redirect: '/api/get' },
+      '/api/pre': { prerender: true },
+    }
+    const files = ['/api/file.zst', '/api/index/index.html.br', '/api/link/**']
+    expect(fetchTargets(handlers, rules, files, ['/api/generated?q=1'])).toEqual(['/api/all', '/api/get'])
+  })
+})
 
 describe('route rule transformation', () => {
   const page = '/account/login'

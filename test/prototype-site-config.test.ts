@@ -27,7 +27,7 @@ function copyFixture(first: boolean, mode: Mode) {
       })
     }
     for (const file of [
-      'nested/transport.ts', 'nested/server/nested.ts', 'nested/server/pin.ts', 'primary/server/verify.ts',
+      'primary/server/verify.ts',
       'isolation/server/partition.ts', 'isolation/server/plugins/observe-key.ts',
     ])
       await cp(join(fixture, '..', file), join(rootDir, file.slice(file.indexOf('/') + 1)))

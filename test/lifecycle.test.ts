@@ -37,6 +37,11 @@ describe('host snapshots in the installed middleware', async () => {
     expect(await control()).toMatchObject({ lookups, hooks: 1 })
   })
 
+  it('refuses to pin a continued unknown host', async () => {
+    expect(await request('pin', 'missing.test')).toEqual({ rejected: expect.stringContaining('requires an admitted') })
+    expect(await control()).toMatchObject({ hooks: 1, lookups: 1 })
+  })
+
   it('keeps both context properties absent on excluded requests', async () => {
     for (const host of ['acme.localhost', 'globex.localhost', 'missing.test'])
       expect(await request('skip/child', host)).toEqual({ tenant: null, tenancy: null, bound: false })

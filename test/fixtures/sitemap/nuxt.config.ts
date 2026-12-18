@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { useNuxt } from '@nuxt/kit'
 import NuxtTenancy from '../../../src/module'
 import admission from './admission'
-import transport from './transport'
 import qualify from './qualify'
 
 const { first, mode, scenario } = JSON.parse(readFileSync(new URL('./settings.json', import.meta.url), 'utf8'))
@@ -14,7 +13,7 @@ export default defineNuxtConfig({
   extends: ['./layer'],
   modules: [
     ...first ? [sitemap, NuxtTenancy, qualify] : [NuxtTenancy, qualify, sitemap],
-    [admission, { handler: './server/guard' }], transport,
+    [admission, { handler: './server/guard' }],
   ],
   app: { baseURL: '/app/' },
   site: { name: 'Directory', url: '', env: 'production' },

@@ -38,7 +38,9 @@ export interface NitroRuntime {
   stageVary?: (event: RequestEvent) => void
   /** Preserve no-store when route headers are applied after middleware. */
   markNoStore?: (event: RequestEvent) => void
-  fetch: (path: string, init: RequestInit) => Promise<Response>
+  /** A fresh dispatch context and its receiving side, before app middleware. */
+  fetch: (path: string, init: RequestInit, context: Record<symbol, object>) => Promise<Response>
+  carrier: (event: RequestEvent) => object | undefined
   setRequestHeader: (event: RequestEvent, name: string, value: string | null) => void
   useStorage: (base?: string) => NitroStorage
   defineCachedFunction: <T, A extends unknown[]>(fn: (...args: A) => T | Promise<T>, options?: NitroCachedFunctionOptions) => (...args: A) => Promise<T>

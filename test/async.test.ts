@@ -74,7 +74,7 @@ describe('lookup resolver', async () => {
     expect((await calls())['globex.test']).toBe(1)
   })
 
-  it('gives tenantFetch the same tenant from the cache', async () => {
+  it('pins tenantFetch even when lookup caching is enabled', async () => {
     const res = await fetchWithHost('/api/tenant-fetch', 'globex.test')
     expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'globex' }, tenancy: { source: 'lookup' } })
     expect((await calls())['globex.test']).toBe(1)

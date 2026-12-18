@@ -1,9 +1,8 @@
 import NuxtTenancy from '../../../src/module'
 import admission from './admission'
-import transport from './transport'
 
 export default defineNuxtConfig({
-  modules: [NuxtTenancy, [admission, { handler: './server/nested' }], transport],
+  modules: [NuxtTenancy, admission],
   app: { baseURL: '/app/' },
   routeRules: {
     '/api/tenant': { tenancy: 'tenant' },

@@ -69,7 +69,8 @@ const runtime: NitroRuntime = {
     slot.routeRules = { ...slot.routeRules, cache: { ...cache, getKey } as NitroCacheRule }
   },
   isRenderingError: event => nodeEvent(event).node.req.__unenv__?.nuxt?.['~rendering-error'] === true,
-  fetch: (path, init) => useNitroApp().localFetch(path, init),
+  fetch: (path, init, context) => useNitroApp().localFetch(path, { ...init, context }),
+  carrier: event => nodeEvent(event).node.req.__unenv__,
   setRequestHeader(event, name, value) {
     const node = nodeEvent(event)
     if (value === null)

@@ -1,7 +1,6 @@
 import { defineEventHandler, serverFetch } from 'nuxt/server'
 import { gate } from '../state'
 import { inspect } from '../inspect'
-import { tenantFetch } from '../pin'
 
 export default defineEventHandler(async (event) => {
   const before = inspect(event)

@@ -2,9 +2,8 @@ import { defineEventHandler, getRouteRules, useRuntimeConfig } from 'nuxt/server
 import build from '#sitemap-virtual/static-config.mjs'
 import { normalizeHost } from '../../../../src/runtime/shared/host'
 import { getOptions } from '../../../../src/runtime/server/options'
-import { nested } from './nested'
+import { admitted, nested } from './nested'
 import { inject } from './entry'
-import { admitted } from './pin'
 
 function deny(status: number) {
   return new Response('Unavailable', { status, headers: { 'cache-control': 'no-store' } })
