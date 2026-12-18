@@ -9,6 +9,7 @@ import recorder from '#nuxt-tenancy/recorder'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getScopePath, isInScope } from '../shared/scope'
+import { reportServerError } from './diagnostics'
 import { applyFallbackSiteConfig, applyTenantSiteConfig } from './site-config'
 import { getOptions } from './options'
 import { callTenancyHook, readRequestHost, resolveRequest } from './resolver'
@@ -55,7 +56,7 @@ async function deny(event: RequestEvent, { tenancy, tenant }: Resolved): Promise
     }
     catch (error) {
       // A failing observer must not turn a denial into an app error render.
-      console.error('[nuxt-tenancy] tenancy:unknown failed on a denied request:', error)
+      reportServerError('tenancy:unknown failed on a denied request', error)
     }
   }
   return stop(event, 404)

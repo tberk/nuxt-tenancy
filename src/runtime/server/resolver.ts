@@ -1,4 +1,3 @@
-import { Console } from 'node:console'
 import { createError, useServerHooks } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 // The default export of the app's `server/tenancy.ts`, or `null` without one.
@@ -11,28 +10,11 @@ import { TenancyConfigError } from '../shared/options'
 import type { TenancyOverride } from '../shared/override'
 import { deepFreeze, directoryOutcome, getHostPlace, getRequestHost, matchDirectory } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, TenancyResolvedContext, TenancyUnknownContext, Tenant } from '../shared/types'
+import { reportServerError } from './diagnostics'
 import { createTenantLookup } from './lookup'
 import { getOptions } from './options'
 import type { TenantCacheStats, TenantCacheTarget, TenantLookup } from './lookup'
 import type { ResolutionTrace } from './recorder'
-
-// Nuxt can embed global console output in development HTML. Keep resolver
-// diagnostics on the server, including when a page catches a failed URL check.
-const resolverLog = new Console(process.stderr)
-
-function reportResolverError(error: unknown) {
-  // Avoid dumping arbitrary objects or extra properties such as request headers.
-  let detail = 'The resolver threw a value without an error message.'
-  try {
-    const message = error instanceof Error ? error.stack ?? error.message : error
-    if (typeof message === 'string' && message)
-      detail = message
-  }
-  catch {
-    // Even reading the stack of an application error can throw.
-  }
-  resolverLog.error('[nuxt-tenancy] The tenant resolver failed:', detail)
-}
 
 // URL checks and requests share the same compiled directory.
 const lookups = new WeakMap<ResolvedTenancyOptions['index'], TenantLookup>()
@@ -146,7 +128,7 @@ export async function resolveHost(options: ResolvedTenancyOptions, rawHost: stri
         : await lookup.lookup(match)
     }
     catch (error) {
-      reportResolverError(error)
+      reportServerError('The tenant resolver failed', error)
       throw createError({ status: 500, statusText: 'Tenant Resolution Failed' })
     }
     if (tenant) {
