@@ -97,12 +97,6 @@ interface CommonOptions {
   siteConfig?: boolean
 
   /**
-   * How cached routes are kept apart per tenant. Applied at build time, so it
-   * cannot be overridden by environment variables.
-   */
-  cache?: TenancyCacheOptions
-
-  /**
    * In `nuxt dev`, let the browser resolve requests as if they came from
    * another host through the `/__tenancy/override` endpoint. A production
    * build never has the override. Set this at build time.
@@ -110,22 +104,6 @@ interface CommonOptions {
    * @default true
    */
   devOverride?: boolean
-}
-
-/** Cache options for `nuxt-tenancy`. */
-export interface TenancyCacheOptions {
-  /**
-   * Add `host` to `cache.varies` of every route rule that caches (`cache` or
-   * `swr`), so each host gets its own cache entry, and send `Vary: host` with
-   * those responses. Turn it off only when every cached route is the same for
-   * all tenants, or sets its own cache key.
-   *
-   * Also turns off the sitemap cache of `@nuxtjs/sitemap`, which is keyed by
-   * headers that do not tell tenants apart.
-   *
-   * @default true
-   */
-  varyByHost?: boolean
 }
 
 /** How requests from an unknown host are handled. */

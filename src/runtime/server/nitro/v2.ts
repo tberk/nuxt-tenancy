@@ -2,12 +2,12 @@
 // built, and is not a dependency of this package.
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
-import { defineCachedFunction, useNitroApp, useStorage } from 'nitropack/runtime'
+import { defineCachedFunction, getRouteRules, useNitroApp, useStorage } from 'nitropack/runtime'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import { handlers } from '#nitro-internal-virtual/server-handlers'
 import { createRouter } from 'radix3'
-import type { NitroRuntime } from './types'
+import type { NitroCacheRule, NitroRuntime } from './types'
 
 // nuxt/server wraps the h3 v1 event. Nuxt 4.7.1 reads the error render
 // flag on the mock request before copying it to the renderer's context.
@@ -20,6 +20,7 @@ function nodeEvent(event: unknown) {
       __unenv__?: { nuxt?: { '~rendering-error'?: boolean } }
     } }
     _headers?: unknown
+    context: { _nitro: { routeRules: { cache?: NitroCacheRule | false } } }
   }
 }
 
@@ -59,6 +60,14 @@ const runtime: NitroRuntime = {
     return !!match && (match.methods.has('all') || match.methods.has(method.toLowerCase()))
   },
   requestMethod: event => nodeEvent(event).method,
+  // Nitro reads the rules it stored on the event. They can be frozen.
+  cacheRule: event => (getRouteRules as (event: unknown) => { cache?: NitroCacheRule | false })(nodeEvent(event)).cache || undefined,
+  setCacheKey(event, cache, getKey) {
+    // Nitro keeps one cached handler per serialized rule and creates it
+    // from the first request. Replace only this request's rule.
+    const slot = nodeEvent(event).context._nitro
+    slot.routeRules = { ...slot.routeRules, cache: { ...cache, getKey } as NitroCacheRule }
+  },
   isRenderingError: event => nodeEvent(event).node.req.__unenv__?.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => useNitroApp().localFetch(path, init),
   setRequestHeader(event, name, value) {
@@ -70,6 +79,17 @@ const runtime: NitroRuntime = {
       node.node.req.headers[name] = value
     // h3 keeps a copy of the headers once they are read.
     node._headers = undefined
+    // So does the web request Nuxt creates for a `nuxt/server` event.
+    try {
+      const web = (event as { req?: { headers?: Partial<Headers> } }).req?.headers
+      if (value === null)
+        web?.delete?.(name)
+      else
+        web?.set?.(name, value)
+    }
+    catch {
+      // A malformed host has no web request. Admission denies it.
+    }
   },
 }
 

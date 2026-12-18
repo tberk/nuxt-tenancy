@@ -1,7 +1,6 @@
 import { getCookie } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import nitro from '#nuxt-tenancy/nitro'
-import { deserializeOverride, OVERRIDE_COOKIE, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, serializeOverride } from '../shared/override'
+import { deserializeOverride, OVERRIDE_COOKIE, OVERRIDE_ENDPOINT } from '../shared/override'
 import type { TenancyOverride } from '../shared/override'
 
 /**
@@ -13,9 +12,8 @@ export interface DevOverride {
   /** Whether a path below the app's base URL is the override endpoint. */
   isEndpoint: (path: string) => boolean
   /**
-   * The override of a request, from its cookie, or `null` without one. Sets
-   * the internal header that cached routes vary by, or removes one a client
-   * sent, so a cache entry is never shared between overridden values.
+   * The override of a request, from its cookie, or `null` without one. The
+   * route cache key holds both the real and the simulated host.
    */
   read: (event: RequestEvent) => TenancyOverride | null
 }
@@ -30,7 +28,6 @@ const devOverride: DevOverride = {
     catch {
       // A malformed cookie header carries no override.
     }
-    nitro.setRequestHeader(event, OVERRIDE_HEADER, override ? serializeOverride(override) : null)
     return override
   },
 }

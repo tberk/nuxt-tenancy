@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { varyCacheRulesByHost } from '../cache'
-import type { CacheableRouteRule, VaryCacheRulesOptions } from '../cache'
+import { getVaryNames, isCached, prepareCacheRules } from '../cache'
+import type { CacheableRouteRule, CacheRuleOptions } from '../cache'
 import { checkScopeRules, getScopePath, isIgnoredPath, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from '../runtime/shared'
 
 export type Rules = Record<string, CacheableRouteRule>
@@ -10,7 +10,7 @@ export interface RuleInputs {
   payloadExtraction: boolean
   prerender: string[]
   pages: Map<string, unknown>
-  vary?: VaryCacheRulesOptions
+  cache: Omit<CacheRuleOptions, 'inheritedVary'>
 }
 
 const PAYLOAD_SUFFIX = '/_payload.json'
@@ -157,8 +157,12 @@ export function transformRules(input: Rules, options: RuleInputs, previous: Rule
   checkConflicts(pages, options)
   // The host can change hands between a shell and bootstrap. Never let
   // a wildcard cache or an explicit rule replay an earlier resolution.
-  pages[TENANCY_ENDPOINT] = { ...pages[TENANCY_ENDPOINT], cache: false }
-  delete pages[TENANCY_ENDPOINT].swr
+  // The wildcard covers the development endpoints below the bootstrap path.
+  const reserved = Object.keys(pages).filter(path => path.startsWith(TENANCY_ENDPOINT + '/'))
+  for (const path of new Set([TENANCY_ENDPOINT, TENANCY_ENDPOINT + '/**', ...reserved])) {
+    pages[path] = { ...pages[path], cache: false }
+    delete pages[path].swr
+  }
   const projected = withScopeMiddleware(pages)
   for (const [path, rule] of Object.entries(projected)) {
     // Nuxt forces extraction off for global ssr: false. There is no
@@ -189,6 +193,26 @@ export function transformRules(input: Rules, options: RuleInputs, previous: Rule
     }
   }
   const rules = { ...projected, ...payloads }
-  const { varied, isr } = options.vary ? varyCacheRulesByHost(rules, options.vary) : { varied: [], isr: [] }
-  return { rules, payloads, varied, isr }
+  const vary: [Pattern, string[]][] = []
+  for (const [path, rule] of Object.entries(rules)) {
+    // The key holds the whole path. Other patterns remain unverified.
+    if (isCached(rule) && (!path.startsWith('/') || DYNAMIC.test(decodeUnicode(path).replace(/\/\*\*$/, ''))))
+      throw new TenancyConfigError(`Use a literal path or a final "/**" for the cache rule at "${path}".`)
+    // On Nitro v3 the `varies` written below replaces the list a cached
+    // parent rule would otherwise pass down.
+    const varies = rule.cache && Array.isArray(rule.cache.varies) ? rule.cache.varies : []
+    const names = [...getVaryNames(rule), ...varies.filter(name => typeof name === 'string').map(name => name.toLowerCase())]
+    if (names.length)
+      vary.push([pattern(path), names])
+  }
+  const varied = prepareCacheRules(rules, {
+    ...options.cache,
+    // Nitro merges headers from every matching rule. Key each variant even
+    // where only part of a cached subtree declares it.
+    inheritedVary(path) {
+      const match = pattern(path)
+      return vary.filter(([other]) => overlaps(other, match)).flatMap(([, names]) => names)
+    },
+  })
+  return { rules, payloads, varied }
 }

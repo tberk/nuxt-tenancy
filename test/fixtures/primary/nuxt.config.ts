@@ -1,7 +1,6 @@
 import { defineNuxtModule, getNitroVersion } from '@nuxt/kit'
 import NuxtTenancy from '../../../src/module'
 import admission from './admission'
-import qualify from './qualify'
 
 const roots = ['localhost', 'example.test']
 const tenants = [
@@ -17,7 +16,7 @@ const swr = defineNuxtModule({
 })
 
 export default defineNuxtConfig({
-  modules: [NuxtTenancy, [admission, { handler: './server/entry' }], swr, qualify],
+  modules: [NuxtTenancy, [admission, { handler: './server/entry' }], swr],
   app: { baseURL: '/app/' },
   routeRules: {
     '/featured': { tenancy: 'tenant' },
@@ -31,6 +30,5 @@ export default defineNuxtConfig({
     tenants,
     reservedSubdomains: ['admin'],
     ignorePaths: ['/api/control'],
-    cache: { varyByHost: false },
   },
 })

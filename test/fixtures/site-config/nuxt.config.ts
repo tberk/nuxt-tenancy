@@ -1,3 +1,4 @@
+import { timed } from '../../cache-rule'
 import NuxtTenancy from '../../../src/module'
 
 export default defineNuxtConfig({
@@ -15,7 +16,7 @@ export default defineNuxtConfig({
     env: 'staging',
   },
   routeRules: {
-    '/cached': { swr: 60 },
+    '/cached': timed(60),
     '/prerendered': { prerender: true },
   },
   compatibilityDate: 'latest',

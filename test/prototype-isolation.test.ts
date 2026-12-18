@@ -3,7 +3,8 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { getNitroVersion, loadNuxt } from '@nuxt/kit'
+import { getNitroVersion, loadNuxt, useNitro } from '@nuxt/kit'
+import type { NuxtConfig } from '@nuxt/schema'
 import { setup, useTestContext } from '@nuxt/test-utils/e2e'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
@@ -11,8 +12,9 @@ import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
 import { assertBuild } from './assert-build'
 import { control, fixture } from './prototype'
 
-// Overlay the probes on a private copy of the admission fixture. Both
-// builders can rescan it without touching other test workers.
+// Overlay the probes on a private copy of the admission fixture, which
+// observes the installed middleware. Both builders can rescan the copy
+// without touching other test workers.
 function copyFixture() {
   const rootDir = fileURLToPath(new URL(`./.tmp/isolation-${randomUUID()}`, import.meta.url))
   beforeAll(async () => {
@@ -30,8 +32,11 @@ function copyFixture() {
 }
 
 const shop = 'shop.localhost'
+// No request header selects a partition. The 0.6 names are ordinary input.
 const spoof = { 'x-nuxt-tenancy-cache': 'forged', 'x-nuxt-tenancy-override': 'host=globex.localhost' }
-const routes = ['cached', 'cached/_payload.json', 'api/cached', 'stale', 'stale/_payload.json', 'api/stale']
+const blocking = ['cached', 'cached/_payload.json', 'api/cached', 'zone/page', 'zone/page/_payload.json', 'zone/api']
+// Numeric SWR is supported, and configured, on Nitro v2 only.
+const stale = ['stale', 'stale/_payload.json', 'api/stale']
 
 interface Variant {
   direct?: boolean
@@ -45,13 +50,14 @@ interface Variant {
   query?: string
   suffix?: string
   cookie?: 'remove' | 'write'
+  theme?: string
 }
 
 function target(route: string, phase: string, variant: Variant = {}) {
   const { host = shop, forwarded, language = 'en', scheme, override, method = 'GET', owner = 'acme', query = phase } = variant
   const path = `/app/${route}?q=${query}${variant.suffix ?? ''}${variant.cookie ? '&cookie=1' : ''}`
   const dev = phase !== 'build'
-  const api = route.startsWith('api/')
+  const api = route.includes('api')
   const payload = route.endsWith('.json')
   const authority = forwarded?.split(',').at(-1)!.trim() ?? host
   const selected = dev && override ? override : authority.split(':')[0]
@@ -60,6 +66,7 @@ function target(route: string, phase: string, variant: Variant = {}) {
     'accept-language': language,
     ...(forwarded && { 'x-forwarded-host': forwarded }),
     ...(scheme && { 'x-forwarded-proto': scheme }),
+    ...(variant.theme && { 'x-theme': variant.theme }),
     ...(override && { cookie: 'nuxt-tenancy-override=host%3D' + override }),
   }
 
@@ -88,6 +95,8 @@ function target(route: string, phase: string, variant: Variant = {}) {
     expect(res.headers.vary?.toLowerCase().split(/, */).sort()).toEqual([
       'accept', 'accept-language', ...(dev ? ['cookie'] : []), 'host',
       ...(route === 'api/cached' ? ['origin'] : []), ...(variant.direct ? [] : ['x-forwarded-host', 'x-forwarded-proto']),
+      // The exact rule's header reaches every route its pattern can overlap.
+      ...(route.startsWith('zone/') ? ['x-theme'] : []),
     ])
     if (method === 'HEAD')
       expect(res.body).toBe('')
@@ -147,6 +156,7 @@ async function variants(route: string, phase: string) {
           { override: 'acme.localhost', host: 'globex.localhost' },
           { override: 'globex.localhost', owner: 'globex' },
         ]),
+    ...(route === 'zone/api' ? [{ theme: 'dark' }, { theme: 'light' }] : []),
   ]) {
     const probe = target(route, phase, variant)
     const miss = await probe.read(undefined, spoof)
@@ -163,9 +173,8 @@ async function variants(route: string, phase: string) {
   expect(denied.status).toBe(404)
   expect(denied.headers['cache-control']).toBe('no-store')
   expect(await control('trace')).toEqual(['lookup', 'unknown'])
+  // The same host and URL, from unknown to a new owner.
   await control('admit')
-  const root = target(route, phase, { host: 'localhost' })
-  await root.read(await root.read())
   const next = target(route, phase, { owner: 'globex' })
   const b = await next.read(undefined, { 'if-none-match': first.headers.etag! })
   await next.read(b, { 'if-modified-since': first.headers['last-modified']! })
@@ -175,7 +184,7 @@ async function variants(route: string, phase: string) {
   await next.read(b, { ...spoof, 'if-none-match': first.headers.etag!, 'if-modified-since': first.headers['last-modified']! })
 }
 
-async function race(route: string, phase: string, major: number, stale?: HostResponse) {
+async function race(route: string, phase: string, stale?: HostResponse) {
   const query = phase + (stale ? '-swr' : '-cold')
   const a = target(route, phase, { query })
   const b = target(route, phase, { query, owner: 'globex' })
@@ -204,49 +213,34 @@ async function race(route: string, phase: string, major: number, stale?: HostRes
   }
   const old = await pending
   a.check(old)
-  // The v3 renderer reuses stale response headers on background work.
-  // Keep the failure reproducible even though the guard rejects v3 SWR.
-  const v3Render = stale && major === 3 && !route.startsWith('api/')
-  const removed = v3Render && phase !== 'build'
-  await expect.poll(() => control('trace'), { timeout: 3000 }).toContain(removed ? 'remove' : 'write')
+  await expect.poll(() => control('trace'), { timeout: 3000 }).toContain('write')
   await b.read(current)
 
   // Switch back to inspect A's late write, then verify B is still warm.
   await control('reset')
-  if (removed) {
-    await a.read()
-  }
-  else {
-    const refreshed = await a.request()
-    expect(await control('trace')).toEqual(['lookup', 'resolved', 'middleware', 'key', 'read'])
-    if (v3Render) {
-      expect(refreshed.status).toBe(200)
-      expect(refreshed.headers['x-fill']).toBe(old.headers['x-fill'])
-      expect(refreshed.body).toContain('acme|')
-      expect(refreshed.body).not.toContain(old.headers['x-fill'])
-    }
-    else {
-      a.check(refreshed)
-      if (stale)
-        expect(refreshed.headers['x-fill']).not.toBe(old.headers['x-fill'])
-      else
-        expect(refreshed.headers['x-fill']).toBe(old.headers['x-fill'])
-    }
-  }
+  const refreshed = await a.request()
+  expect(await control('trace')).toEqual(['lookup', 'resolved', 'middleware', 'key', 'read'])
+  a.check(refreshed)
+  if (stale)
+    expect(refreshed.headers['x-fill']).not.toBe(old.headers['x-fill'])
+  else
+    expect(refreshed.headers['x-fill']).toBe(old.headers['x-fill'])
   await control('move')
   await b.read(current)
 }
 
 async function probe(phase: string) {
   const { major } = await control('instance')
+  const routes = major === 2 ? [...blocking, ...stale] : blocking
   await control('reset')
   const echo = await fetchWithHost('/app/api/cached?echo=1&q=' + phase, shop, { headers: { ...spoof, 'accept-language': 'fr' } })
   expect(echo.status).toBe(200)
   expect(JSON.parse(echo.body).sent).toMatchObject({ 'accept-language': 'fr' })
+  // A cached fill keeps only the varied request headers.
   expect(echo.body).not.toMatch(/x-nuxt-tenancy-|forged|[a-f0-9]{64}/i)
   for (const route of routes) {
     await variants(route, phase)
-    await race(route, phase, major)
+    await race(route, phase)
     // v2 refuses a Set-Cookie fill. v3 sends the cookie only on the
     // originating request and can reuse the public representation.
     for (const owner of ['acme', 'globex']) {
@@ -260,14 +254,14 @@ async function probe(phase: string) {
   // first read after expiry, and a move during background revalidation.
   await control('reset')
   const aged = new Map<string, HostResponse>()
-  const stale = new Map<string, HostResponse>()
+  const expired = new Map<string, HostResponse>()
   for (const route of routes) {
     const a = target(route, phase, { query: phase + '-expiry' })
     const first = await a.read()
     await a.read(first)
     aged.set(route, first)
     if (route.includes('stale'))
-      stale.set(route, await target(route, phase, { query: phase + '-swr' }).read())
+      expired.set(route, await target(route, phase, { query: phase + '-swr' }).read())
   }
   await delay(2100)
   for (const [route, first] of aged) {
@@ -277,7 +271,7 @@ async function probe(phase: string) {
       const b = target(route, phase, { query, owner: 'globex' })
       const current = await b.read(undefined, { 'if-modified-since': first.headers['last-modified']! })
       await b.read(current)
-      await race(route, phase, major, stale.get(route)!)
+      await race(route, phase, expired.get(route)!)
     }
     else {
       const a = target(route, phase, { query })
@@ -286,11 +280,43 @@ async function probe(phase: string) {
       await a.read(next)
     }
   }
+  await independent(phase)
+}
+
+// Tenant-independent responses: one excluded from tenancy yet cached, and
+// the bootstrap endpoint, which no rule can cache.
+async function independent(phase: string) {
+  await control('reset')
+  const path = '/app/api/control/shared?q=' + phase
+  const seen = new Map<string, string>()
+  for (const host of [shop, shop, 'globex.localhost', 'unknown.localhost', shop]) {
+    const res = await fetchWithHost(path, host, { headers: { ...spoof, 'if-none-match': '"other"' } })
+    expect(res.status, host).toBe(200)
+    const { tenancy, id } = JSON.parse(res.body)
+    expect(tenancy).toBeNull()
+    expect(await control('trace'), host).toEqual(['middleware', 'key', 'read', ...(seen.has(host) ? [] : ['shared', 'write'])])
+    expect(id).toBe(seen.get(host) ?? id)
+    seen.set(host, id)
+    expect(res.headers.vary?.toLowerCase().split(/, */).sort()).toEqual(['accept', 'accept-language', 'host', 'x-forwarded-host', 'x-forwarded-proto'])
+  }
+  expect(new Set(seen.values()).size).toBe(3)
+
+  for (const owner of ['acme', 'globex']) {
+    if (owner === 'globex')
+      await control('move')
+    for (let i = 0; i < 2; i++) {
+      const res = await fetchWithHost('/app/__tenancy', shop)
+      expect(res.status).toBe(200)
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect(JSON.parse(res.body).tenant.id).toBe(owner)
+      expect(await control('trace')).toEqual(['lookup', 'resolved', 'middleware'])
+    }
+  }
 }
 
 async function direct(phase: string) {
   // The default guard is active. These requests must ignore both headers.
-  for (const route of routes.filter(route => route.includes('cached'))) {
+  for (const route of blocking) {
     await control('reset')
     for (const owner of ['acme', 'globex']) {
       if (owner === 'globex')
@@ -303,10 +329,7 @@ async function direct(phase: string) {
 }
 
 for (const trusted of [true, false]) {
-  const nuxtConfig = {
-    modules: [['./qualify', { probeSWR: trusted }] as [string, Record<string, boolean>]],
-    tenancy: { trustForwardedHost: trusted, trustForwardedProto: trusted },
-  }
+  const nuxtConfig = { tenancy: { trustForwardedHost: trusted, trustForwardedProto: trusted } }
   const run = trusted ? probe : direct
   describe(`response isolation in a Node build (proxy trust ${trusted})`, async () => {
     await setup({ rootDir: copyFixture(), dev: false, nuxtConfig })
@@ -343,8 +366,8 @@ describe('unsupported response caches', () => {
   const rootDir = copyFixture()
 
   it.each([false, true])('rejects unsafe rules during configuration (dev %s)', async (dev) => {
-    async function configure(rule: Record<string, unknown>) {
-      const nuxt = await loadNuxt({ cwd: rootDir, ready: false, dev, overrides: { modules: ['./qualify'], routeRules: { '/unsafe': rule } } })
+    async function configure(rule: Record<string, unknown>, path = '/unsafe', overrides: NuxtConfig = {}) {
+      const nuxt = await loadNuxt({ cwd: rootDir, ready: false, dev, overrides: { routeRules: { [path]: rule }, ...overrides } })
       try {
         await nuxt.ready()
         return getNitroVersion(nuxt)
@@ -355,19 +378,66 @@ describe('unsupported response caches', () => {
     }
     const major = await configure({ cache: false })
     if (major === 3) {
-      await expect(configure({ swr: 30 })).rejects.toThrow('Unsupported swr')
-      await expect(configure({ cache: { maxAge: 30, swr: true } })).rejects.toThrow('Unsupported swr')
+      await expect(configure({ swr: 30 })).rejects.toThrow('Unsupported "swr" at "/unsafe". Nitro v3')
+      await expect(configure({ cache: { maxAge: 30, swr: true } })).rejects.toThrow('Unsupported "swr" at "/unsafe". Nitro v3')
+      await expect(configure({ swr: 30 }, '/**')).rejects.toThrow('Unsupported "swr" at "/**". Nitro v3')
     }
     else {
       await expect(configure({ swr: 30 })).resolves.toBe(2)
+      await expect(configure({ swr: 30 }, '/**')).resolves.toBe(2)
     }
-    await expect(configure({ cache: {} })).rejects.toThrow('Expected positive maxAge')
-    await expect(configure({ cache: { maxAge: 30 } })).rejects.toThrow('explicit cache.swr')
-    await expect(configure({ headers: { Vary: 'X-Nuxt-Tenancy-Override' } })).rejects.toThrow('Unsupported Vary')
-    await expect(configure({ isr: 30 })).rejects.toThrow('Unsupported isr')
-    await expect(configure({ cache: { getKey: () => 'shared' } })).rejects.toThrow('Unsupported cache.getKey')
-    await expect(configure({ cache: { headersOnly: true } })).rejects.toThrow('Unsupported cache.headersOnly')
-    await expect(configure({ cache: { allowQuery: false } })).rejects.toThrow('Unsupported cache.allowQuery')
-    await expect(configure({ cache: { varies: ['X-Nuxt-Tenancy-Cache'] } })).rejects.toThrow('Unsupported cache variant')
+    // A wildcard also covers server components and the bootstrap endpoint.
+    await expect(configure({ cache: { maxAge: 30, swr: false } }, '/**')).resolves.toBe(major)
+    await expect(configure({ swr: true })).rejects.toThrow('Unsupported "swr"')
+    await expect(configure({ cache: {} })).rejects.toThrow('Set a "maxAge" above zero and "swr: false"')
+    await expect(configure({ cache: { maxAge: 30 } })).rejects.toThrow('Set a "maxAge" above zero and "swr: false"')
+    await expect(configure({ cache: { maxAge: 30, swr: false }, headers: { Vary: 'Cookie' } })).rejects.toThrow('Unsupported Vary "cookie"')
+    await expect(configure({ headers: { Vary: '*' } }, '/zone/api')).rejects.toThrow('Unsupported Vary "*" at "/zone/**"')
+    await expect(configure({ cache: { maxAge: 30, swr: false, getKey: () => 'shared' } })).rejects.toThrow('Unsupported "cache.getKey"')
+    await expect(configure({ cache: { maxAge: 30, swr: false, headersOnly: true } })).rejects.toThrow('Unsupported "cache.headersOnly"')
+    await expect(configure({ cache: { maxAge: 30, swr: false, allowQuery: false } })).rejects.toThrow('Unsupported "cache.allowQuery"')
+    await expect(configure({ cache: { maxAge: 30, swr: false, varies: ['Authorization'] } })).rejects.toThrow('Unsupported cache variant "Authorization"')
+    await expect(configure({ cache: { maxAge: 30, swr: false } }, '/unsafe/:id')).rejects.toThrow('Use a literal path or a final "/**" for the cache rule')
+    await expect(configure({ cache: { maxAge: 30, swr: false } }, '/unsafe/*/list')).rejects.toThrow('Use a literal path or a final "/**" for the cache rule')
+    await expect(configure({ cache: false }, '/unsafe', { nitro: { cache: { defaults: { swr: true } } } as NuxtConfig['nitro'] })).rejects.toThrow('Unsupported Nitro option "cache.defaults.swr"')
+    await expect(configure({ cache: false }, '/unsafe', { tenancy: { cache: { varyByHost: false } } as NuxtConfig['tenancy'] })).rejects.toThrow('Remove "cache". Route caches are always partitioned by tenant.')
   })
+
+  it.each([false, true])('rejects platform ISR wherever a rule comes from (dev %s)', async (dev) => {
+    const message = (path: string) => `Remove "isr" from the route rule at "${path}"`
+    async function configure(overrides: NuxtConfig, late?: (nitro: ReturnType<typeof useNitro>) => unknown) {
+      const nuxt = await loadNuxt({ cwd: rootDir, ready: false, dev, overrides })
+      try {
+        await nuxt.ready()
+        await late?.(nuxt.runWithContext(useNitro))
+      }
+      finally {
+        await nuxt.close()
+      }
+    }
+    for (const isr of [true, 60]) {
+      // Explicit, on the bootstrap endpoint and inherited from a wildcard.
+      for (const path of ['/unsafe', '/__tenancy', '/**', '/api/control/health'])
+        await expect(configure({ routeRules: { [path]: { isr } } }), path).rejects.toThrow(message(path))
+    }
+    await expect(configure({ routeRules: { '/unsafe': { isr: false } } })).resolves.toBeUndefined()
+    await expect(configure({ routeRules: { '/cached': { isr: 60 } } })).rejects.toThrow(message('/cached'))
+    await expect(configure({ nitro: { routeRules: { '/nitro': { isr: true } } } })).rejects.toThrow(message('/nitro'))
+    // Added by a later module, by an earlier and a later update, and after
+    // Nuxt has generated its own rules.
+    await expect(configure({ modules: [(_, nuxt) => {
+      nuxt.hook('nitro:config', (config) => {
+        config.routeRules = { ...config.routeRules, '/module/**': { isr: 60 } }
+      })
+    }] })).rejects.toThrow(message('/module/**'))
+    await expect(configure({ hooks: { 'nitro:init': async (nitro) => {
+      await nitro.updateConfig({ routeRules: { ...nitro.options.routeRules, '/early': { isr: true } } })
+    } } })).rejects.toThrow(message('/early'))
+    await expect(configure({}, nitro => nitro.updateConfig({ routeRules: { ...nitro.options.routeRules, '/**': { isr: 60 } } })))
+      .rejects.toThrow(message('/**'))
+    await expect(configure({}, (nitro) => {
+      nitro.options.routeRules['/__tenancy'] = { ...nitro.options.routeRules['/__tenancy'], isr: 60 } as typeof nitro.options.routeRules[string]
+      return nitro.hooks.callHook('build:before', nitro)
+    })).rejects.toThrow(message('/__tenancy'))
+  }, 60_000)
 })

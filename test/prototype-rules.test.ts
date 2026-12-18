@@ -10,8 +10,10 @@ import { createPage, getServerLogs, setup, url, useTestContext } from '@nuxt/tes
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import { assertBuild } from './assert-build'
+import { nitroMajor, timedControl, timedSource } from './cache-rule'
 
 const fixture = fileURLToPath(new URL('./fixtures/rules', import.meta.url))
+const inlineRule = timedSource(23)
 
 async function rules(path: string) {
   const res = await fetchWithHost('/app/api/rules?path=' + path, 'acme.localhost')
@@ -28,9 +30,9 @@ async function checkResponses(host: string, path: string, age: number | false, r
     if (!result)
       continue
     if (age === false)
-      expect(res.headers['cache-control'] ?? '').not.toMatch(/s-maxage|stale-while-revalidate/)
+      expect(res.headers['cache-control'] ?? '').not.toMatch(/s-maxage|stale-while-revalidate|max-age=[1-9]/)
     else
-      expect(res.headers['cache-control']).toContain(`s-maxage=${age}, stale-while-revalidate`)
+      expect(res.headers['cache-control']).toContain(timedControl(age))
 
     if (suffix) {
       // Only cached pages extract JSON. Otherwise the catch-all page can
@@ -78,7 +80,7 @@ async function probe(inline: number | false) {
         expect(rule.cache, path).toBe(instance.major === 2 ? false : undefined)
       }
       else {
-        expect(rule.cache, path).toMatchObject({ swr: true, maxAge: age })
+        expect(rule.cache, path).toMatchObject({ swr: nitroMajor === 2, maxAge: age })
         expect(rule.cache.varies).toContain('host')
         if (path === '/exact')
           expect(rule.cache.varies).toContain('accept-language')
@@ -122,7 +124,7 @@ async function probe(inline: number | false) {
 describe('effective rules in a Node build', async () => {
   let update: () => Promise<void>
   await setup({
-    rootDir: fixture,
+    rootDir: copyFixture(),
     dev: false,
     browser: true,
     nuxtConfig: {
@@ -151,7 +153,7 @@ describe('effective rules in development', async () => {
     let id = await probe(23)
     const file = join(rootDir, 'pages/inline-cache.vue')
     const original = await readFile(file, 'utf8')
-    await writeFile(file, original.replace('swr: 23', 'swr: ('))
+    await writeFile(file, original.replace(inlineRule, 'swr: ('))
     await expect.poll(() => getServerLogs().join('\n'), { timeout: 20_000 }).toContain('Cannot verify page rules')
     await writeFile(file, original)
     await expect.poll(async () => (await rules('/inline-cache')).page.cache.maxAge, { timeout: 20_000 }).toBe(23)
@@ -166,13 +168,13 @@ describe('effective rules in development', async () => {
     expect(await probe(23)).toBe(id)
 
     for (const age of [89, false] as const) {
-      await writeFile(file, original.replace('swr: 23', age ? 'swr: 89' : 'cache: false'))
+      await writeFile(file, original.replace(inlineRule, age ? timedSource(89) : 'cache: false'))
       await expect.poll(async () => (await rules('/inline-cache')).instance.id, { timeout: 20_000 }).not.toBe(id)
       id = await probe(age)
     }
     for (const key of ['tenancy', 'redirect']) {
       const badRule = key === 'tenancy' ? 'tenancy: "apex"' : 'redirect: "/"'
-      await writeFile(file, original.replace('swr: 23', badRule))
+      await writeFile(file, original.replace(inlineRule, badRule))
       await expect.poll(() => getServerLogs().join('\n'), { timeout: 20_000 }).toContain(`Rejected inline ${key}`)
       expect((await rules('/inline-cache')).instance.id).toBe(id)
     }
@@ -183,10 +185,15 @@ describe('effective rules in development', async () => {
 
 function copyFixture() {
   const rootDir = fileURLToPath(new URL(`./.tmp/rules-${randomUUID()}`, import.meta.url))
-  beforeAll(() => cp(fixture, rootDir, {
-    recursive: true,
-    filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
-  }))
+  beforeAll(async () => {
+    await cp(fixture, rootDir, {
+      recursive: true,
+      filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
+    })
+    // The page declares the mode qualified for Nitro v2.
+    const file = join(rootDir, 'pages/inline-cache.vue')
+    await writeFile(file, (await readFile(file, 'utf8')).replace('swr: 23', inlineRule))
+  })
   afterAll(() => rm(rootDir, { recursive: true, force: true }))
   return rootDir
 }
@@ -234,11 +241,11 @@ describe('unsafe rule combinations', () => {
     // reports a rejected scan outside the build promise, so run the CLI.
     const cli = fileURLToPath(new URL('../node_modules/nuxt/bin/nuxt.mjs', import.meta.url))
     const build = () => promisify(execFile)(process.execPath, [cli, 'build', rootDir])
-    await writeFile(file, original.replace('swr: 23', 'tenancy: "any"'))
+    await writeFile(file, original.replace(inlineRule, 'tenancy: "any"'))
     await expect(build()).rejects.toThrow('Inline tenancy')
-    await writeFile(file, original.replace('swr: 23', 'tenancy: someScope'))
+    await writeFile(file, original.replace(inlineRule, 'tenancy: someScope'))
     await expect(build()).rejects.toThrow('unextractable route rules')
-    await writeFile(file, original.replace('swr: 23', 'redirect: "/"'))
+    await writeFile(file, original.replace(inlineRule, 'redirect: "/"'))
     await expect(build()).rejects.toThrow('conflicts with redirect')
   }, 90_000)
 })

@@ -5,7 +5,7 @@ export default defineNuxtConfig({
     NuxtTenancy,
   ],
   routeRules: {
-    '/api/cached': { cache: { maxAge: 60 } },
+    '/api/cached': { cache: { maxAge: 60, swr: false } },
   },
   compatibilityDate: 'latest',
   tenancy: {

@@ -1,3 +1,4 @@
+import { timed } from '../../cache-rule'
 import NuxtTenancy from '../../../src/module'
 
 export default defineNuxtConfig({
@@ -7,7 +8,7 @@ export default defineNuxtConfig({
   routeRules: {
     '/prerendered': { prerender: true },
     '/spa': { ssr: false },
-    '/api/swr': { swr: 60 },
+    '/api/swr': timed(60),
     '/api/apex-only': { tenancy: 'apex' },
   },
   compatibilityDate: 'latest',

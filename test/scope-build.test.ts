@@ -20,14 +20,10 @@ describe('the tenancy page meta at build time', () => {
     expect(nuxt.options.experimental.extraPageMetaExtractionKeys).toEqual(['auth', 'tenancy'])
   })
 
-  it('reconciles an earlier nitro:init update and warns once per ISR path', async () => {
-    const output: string[] = []
-    for (const stream of [process.stdout, process.stderr])
-      vi.spyOn(stream, 'write').mockImplementation((chunk: unknown) => output.push(String(chunk)) > 0)
+  it('reconciles an earlier nitro:init update', async () => {
     nuxt = await loadNuxt({
       cwd: rootDir,
       overrides: {
-        routeRules: { '/platform': { isr: 20 } },
         hooks: {
           'nitro:init': async (nitro) => {
             await nitro.updateConfig({
@@ -46,10 +42,9 @@ describe('the tenancy page meta at build time', () => {
     const appMiddleware = { 'nuxt-tenancy-scope-tenant': true, 'nuxt-tenancy-scope-apex': false }
     expect(rules['/early']).toMatchObject({ appMiddleware, cache: { varies: ['host'] } })
     expect(rules['/early/_payload.json']).toMatchObject({ appMiddleware, tenancy: 'tenant' })
-    await nitro.updateConfig({ routeRules: { ...rules, '/later': { isr: 30 } } })
-    const warnings = output.join('').split('\n').filter(line => line.includes('platform ISR'))
-    for (const path of ['/platform', '/later'])
-      expect(warnings.filter(line => line.includes(path))).toHaveLength(1)
+    // No rule caches the bootstrap or the development endpoints below it.
+    expect(rules['/__tenancy']?.cache).toBe(false)
+    expect(rules['/__tenancy/**']?.cache).toBe(false)
   })
 
   it('accepts the three scopes', async () => {

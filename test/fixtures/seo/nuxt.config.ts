@@ -1,7 +1,6 @@
 import { createResolver, defineNuxtModule, getNitroVersion } from '@nuxt/kit'
 import NuxtTenancy from '../../../src/module'
 import admission from './admission'
-import qualify from './qualify'
 import transport from './transport'
 import { first, mode } from './settings'
 
@@ -23,7 +22,7 @@ const isolate = defineNuxtModule({
 export default defineNuxtConfig({
   modules: [
     ...first ? ['nuxt-site-config', NuxtTenancy] : [NuxtTenancy, 'nuxt-site-config'],
-    [admission, { handler: './server/entry' }], transport, qualify, isolate,
+    [admission, { handler: './server/entry' }], transport, isolate,
   ],
   app: { baseURL: '/app/' },
   site: {
@@ -47,7 +46,6 @@ export default defineNuxtConfig({
     trustForwardedHost: trust,
     trustForwardedProto: trust,
     ignorePaths: ['/api/control', '/api/skip'],
-    cache: { varyByHost: false },
     ...mode === 'off' && { siteConfig: false },
   },
 })

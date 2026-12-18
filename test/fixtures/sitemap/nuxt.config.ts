@@ -46,7 +46,5 @@ export default defineNuxtConfig({
     trustForwardedHost: mode === 'multi',
     trustForwardedProto: mode === 'multi',
     siteConfig: mode !== 'off',
-    // Keep the 0.6 virtual module rewrite out of this experiment.
-    cache: { varyByHost: false },
   },
 })

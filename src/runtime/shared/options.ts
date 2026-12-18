@@ -10,6 +10,7 @@ const UNKNOWN_HOST_MODES: readonly UnknownHostMode[] = ['404', 'continue']
 export const removedOptions = {
   resolvers: 'Remove "resolvers". Configure tenant addresses in "tenants" and use server/tenancy.ts for unmatched hosts. Move path tenants to hosts.',
   tenantHeader: 'Remove "tenantHeader". Map requests to verified hosts at your gateway and overwrite X-Forwarded-Host before trusting it.',
+  cache: 'Remove "cache". Route caches are always partitioned by tenant. "varyByHost" has no replacement.',
   redirectToPrimaryHost: 'Remove "redirectToPrimaryHost". Aliases serve requests directly. Choose eligible routes and verify redirect destinations in your application.',
 }
 

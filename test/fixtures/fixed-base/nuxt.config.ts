@@ -9,7 +9,7 @@ export default defineNuxtConfig({
     '/app/owner': { tenancy: 'tenant' },
     '/spa': { ssr: false },
     '/cached': { cache: { maxAge: 60, swr: false } },
-    '/api/cached': { cache: { maxAge: 60 } },
+    '/api/cached': { cache: { maxAge: 60, swr: false } },
     '/prerendered': { prerender: true },
   },
   compatibilityDate: 'latest',

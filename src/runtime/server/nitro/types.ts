@@ -12,6 +12,11 @@ export interface NitroCachedFunctionOptions {
   [key: string]: unknown
 }
 
+/** The part of a route rule's cache options that is read here. */
+export interface NitroCacheRule {
+  varies?: readonly string[]
+}
+
 /** Request and storage APIs that differ between Nitro v2 and v3. */
 export interface NitroRuntime {
   /** Return the route relative to the app base for the current builder. */
@@ -24,6 +29,10 @@ export interface NitroRuntime {
   isSpaRule: (ssr: unknown) => boolean
   /** Does a server handler take this request before Nuxt's renderer? */
   isServerRoute: (event: RequestEvent) => boolean
+  /** The cache options Nitro itself reads for this request's route rules. */
+  cacheRule: (event: RequestEvent) => NitroCacheRule | undefined
+  /** Make Nitro ask `getKey` for the cache key of this request's rule. */
+  setCacheKey: (event: RequestEvent, cache: NitroCacheRule, getKey: (event: { context: object }) => string) => void
   /** Preserve no-store when route headers are applied after middleware. */
   markNoStore?: (event: RequestEvent) => void
   fetch: (path: string, init: RequestInit) => Promise<Response>
