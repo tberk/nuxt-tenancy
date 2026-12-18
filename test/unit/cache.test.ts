@@ -47,10 +47,15 @@ describe('prepareCacheRules', () => {
     [{ swr: 0 }, 'Unsupported "swr"'],
     [{ swr: 1.5 }, 'Unsupported "swr"'],
     [{ swr: -1 }, 'Unsupported "swr"'],
+    [{ swr: 60, cache: { maxAge: 10, swr: false } }, 'Conflicting cache settings'],
+    [{ swr: 60, cache: { maxAge: -5, swr: 'bad' } }, 'Conflicting cache settings'],
+    [{ swr: 60, cache: { maxAge: 10, swr: true } }, 'Conflicting cache settings'],
+    [{ swr: 60, cache: { maxAge: 60, swr: false } }, 'Conflicting cache settings'],
     [{ cache: true }, 'Unsupported "cache"'],
     [{ cache: [] }, 'Unsupported "cache"'],
     [{ cache: {} }, 'Set a "maxAge" above zero and "swr: false"'],
     [{ cache: { maxAge: 60 } }, 'Set a "maxAge" above zero and "swr: false"'],
+    [{ cache: { maxAge: 60, swr: true } }, 'Set a "maxAge" above zero and "swr: false"'],
     [{ cache: { swr: false } }, 'Set a "maxAge" above zero and "swr: false"'],
     [{ cache: { maxAge: 0, swr: false } }, 'Set a "maxAge" above zero and "swr: false"'],
     [{ cache: { ...blocking, getKey: () => 'shared' } }, 'Unsupported "cache.getKey"'],
@@ -118,12 +123,18 @@ describe('prepareCacheRules', () => {
       .toThrow('Unsupported Vary "cookie"')
   })
 
-  it('accepts the island rule Nuxt adds on Nitro v3 only there', () => {
+  it('requires a timed parent for the island rule Nuxt adds on Nitro v3', () => {
     const island = { cache: { allowQuery: true } }
-    expect(prepare({ '/__nuxt_island/**': structuredClone(island) }, 3).rules['/__nuxt_island/**'])
+    const root = { cache: blocking }
+    expect(prepare({ '/__nuxt_island/**': structuredClone(island), '/**': root }, 3).rules['/__nuxt_island/**'])
       .toEqual({ cache: { allowQuery: true, varies: ['host'] } })
-    expect(() => prepare({ '/__nuxt_island/**': structuredClone(island) }, 2)).toThrow('Set a "maxAge"')
-    expect(() => prepare({ '/other/**': structuredClone(island) }, 3)).toThrow('Set a "maxAge"')
+    for (const cache of [{}, { allowQuery: true }]) {
+      expect(() => prepare({ '/__nuxt_island/**': { cache } }, 3)).toThrow('Set a "maxAge"')
+      expect(() => prepare({ '/**': { cache: false }, '/__nuxt_island/**': { cache } }, 3)).toThrow('Set a "maxAge"')
+    }
+    expect(() => prepare({ '/**': root, '/__nuxt_island/**': { cache: {} } }, 3)).toThrow('Set a "maxAge"')
+    expect(() => prepare({ '/**': root, '/__nuxt_island/**': island }, 2)).toThrow('Set a "maxAge"')
+    expect(() => prepare({ '/**': root, '/other/**': island }, 3)).toThrow('Set a "maxAge"')
   })
 
   it('is stable when applied again and keeps the original cache object', () => {

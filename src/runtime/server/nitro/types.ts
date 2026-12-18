@@ -33,6 +33,8 @@ export interface NitroRuntime {
   cacheRule: (event: RequestEvent) => NitroCacheRule | undefined
   /** Make Nitro ask `getKey` for the cache key of this request's rule. */
   setCacheKey: (event: RequestEvent, cache: NitroCacheRule, getKey: (event: { context: object }) => string) => void
+  /** Stage a public variant before application middleware can return a Response. */
+  stageVary?: (event: RequestEvent) => void
   /** Preserve no-store when route headers are applied after middleware. */
   markNoStore?: (event: RequestEvent) => void
   fetch: (path: string, init: RequestInit) => Promise<Response>

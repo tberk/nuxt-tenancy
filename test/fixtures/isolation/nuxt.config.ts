@@ -25,6 +25,9 @@ export default defineNuxtConfig({
     // subtree declares the theme variant.
     '/zone/**': { cache },
     '/zone/api': { headers: { Vary: 'X-Theme' } },
+    '/zone/pricing-api': { cache: { maxAge: 2, swr: false, varies: ['X-Currency'] }, headers: { Vary: 'X-Region' } },
+    '/zone/account/**': { cache: false, headers: { Vary: 'Cookie' } },
+    '/zone/auth': { swr: false, headers: { Vary: 'Authorization' } },
     // Tenant-independent, yet still behind a cached handler.
     '/api/control/shared': { cache },
   },

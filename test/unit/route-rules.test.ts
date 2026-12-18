@@ -52,6 +52,60 @@ describe('route rule transformation', () => {
     expect(rules['/__tenancy/tenants']).toEqual({ cache: false })
   })
 
+  it.each([2, 3] as const)('limits variants to the cache that serves the path on Nitro v%i', (nitroVersion) => {
+    const settings = { ...options, cache: { nitroVersion, headers: ['host'] } }
+    const cache = { maxAge: 60, swr: false }
+    const rules: Rules = {
+      '/pricing/plans': { headers: { Vary: 'X-Region' } },
+      '/pricing/**': { cache: { ...cache, varies: ['Accept-Language'] }, headers: { Vary: 'Origin' } },
+      '/pricing/sale': { cache },
+      '/account/**': { cache: false, headers: { Vary: 'Cookie' } },
+      '/account/profile': { headers: { Vary: '*' } },
+      '/auth': { swr: false, headers: { Vary: 'Authorization' } },
+      '/private/**': { cache: false },
+      '/private/data': { headers: { Vary: 'Cookie' } },
+      '/private/public': { cache: { ...cache, varies: ['X-Theme'] } },
+      '/other': { cache },
+      '/**': { cache: { ...cache, varies: ['X-Locale'] } },
+    }
+    const first = transformRules(rules, settings)
+    expect(first.rules['/**']?.cache).toEqual({ ...cache, varies: ['X-Locale', 'host'] })
+    expect(first.rules['/other']?.cache).toEqual({ ...cache, varies: ['host', 'x-locale'] })
+    expect(first.rules['/private/public']?.cache).toEqual({ ...cache, varies: ['X-Theme', 'host', 'x-locale'] })
+    for (const path of ['/pricing/**', '/pricing/sale']) {
+      const rule = first.rules[path]!
+      expect(rule.cache && rule.cache.varies?.map(name => name.toLowerCase()).sort())
+        .toEqual(['accept-language', 'host', 'origin', 'x-locale', 'x-region'])
+    }
+    expect(transformRules(first.rules, settings, first.payloads)).toEqual(first)
+    expect(() => transformRules({ ...rules, '/account/public': { cache } }, settings))
+      .toThrow('Unsupported Vary "cookie" at "/account/public"')
+  })
+
+  it('distinguishes a numeric SWR child from a header-only child and an SWR reset', () => {
+    const { rules } = transformRules({
+      '/**': { swr: 10 },
+      '/shop/**': { swr: 60, headers: { Vary: 'Origin' } },
+      '/shop/item': { headers: { Vary: 'Accept' } },
+      '/shop/cart/**': { swr: false },
+      '/shop/cart/user': { headers: { Vary: 'Cookie' } },
+    }, options)
+    expect(rules['/**']?.cache).toEqual({ varies: ['host', 'x-forwarded-host'] })
+    expect(rules['/shop/**']?.cache).toEqual({ varies: ['host', 'x-forwarded-host', 'origin', 'accept'] })
+  })
+
+  it('only treats a matching subtree as a cache reset', () => {
+    const rules = {
+      '/**': { swr: 10 },
+      '/account/**': { cache: false },
+      '/ACCOUNT/user': { headers: { Vary: 'Cookie' } },
+    } as const
+    expect(() => transformRules(rules, options)).not.toThrow()
+    expect(() => transformRules(rules, { ...options, sensitive: true })).toThrow('Unsupported Vary "cookie" at "/**"')
+    expect(() => transformRules({ ...rules, '/account/**': {}, '/account/:id/details': { cache: false } }, options))
+      .toThrow('Unsupported Vary "cookie" at "/**"')
+  })
+
   it('can reprocess its own rules without mutating input or duplicating middleware and headers', () => {
     const before = structuredClone(input)
     const once = transformRules(input, options)
@@ -80,7 +134,8 @@ describe('route rule transformation', () => {
     const generated = {
       ...next.rules,
       [page]: { ...next.rules[page], cache: { swr: true, maxAge: 17 } },
-      [payload]: { ...next.rules[payload], cache: { swr: true, maxAge: 17 } },
+      // On Nitro v2 Nuxt copies the numeric swr along with the normalized cache.
+      [payload]: { ...next.rules[payload], swr: 17, cache: { swr: true, maxAge: 17 } },
     }
     const result = transformRules(generated, options, next.payloads, true)
     expect(result.rules[payload]).toMatchObject({

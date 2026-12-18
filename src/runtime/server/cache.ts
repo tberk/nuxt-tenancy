@@ -76,6 +76,7 @@ export function openRouteCache(event: RequestEvent, url: URL | null, options: Re
       headers: varies.map(name => [name, headers.get(name)]),
     })
     keys.set(event.context, createHash('sha256').update(identity).digest('hex'))
+    nitro.stageVary?.(event)
   }
 
   return {
