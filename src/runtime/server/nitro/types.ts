@@ -16,8 +16,12 @@ export interface NitroCachedFunctionOptions {
 export interface NitroRuntime {
   /** Return the route relative to the app base for the current builder. */
   appPath: (pathname: string, base: string) => string
+  /** Read the method without constructing a URL from a malformed Host. */
+  requestMethod: (event: RequestEvent) => string
   /** Whether Nuxt dispatched this request to render another request's error. */
   isRenderingError: (event: RequestEvent) => boolean
+  /** Preserve no-store when route headers are applied after middleware. */
+  markNoStore?: (event: RequestEvent) => void
   fetch: (path: string, init: RequestInit) => Promise<Response>
   setRequestHeader: (event: RequestEvent, name: string, value: string | null) => void
   useStorage: (base?: string) => NitroStorage

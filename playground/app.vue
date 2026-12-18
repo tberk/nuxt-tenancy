@@ -24,8 +24,8 @@ useHead(() => tenant.value
   ? { htmlAttrs: { 'data-tenant': tenant.value.id, 'style': { '--brand': tenant.value.public.color } } }
   : {})
 
-// Every link is shown on every host, so that a page outside its scope can be
-// opened: it ends on the 404 page, as a URL that matches nothing does.
+// Try Settings on the apex, then reload. Client navigation shows the
+// Nuxt error page. The direct request gets the server rule's plain 404.
 const pages = [
   { to: '/', label: 'Home', scope: 'no scope' },
   { to: '/dashboard', label: 'Dashboard', scope: 'tenant, page meta' },
@@ -71,6 +71,10 @@ const pages = [
       </li>
     </ul>
     <h2>Through the development override</h2>
+    <p>
+      An unknown host gets a plain 404. Open <code>{{ base }}/__tenancy/override?clear</code>
+      on the same host to clear the override.
+    </p>
     <ul>
       <li
         v-for="item in overrides"

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { NuxtError } from '#app'
 
-// The app's error page. A page or route outside its scope ends here with the
-// same 404 as a URL that matches nothing. The tenant is still available.
+// Page meta and browser navigation can show this error page with a tenant.
+// A server rule denial ends before Nuxt renders the app.
 defineProps<{ error: NuxtError }>()
 
 const tenant = useTenant()

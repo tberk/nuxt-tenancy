@@ -71,12 +71,11 @@ describe('one fixed app base for every host', async () => {
     expect((await fetchWithHost('/app/app/owner', 'localhost')).status).toBe(404)
   })
 
-  it('renders the app error page for an unknown host below the base', async () => {
+  it('denies an unknown host below the base without rendering', async () => {
     const res = await fetchWithHost('/app/acme/settings', 'unknown.localhost', { headers: html })
     expect(res.status).toBe(404)
-    expect(text(res, 'error')).toBe('404')
-    expect(text(res, 'tenant')).toBe('none')
-    expect(href(res, 'home')).toBe('/app/')
+    expect(res.body).toBe('Not Found')
+    expect(res.headers['cache-control']).toBe('no-store')
   })
 
   it('never uses a workspace to admit an unknown host or the apex to a tenant route', async () => {

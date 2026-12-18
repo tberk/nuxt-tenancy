@@ -1,1 +1,1 @@
-export default defineEventHandler(event => resolveTenancy(event))
+export default defineEventHandler(event => ({ tenancy: getTenancy(event) }))

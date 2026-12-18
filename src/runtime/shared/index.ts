@@ -7,5 +7,5 @@ export type { ModuleOptions, PublicTenant, TenancyResponse, TenancyState, Resolv
 export { toKeySegment } from './keys'
 export { deserializeOverride, getReturnPath, isOverrideEnabled, OVERRIDE_COOKIE, OVERRIDE_ENDPOINT, OVERRIDE_HEADER, parseOverride, serializeOverride } from './override'
 export type { TenancyOverride } from './override'
-export { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope, isTenancyScope, OUT_OF_SCOPE_KEY, SCOPE_MIDDLEWARE, stripBase, TENANCY_SCOPES, warnInvalidScope, withScopeMiddleware } from './scope'
+export { checkScopePages, checkScopeRules, getRuleScope, getScopePath, isInScope, isTenancyScope, SCOPE_MIDDLEWARE, stripBase, TENANCY_SCOPES, warnInvalidScope, withScopeMiddleware } from './scope'
 export type { ScopedPage, ScopeRuleIssue } from './scope'

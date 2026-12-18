@@ -22,9 +22,12 @@ export default defineEventHandler((event) => {
   }
   if (action === 'move')
     owners.set('shop.localhost', 'globex')
+  if (action === 'hold-hook' || action === 'fail-hook')
+    gate.hook = action === 'hold-hook' ? 'hold' : 'fail'
   if (action === 'hold' && !gate.release)
     gate.holdNext = true
   if (action === 'release' || action === 'reset') {
+    gate.hook = undefined
     gate.holdNext = false
     gate.release?.()
     gate.release = undefined

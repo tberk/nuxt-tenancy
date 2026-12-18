@@ -1,5 +1,5 @@
 import type { Nuxt } from '@nuxt/schema'
-import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
+import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, resolveCacheOptions, SITEMAP_STATIC_CONFIG } from './cache'
 import { setupRules } from './rules'
 import { setupDevtools } from './devtools'
@@ -172,35 +172,9 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
       })
     }
 
-    // The tenant must be resolved before the app's own server middleware runs,
-    // so it can call getTenant(event). Nitro v2 and v3 run the middleware they
-    // scan from server directories before middleware that modules register, and
-    // have no option to change that, so the module's middleware is placed first
-    // in the scanned list, including after Nitro scans again on a rebuild.
-    nuxt.hook('nitro:init', (nitro) => {
-      const middleware = { middleware: true, handler: resolver.resolve('./runtime/server/middleware') }
-      let scanned = nitro.scannedHandlers
-      Object.defineProperty(nitro, 'scannedHandlers', {
-        configurable: true,
-        enumerable: true,
-        get: () => [middleware, ...scanned],
-        set: (handlers: typeof scanned) => {
-          scanned = handlers
-        },
-      })
-    })
-
-    // A request outside the scope of its route rule is answered with a 404 by
-    // a second middleware, which must be the last one: the request then
-    // passes all other server middleware first, as one for a URL that matches
-    // nothing does. Nitro runs the middleware of modules in the order of this
-    // list, after the scanned ones, so it is added once Nitro has its config
-    // from every module.
-    nuxt.hook('modules:done', () => {
-      nuxt.hook('nitro:init', (nitro) => {
-        nitro.options.handlers.push({ middleware: true, handler: resolver.resolve('./runtime/server/scope') })
-      })
-    })
+    prependAdmission(nuxt, resolver.resolve('./runtime/server/middleware'))
+    if (nitroVersion === 3)
+      addServerPlugin(resolver.resolve('./runtime/server/nitro/response-v3'))
 
     // The app asks this endpoint for the tenant when the page carries none,
     // with `ssr: false` and on prerendered pages.
@@ -251,7 +225,7 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
     })))
 
     addServerImports([
-      ...['getTenant', 'requireTenant', 'getTenants', 'getTenancy', 'resolveTenancy'].map(name => ({
+      ...['getTenant', 'requireTenant', 'getTenants', 'getTenancy'].map(name => ({
         name,
         from: resolver.resolve('./runtime/server/context'),
       })),
@@ -284,11 +258,11 @@ declare module 'nuxt/schema' {
 
   interface NuxtServerHooks {
     /**
-     * Called once a request resolved to a tenant, apex or reserved host, before the
-     * app's own server middleware runs. Set up per-tenant services here.
+     * Called once for an admitted tenant, apex or reserved host. Server
+     * middleware and route cache reads wait for this hook.
      */
     'tenancy:resolved': (context: TenancyResolvedContext) => void | Promise<void>
-    /** Called when a request's host is unknown. */
+    /** Called once for an unknown or malformed host, even on denial. */
     'tenancy:unknown': (context: TenancyUnknownContext) => void | Promise<void>
   }
 }
@@ -328,7 +302,7 @@ export {}
      * Which requests the matched routes are served to: \`'tenant'\` for
      * requests that resolved to a tenant, \`'apex'\` for the root domains and
      * their \`apexSubdomains\`, \`'any'\` for every request. A request outside
-     * the scope gets a 404.
+     * the scope gets a no-store 404 before application server middleware.
      */
     tenancy?: ${scopeType}
   }
@@ -391,4 +365,23 @@ function allowDevHosts(nuxt: Nuxt, hosts: string[]): void {
   if (server.allowedHosts === true || !hosts.length)
     return
   server.allowedHosts = [...new Set([...(server.allowedHosts ?? []), ...hosts])]
+}
+
+/**
+ * Nitro v2 and v3 run scanned middleware before registered handlers. Keep
+ * admission first even when a development rescan replaces the private list.
+ */
+function prependAdmission(nuxt: Nuxt, handler: string): void {
+  nuxt.hook('nitro:init', (nitro) => {
+    const admission = { middleware: true, handler }
+    let scanned = nitro.scannedHandlers
+    Object.defineProperty(nitro, 'scannedHandlers', {
+      configurable: true,
+      enumerable: true,
+      get: () => [admission, ...scanned],
+      set: (handlers: typeof scanned) => {
+        scanned = handlers
+      },
+    })
+  })
 }

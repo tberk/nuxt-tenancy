@@ -18,6 +18,7 @@ describe('a tenancy route rule on every path', async () => {
       // The module types the rule in the app, where its type template is.
       routeRules: {
         '/**': { tenancy: 'tenant' },
+        '/meta-tenant': { tenancy: 'any' },
         '/api/both': { tenancy: 'any' },
         '/healthz/**': { tenancy: 'any' },
         '/ignored/**': { tenancy: 'any' },
@@ -49,8 +50,11 @@ describe('a tenancy route rule on every path', async () => {
     expect((await fetchWithHost('/nope', 'acme.localhost', { headers: html })).status).toBe(404)
   })
 
-  it('renders the error page on the apex', async () => {
-    const res = await fetchWithHost('/', 'localhost', { headers: html })
+  it('exempts only Nuxt’s internal error render from the broad rule', async () => {
+    const direct = await fetchWithHost('/__nuxt_error', 'localhost', { headers: html })
+    expect(direct.status).toBe(404)
+    expect(direct.body).toBe('Not Found')
+    const res = await fetchWithHost('/meta-tenant', 'localhost', { headers: html })
     expect(text(res, 'error')).toBe('404')
     expect(text(res, 'tenant')).toBe('none')
   })

@@ -79,80 +79,42 @@ describe('the tenancy route rule on pages', async () => {
       expect((await fetchWithHost('/guarded', 'localhost', { headers: html })).status).toBe(404)
     })
 
-    it('answers a page outside the scope of a rule like a page that does not exist', async () => {
-      const scoped = await fetchWithHost('/dashboard?tab=1', 'localhost', { headers: html })
+    it('keeps Nuxt’s missing-page error and uses only the path for page meta', async () => {
       const missing = await fetchWithHost('/missing?tab=1', 'localhost', { headers: html })
-      expect(scoped.status).toBe(404)
-      expect(text(scoped, 'error')).toBe('404')
-      expect(text(scoped, 'message')).toBe('Page not found: /dashboard')
-      expect(text(missing, 'message')).toBe('Page not found: /missing')
-      // A page that sets its scope itself gets the same answer.
-      expect(text(await fetchWithHost('/meta-tenant?tab=1', 'localhost', { headers: html }), 'message')).toBe('Page not found: /meta-tenant')
+      expect(missing.status).toBe(404)
+      expect(text(missing, 'message')).toBe('Page not found: /missing?tab=1')
+      expect(missing.headers['x-stamp']).toBe('apex')
+      expect(missing.headers['x-late']).toBe('apex')
+
+      const path = '/meta-apex?ticket=sample-ticket'
+      const page = await fetchWithHost(path, 'acme.localhost', { headers: html })
+      expect(page.status).toBe(404)
+      expect(text(page, 'message')).toBe('Page not found: /meta-apex')
+      expect(text(page, 'tenant')).toBe('acme')
+      expect(page.headers['x-stamp']).toBe('acme')
+      expect(page.headers['x-late']).toBe('tenant')
+      const json = await fetchWithHost(path, 'acme.localhost', { headers: { accept: 'application/json' } })
+      expect(json.status).toBe(404)
+      expect(JSON.parse(json.body)).toMatchObject({ message: 'Page not found: /meta-apex', data: { path: '/meta-apex' } })
     })
 
     it.each([
       ['localhost', '/dashboard'],
-      ['acme.localhost', '/meta-apex'],
       ['globex.localhost', '/pricing'],
       ['localhost', '/reports/_payload.json'],
+      ['localhost', '/reports/_payload.json/'],
       ['unknown.localhost', '/dashboard'],
-    ])('keeps queries out of the 404 message and path for %s%s', async (host, path) => {
-      const target = `${path}?ticket=sample-ticket`
-      const unknown = host === 'unknown.localhost'
-      const message = unknown ? 'Unknown Host' : `Page not found: ${path}`
-      const page = await fetchWithHost(target, host, { headers: html })
-      expect(page.status).toBe(404)
-      expect(text(page, 'message')).toBe(message)
-      expect(page.body).not.toContain('sample-ticket')
-      const res = await fetchWithHost(target, host, { headers: { accept: 'application/json' } })
-      expect(res.status).toBe(404)
-      // Nuxt supplies the request URL independently of the fields we set.
-      const { url: _url, ...error } = JSON.parse(res.body)
-      expect(JSON.stringify(error)).not.toContain('sample-ticket')
-      expect(error.message).toBe(message)
-      if (!unknown)
-        expect(error.data.path).toBe(path)
-    })
-
-    it('answers a server route outside its scope like a route that does not exist', async () => {
-      const json = { accept: 'application/json' }
-      const scoped = await fetchWithHost('/api/tenant?tab=1', 'localhost', { headers: json })
-      const missing = await fetchWithHost('/api/missing?tab=1', 'localhost', { headers: json })
-      expect(scoped.status).toBe(404)
-      expect(missing.status).toBe(404)
-      const normalize = (res: HostResponse, path: string) => JSON.parse(res.body.replaceAll(path, '/path'))
-      expect(normalize(scoped, '/api/tenant')).toEqual(normalize(missing, '/api/missing'))
-    })
-  })
-
-  describe('the headers of the 404', () => {
-    /** The headers of a response that say something about the route. */
-    function headers(res: HostResponse): Record<string, unknown> {
-      const { date: _date, 'content-length': _length, etag: _etag, ...rest } = res.headers
-      return rest
-    }
-
-    it('are those of a route that does not exist, for server routes', async () => {
-      const json = { accept: 'application/json' }
-      for (const [host, scoped, stamp] of [['localhost', '/api/tenant', 'apex'], ['acme.localhost', '/api/apex', 'acme'], ['admin.localhost', '/api/apex', 'reserved']] as const) {
-        const outside = await fetchWithHost(scoped, host, { headers: json })
-        const missing = await fetchWithHost('/api/missing', host, { headers: json })
-        expect(outside.status).toBe(404)
-        expect(headers(outside)).toEqual(headers(missing))
-        // The app's own middleware and the middleware of a module that was
-        // set up later both ran, with the tenant of the request.
-        expect(outside.headers['x-stamp']).toBe(stamp)
-        expect(outside.headers['x-late']).toBe(host === 'acme.localhost' ? 'tenant' : stamp)
-      }
-    })
-
-    it('are those of a page that does not exist, for pages', async () => {
-      for (const [host, scoped] of [['localhost', '/dashboard'], ['acme.localhost', '/pricing'], ['localhost', '/meta-tenant']] as const) {
-        const outside = await fetchWithHost(scoped, host, { headers: html })
-        const missing = await fetchWithHost('/missing', host, { headers: html })
-        expect(outside.status).toBe(404)
-        expect(headers(outside)).toEqual(headers(missing))
-        expect(outside.headers['x-late']).toBeDefined()
+      ['localhost', '/api/tenant'],
+      ['acme.localhost', '/api/apex'],
+      ['admin.localhost', '/api/apex'],
+    ])('stops %s%s before scanned and module middleware for both HTML and JSON', async (host, path) => {
+      for (const accept of ['text/html', 'application/json']) {
+        const res = await fetchWithHost(`${path}?ticket=sample-ticket`, host, { headers: { accept } })
+        expect(res.status).toBe(404)
+        expect(res.body).toBe('Not Found')
+        expect(res.headers['cache-control']).toBe('no-store')
+        expect(res.headers['x-stamp']).toBeUndefined()
+        expect(res.headers['x-late']).toBeUndefined()
       }
     })
   })
@@ -183,15 +145,15 @@ describe('the tenancy route rule on pages', async () => {
     })
 
     it('hydrates a scoped 404 without rewriting the address', async () => {
-      const { page, messages } = await openPage('/dashboard?tab=1', 'localhost')
+      const { page, messages } = await openPage('/meta-tenant?tab=1', 'localhost')
       expect(new URL(page.url()).search).toBe('?tab=1')
-      expect((await page.textContent('#message'))?.trim()).toBe('Page not found: /dashboard')
+      expect((await page.textContent('#message'))?.trim()).toBe('Page not found: /meta-tenant')
       expect(messages.join(' ')).not.toMatch(/hydration mismatch/i)
       await page.close()
     })
 
     it('hydrates with what the 404 of a page that does not exist logs, and no more', async () => {
-      for (const [host, scoped] of [['localhost', '/dashboard'], ['localhost', '/meta-tenant'], ['acme.localhost', '/pricing']] as const) {
+      for (const [host, scoped] of [['localhost', '/meta-tenant'], ['acme.localhost', '/meta-apex']] as const) {
         const outside = await openPage(scoped, host)
         const missing = await openPage('/missing', host)
         expect(await outside.page.textContent('#message')).toContain(`Page not found: ${scoped}`)
@@ -203,7 +165,7 @@ describe('the tenancy route rule on pages', async () => {
     })
 
     it('keeps the page from rendering when the app clears the error and stays', async () => {
-      for (const scoped of ['/dashboard', '/meta-tenant']) {
+      for (const scoped of ['/account', '/meta-tenant']) {
         const { page } = await openPage(scoped, 'localhost')
         await page.click('#clear')
         await page.waitForTimeout(200)

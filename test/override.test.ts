@@ -132,7 +132,7 @@ describe('development override', async () => {
     it('answers an overridden host that resolves to nothing as an unknown host', async () => {
       const res = await fetchWithHost('/api/tenant', 'acme.localhost', { headers: { cookie: cookie({ host: 'nowhere.test' }) } })
       expect(res.status).toBe(404)
-      expect(res.body).toContain('Unknown Host')
+      expect(res.body).toBe('Not Found')
     })
 
     it('ignores a cookie that holds no valid override', async () => {
@@ -152,10 +152,9 @@ describe('development override', async () => {
       expect(json(res)).toMatchObject({ tenant: 'hooli', tenancy: { host: 'hooli.test', overridden: { host: 'localhost' } } })
     })
 
-    it('applies to resolveTenancy on an ignored path', async () => {
+    it('keeps ignored paths empty during simulation', async () => {
       const res = await fetchWithHost('/api/ignored', 'localhost', { headers: { cookie: cookie({ host: 'acme.test' }) } })
-      expect(json(res)).toMatchObject({ same: true, frozen: true })
-      expect(json(res).tenancy).toEqual({ state: 'tenant', tenantId: 'acme', host: 'acme.test', source: 'static', address: { domain: 'acme.test' }, isPrimary: null, overridden: { host: 'localhost' } })
+      expect(json(res)).toEqual({ tenant: null, tenancy: null })
     })
   })
 

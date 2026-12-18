@@ -11,13 +11,6 @@ export function isTenancyScope(value: unknown): value is TenancyScope {
   return TENANCY_SCOPES.includes(value as TenancyScope)
 }
 
-/**
- * Where the server middleware leaves the path of a request that is outside
- * the scope of its route rule, on the context of the request. The handler
- * that runs after all other server middleware answers it with the 404.
- */
-export const OUT_OF_SCOPE_KEY = '_tenancyOutOfScope'
-
 const warned = new Set<string>()
 
 /**

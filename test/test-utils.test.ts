@@ -48,7 +48,7 @@ describe('test helpers', async () => {
     it('answers a 404 without throwing', async () => {
       const res = await fetchWithHost('/api/echo', 'initech.localhost')
       expect(res.status).toBe(404)
-      expect(res.body).toContain('Unknown Host')
+      expect(res.body).toBe('Not Found')
     })
 
     it('does not follow a redirect', async () => {

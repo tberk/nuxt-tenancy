@@ -2,6 +2,8 @@ import type { HostMatch, Tenant, TenantLookupResult, TenantRecordInput } from '#
 import type { RequestEvent } from 'nuxt/server'
 
 declare const event: RequestEvent
+// @ts-expect-error only the admission middleware resolves a request
+void resolveTenancy(event)
 const tenant: Tenant = requireTenant(event)
 const tenancy = getTenancy(event)
 if (tenancy?.state === 'tenant') {

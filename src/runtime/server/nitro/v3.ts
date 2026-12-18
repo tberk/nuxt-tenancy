@@ -10,12 +10,15 @@ import { defineCachedFunction } from 'nitro/cache'
 // @ts-ignore
 import { useKV } from 'nitro/kv'
 import { stripBase } from '../../shared/scope'
+import { markNoStore } from './response-v3'
 import type { NitroRuntime } from './types'
 
 const runtime: NitroRuntime = {
   useStorage: useKV,
   defineCachedFunction,
   appPath: stripBase,
+  markNoStore,
+  requestMethod: event => event.req.method,
   isRenderingError: event => event.context.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => serverFetch(path, init, {}),
   setRequestHeader(event, name, value) {
