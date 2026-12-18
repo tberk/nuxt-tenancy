@@ -37,9 +37,10 @@ describe('host snapshots in the installed middleware', async () => {
     expect(await control()).toMatchObject({ lookups, hooks: 1 })
   })
 
-  it('shares pending on-demand resolution and runs the hook once', async () => {
-    expect(await request('skip/resolve', 'acme.localhost')).toEqual({ empty: true, same: true, id: 'acme' })
-    expect(await control()).toMatchObject({ hooks: 1, lookups: 1 })
+  it('keeps both context properties absent on excluded requests', async () => {
+    for (const host of ['acme.localhost', 'globex.localhost', 'missing.test'])
+      expect(await request('skip/child', host)).toEqual({ tenant: null, tenancy: null, bound: false })
+    expect(await control()).toMatchObject({ hooks: 0, lookups: 0 })
   })
 
   it('lets the next owner finish on the same host while the first lookup waits', async () => {
@@ -62,7 +63,7 @@ describe('host snapshots in the installed middleware', async () => {
       const res = await fetchWithHost('/app/', `${id}.localhost`)
       expect(res.status).toBe(200)
       const other = id === 'acme' ? 'globex' : 'acme'
-      expect(res.body).toContain(`<p>${id}|${id}|${other}|||false|true</p>`)
+      expect(res.body).toContain(`<p>${id}|${id}|${other}|||false|||false|true</p>`)
     }))
     expect(await control()).toMatchObject({ hooks: 6, lookups: 6 })
   })

@@ -52,7 +52,9 @@ export default defineNuxtConfig({
 
 All hosts use one Nuxt route tree and one fixed `app.baseURL`. Keep workspace parameters and locale prefixes in your routes. To move from the 0.6 path resolver, [give each tenant a host](https://nuxt-tenancy.tberk.com/guide/resolving-tenants#routes-and-the-app-base).
 
-Use `definePageMeta({ tenancy: 'tenant' })` for a page or set `tenancy` in `routeRules` in `nuxt.config` for pages, JSON payloads and APIs. Keep scoped routes dynamic. The build rejects inline tenancy in `defineRouteRules` and scoped prerenders, including crawled pages.
+Use `definePageMeta({ tenancy: 'tenant' })` for a page or set `tenancy` in `routeRules` in `nuxt.config` for pages, JSON payloads and APIs. On dynamic requests, host policy and route rules run before application server middleware and Nitro route cache reads. A denial returns a plain `404 Not Found` with `Cache-Control: no-store`. Page meta runs later and uses Nuxt’s error page.
+
+Keep scoped routes dynamic. The build rejects inline tenancy in `defineRouteRules` and scoped prerenders, including crawled pages.
 
 Keep the same case-sensitive ID when adding a domain. For example, replace the list above with this one to make `acme.io` primary and keep serving Acme under both roots.
 

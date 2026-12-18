@@ -54,12 +54,11 @@ describe('server context', async () => {
     expect(res.status).toBe(404)
   })
 
-  it('renders the Nuxt 404 error page for an unknown host', async () => {
+  it('denies an unknown host without rendering Nuxt', async () => {
     const res = await fetchWithHost('/', 'evil.com', { headers: { accept: 'text/html' } })
     expect(res.status).toBe(404)
-    expect(res.headers['content-type']).toContain('text/html')
-    expect(res.body).toMatch(/<title>404\b/)
-    expect(res.body).not.toContain('<div>basic</div>')
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.body).toBe('Not Found')
   })
 
   it('renders pages for tenants and the apex', async () => {

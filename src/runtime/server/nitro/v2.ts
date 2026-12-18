@@ -9,6 +9,7 @@ import type { NitroRuntime } from './types'
 // flag on the mock request before copying it to the renderer's context.
 function nodeEvent(event: unknown) {
   return ((event as { '~app'?: unknown })['~app'] ?? event) as {
+    method: string
     node: { req: {
       headers: Record<string, string | string[] | undefined>
       __unenv__?: { nuxt?: { '~rendering-error'?: boolean } }
@@ -22,6 +23,7 @@ const runtime: NitroRuntime = {
   defineCachedFunction,
   // The h3 v1 middleware mount already removed the app base.
   appPath: pathname => pathname,
+  requestMethod: event => nodeEvent(event).method,
   isRenderingError: event => nodeEvent(event).node.req.__unenv__?.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => useNitroApp().localFetch(path, init),
   setRequestHeader(event, name, value) {

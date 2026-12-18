@@ -41,9 +41,12 @@ describe('the tenancy route rule', async () => {
       expect(JSON.parse((await fetchWithHost('/api/tenant/open', 'acme.localhost')).body)).toMatchObject({ route: 'open', tenant: 'acme' })
     })
 
-    it('checks every method', async () => {
-      expect((await fetchWithHost('/api/tenant', 'localhost', { method: 'POST' })).status).toBe(404)
-      expect((await fetchWithHost('/api/tenant', 'localhost', { method: 'HEAD' })).status).toBe(404)
+    it.each(['POST', 'HEAD'])('denies %s before middleware', async (method) => {
+      const res = await fetchWithHost('/api/tenant', 'localhost', { method })
+      expect(res.status).toBe(404)
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect(res.headers['x-stamp']).toBeUndefined()
+      expect(res.body).toBe(method === 'HEAD' ? '' : 'Not Found')
     })
 
     it('ignores the query string and matches the path as route rules do', async () => {
@@ -54,8 +57,8 @@ describe('the tenancy route rule', async () => {
     it('answers JSON requests with a plain 404', async () => {
       const res = await fetchWithHost('/api/tenant', 'localhost', { headers: { accept: 'application/json' } })
       expect(res.status).toBe(404)
-      expect(res.body).not.toContain('Unknown Host')
-      expect(res.body).not.toContain('"route"')
+      expect(res.body).toBe('Not Found')
+      expect(res.headers['cache-control']).toBe('no-store')
     })
   })
 
@@ -68,11 +71,11 @@ describe('the tenancy route rule', async () => {
       expect((await fetchWithHost('/pricing', 'admin.localhost', { headers: html })).status).toBe(404)
     })
 
-    it('keeps the Unknown Host 404 for unknown hosts', async () => {
+    it('denies unknown hosts regardless of scope', async () => {
       for (const path of ['/api/tenant', '/api/apex', '/api/both']) {
         const res = await fetchWithHost(path, 'evil.test', { headers: { accept: 'application/json' } })
         expect(res.status).toBe(404)
-        expect(res.body).toContain('Unknown Host')
+        expect(res.body).toBe('Not Found')
       }
     })
   })
@@ -94,18 +97,13 @@ describe('the tenancy route rule', async () => {
       expect((await fetchWithHost('/pricing', 'acme.localhost', { headers: html })).status).toBe(404)
     })
 
-    it('renders the app\'s error page for a page outside the scope', async () => {
-      const res = await fetchWithHost('/pricing', 'acme.localhost', { headers: html })
-      expect(res.status).toBe(404)
-      expect(text(res, 'error')).toBe('404')
-      expect(text(res, 'message')).not.toBe('Unknown Host')
-      // The error page still knows the tenant it is rendered for.
-      expect(text(res, 'tenant')).toBe('acme')
-      expect(res.body).not.toContain('<p id="page">')
-
-      const apex = await fetchWithHost('/dashboard', 'localhost', { headers: html })
-      expect(text(apex, 'error')).toBe('404')
-      expect(text(apex, 'tenant')).toBe('none')
+    it('denies a page outside the rule without rendering the app', async () => {
+      for (const [path, host] of [['/pricing', 'acme.localhost'], ['/dashboard', 'localhost']] as const) {
+        const res = await fetchWithHost(path, host, { headers: html })
+        expect(res.status).toBe(404)
+        expect(res.headers['cache-control']).toBe('no-store')
+        expect(res.body).toBe('Not Found')
+      }
     })
 
     it('renders a page with no rule for both', async () => {

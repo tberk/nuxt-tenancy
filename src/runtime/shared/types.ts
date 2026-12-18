@@ -67,7 +67,8 @@ interface CommonOptions {
   /**
    * Paths relative to `app.baseURL` that skip tenant resolution and host
    * validation, such as health checks. Each entry also covers its children.
-   * Keep scoped routes and /__tenancy outside exclusions. Rebuild to add one.
+   * Excluded events have no tenant or tenancy. Keep scoped routes and
+   * /__tenancy outside exclusions. Rebuild to add one.
    *
    * @example ['/healthz']
    */
@@ -76,9 +77,9 @@ interface CommonOptions {
   /**
    * What happens to a request whose host is unrecognized.
    *
-   * - `'404'`: respond with a 404 before any route or page runs.
-   * - `'continue'`: let the request through with no tenant. The app reads the
-   *   `unknown` state from `getTenancy(event)` and decides what to show.
+   * - `'404'`: return a no-store 404 before application middleware.
+   * - `'continue'`: allow valid unmatched hosts on unscoped or `any` routes.
+   *   Malformed hosts always receive a 404.
    *
    * @default '404'
    */
@@ -337,7 +338,7 @@ export interface TenancyResponse extends TenancyState {
   site?: Record<string, unknown>
 }
 
-/** What the `tenancy:resolved` server hook is called with. */
+/** An admitted request, before application server middleware and route caching. */
 export interface TenancyResolvedContext {
   event: RequestEvent
   /** The request's tenant, or `null` on apex and reserved hosts. */
@@ -346,7 +347,7 @@ export interface TenancyResolvedContext {
   tenancy: Extract<Tenancy, { state: 'tenant' | 'apex' | 'reserved' }>
 }
 
-/** What the `tenancy:unknown` server hook is called with. */
+/** An unknown host, including malformed hosts and requests about to be denied. */
 export interface TenancyUnknownContext {
   event: RequestEvent
   /** Why the host has no tenant, in `reason`. */

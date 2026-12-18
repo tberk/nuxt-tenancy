@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { createPage, setup } from '@nuxt/test-utils/e2e'
+import { getNitroVersion } from '@nuxt/kit'
+import { createPage, setup, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost, urlWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import type { DevtoolsRequest, DevtoolsRequestsResponse, DevtoolsSnapshot, DevtoolsTenantsResponse } from '../src/runtime/shared/devtools'
 
@@ -117,8 +118,25 @@ describe('the DevTools tab', async () => {
         { resolver: 'lookup', result: 'none', lookup: { source: expect.stringMatching(/^(?:resolver|memory)$/), duration: expect.any(Number) } },
       ])
       expect(Math.abs(Date.now() - request!.time)).toBeLessThan(60_000)
-      // Its error page is a second request for the same visit.
+      // An early denial must not dispatch the error page.
       expect((await getLog()).requests.some(item => item.path === '/__nuxt_error')).toBe(false)
+    })
+
+    it('denies malformed hosts before lookup with the recorder enabled', async () => {
+      // The v3 dev proxy rejects an out-of-range port before the worker.
+      // Production tests send the raw invalid authority on both builders.
+      const hosts = ['acme..localhost']
+      if (getNitroVersion(useTestContext().nuxt!) === 2)
+        hosts.push('acme.localhost:99999')
+      for (const host of hosts) {
+        const res = await fetchWithHost('/dashboard', host, html)
+        expect(res.status).toBe(404)
+        expect(res.body).toBe('Not Found')
+        expect(res.headers['cache-control']).toBe('no-store')
+        expect((await getLog()).requests[0]).toMatchObject({
+          method: 'GET', tenancy: { state: 'unknown', reason: 'malformed-host' }, steps: [], outcome: 'unknown-host',
+        })
+      }
     })
 
     it('records the alias without consulting its SEO destination', async () => {
@@ -512,11 +530,10 @@ describe('the DevTools tab', async () => {
       })
 
       it('explains the 404 of a page that was loaded outside its scope', async () => {
-        // The server rendered the error page, and the browser took it over.
-        const { page, scope, text } = await openTab('/dashboard', 'localhost')
-        expect(await text('state-label')).toBe('Apex')
-        expect(await scope()).toEqual({ path: '/dashboard', verdict: 'Out of scope', rule: ['tenant', 'Excludes this host'], page: ['tenant', 'Excludes this host'] })
-        expect(await text('route-text')).toContain('This host is the apex')
+        // A page-meta error loads the app. A server rule would stop before SSR.
+        const { page, scope, text } = await openTab('/meta-only', 'acme.localhost')
+        expect(await scope()).toEqual({ path: '/meta-only', verdict: 'Out of scope', rule: ['None', 'Not set'], page: ['apex', 'Excludes this host'] })
+        expect(await text('route-text')).toContain('This host is a tenant')
         await page.close()
       })
 

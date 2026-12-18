@@ -1,5 +1,5 @@
 import { createError, getRouteRules, useError, useNuxtApp } from '#app'
-import type { NuxtApp, NuxtError } from '#app'
+import type { NuxtError } from '#app'
 import type { RouteLocationNormalized } from 'vue-router'
 import type { DevtoolsScopeSourceName } from '../shared/devtools'
 import { getRuleScope, isInScope, isTenancyScope, warnInvalidScope } from '../shared/scope'
@@ -15,8 +15,7 @@ import { useTenancyState } from './state'
  * - the one the `tenancy` route rules of its path give it, which the build
  *   wrote into the `appMiddleware` rule.
  *
- * The error is worded like the one Nuxt has for a URL that no page matches,
- * so the two are answered alike. In the browser it is fatal: Nuxt then shows
+ * In the browser the error is fatal. Nuxt then shows
  * the error page at the new URL, where a plain error would cancel the
  * navigation and leave the visitor on the old page.
  */
@@ -89,33 +88,11 @@ export function findScopeError(to: RouteLocationNormalized): NuxtError | undefin
 }
 
 /** The query and fragment can contain private values. Keep only the route path. */
-export function pageNotFound(path: string, fatal: boolean): NuxtError {
+function pageNotFound(path: string, fatal: boolean): NuxtError {
   return createError({
     fatal,
     status: 404,
     statusText: `Page not found: ${path}`,
     data: { path },
   })
-}
-
-/** Recognise the default router 404 and the matching scope error. */
-export function pageNotFoundPath(error: NuxtError | undefined): string | undefined {
-  const path = (error?.data as { path?: unknown } | undefined)?.path
-  if (typeof path === 'string' && error?.status === 404 && error.statusText === `Page not found: ${path}`)
-    return path
-}
-
-/**
- * Nuxt copies the original URL into both fields on an error render. Leave
- * the URL of the request and the route the error page renders on alone.
- */
-export function cleanErrorPayload(payload: NuxtApp['payload']): void {
-  const error = payload.error as (NuxtError & { url?: string }) | undefined
-  if (error?.status !== 404 || typeof error.url !== 'string')
-    return
-  if (error.statusText !== 'Unknown Host' && pageNotFoundPath(error) === undefined)
-    return
-  error.url = error.url.replace(/[?#].*$/, '')
-  if (payload.path)
-    payload.path = payload.path.replace(/[?#].*$/, '')
 }

@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, matchRouteRules, useRuntimeConfig } from 'nuxt/server'
+import { defineEventHandler, matchRouteRules, useRuntimeConfig } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import nitro from '#nuxt-tenancy/nitro'
 // The development override in `nuxt dev`, or `null` in a production build.
@@ -8,17 +8,19 @@ import devOverride from '#nuxt-tenancy/override'
 import recorder from '#nuxt-tenancy/recorder'
 import { normalizeHost } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
-import { getScopePath, isInScope, OUT_OF_SCOPE_KEY } from '../shared/scope'
-import type { Tenancy, Tenant } from '../shared/types'
+import { getScopePath, isInScope } from '../shared/scope'
 import { applyFallbackSiteConfig, applyTenantSiteConfig } from './site-config'
 import { getOptions } from './options'
-import { bindRequest, callTenancyHook, readRequestHost } from './resolver'
-import type { RequestRecording } from './recorder'
+import { callTenancyHook, readRequestHost, resolveRequest } from './resolver'
 import type { Resolved } from './resolver'
 
-// Terminate in middleware. Rendering Nuxt's error page would retry the lookup.
-function resolutionFailure() {
-  return new Response('Tenant Resolution Failed', { status: 500, headers: { 'cache-control': 'no-store' } })
+// Terminate in middleware. Throwing would render Nuxt's error page.
+function stop(event: RequestEvent, status: 404 | 500): Response {
+  nitro.markNoStore?.(event)
+  return new Response(status === 404 ? 'Not Found' : 'Tenant Resolution Failed', {
+    status,
+    headers: { 'cache-control': 'no-store' },
+  })
 }
 
 function getURL(event: { url?: URL, req: Request }): URL | null {
@@ -46,32 +48,17 @@ function readHeader(event: RequestEvent, name: string): string | null {
   }
 }
 
-/**
- * Mark a request for a 404 when the `tenancy` route rule of its path does not
- * serve it: a tenant asking for an apex route, or the reverse. The rule is
- * matched below the fixed app base. A payload has the scope of its page.
- *
- * The 404 itself is answered by the handler in `scope.ts`, which runs after
- * all other server middleware, as a URL that no page and no server route
- * matches passes all of it before Nuxt answers the 404. What other middleware
- * adds to the response, such as the headers of a module, is then on both, and
- * the 404 has the same wording, so a route outside its scope is answered like
- * one that does not exist.
- *
- * The error page and the tenancy endpoint are never scoped: the first renders
- * the 404 that this check answers, and the app asks the second on every host.
- *
- * Returns whether the request is outside the scope.
- */
-function checkScope(event: RequestEvent, tenancy: Tenancy, path: string, recording?: RequestRecording | null): boolean {
-  if (path === NUXT_ERROR_PATH || path === TENANCY_ENDPOINT)
-    return false
-  const { tenancy: scope } = matchRouteRules(getScopePath(path), event.req.method) as { tenancy?: unknown }
-  recording?.rule(scope, tenancy)
-  if (isInScope(scope, tenancy))
-    return false
-  ;(event.context as Record<string, unknown>)[OUT_OF_SCOPE_KEY] = path
-  return true
+async function deny(event: RequestEvent, { tenancy, tenant }: Resolved): Promise<Response> {
+  if (tenancy.state === 'unknown') {
+    try {
+      await callTenancyHook(event, tenancy, tenant)
+    }
+    catch (error) {
+      // A failing observer must not turn a denial into an app error render.
+      console.error('[nuxt-tenancy] tenancy:unknown failed on a denied request:', error)
+    }
+  }
+  return stop(event, 404)
 }
 
 export default defineEventHandler(async (event) => {
@@ -80,7 +67,6 @@ export default defineEventHandler(async (event) => {
   const context = event.context as Record<string, unknown>
   delete context.tenant
   delete context.tenancy
-  Reflect.deleteProperty(context, OUT_OF_SCOPE_KEY)
 
   // Prerendered pages are served to every host, so they are rendered with no
   // tenant. The app resolves the tenant in the browser after hydration.
@@ -112,62 +98,53 @@ export default defineEventHandler(async (event) => {
     return
 
   // The error page is a second request for a visit that is recorded already.
-  const isErrorPage = path === NUXT_ERROR_PATH
+  const isErrorPage = path === NUXT_ERROR_PATH && nitro.isRenderingError(event)
   const recording = recorder && !isErrorPage
-    ? recorder.start({ method: event.req.method, path, host: normalizeHost(readRequestHost(event, options)) })
+    ? recorder.start({ method: nitro.requestMethod(event), path, host: normalizeHost(readRequestHost(event, options)) })
     : null
 
   let result: Resolved
   try {
-    result = await bindRequest(event, options, override, recording)
+    result = await resolveRequest(event, options, override, recording)
   }
   catch {
     recording?.failed()
-    return resolutionFailure()
+    return stop(event, 500)
   }
-  recording?.resolved(result.tenancy)
 
-  const rejected = result.tenancy.state === 'unknown' && (options.unknownHost === '404' || result.tenancy.reason === 'malformed-host')
-  const outOfScope = !rejected && checkScope(event, result.tenancy, path, recording)
-  if (rejected)
-    recording?.outcome('unknown-host')
+  // The only binding for this event. Non-enumerable properties stay out of
+  // shallow context copies and neither property can be reassigned.
+  const { tenancy, tenant, rawHost } = result
+  Object.defineProperties(context, {
+    tenant: { value: tenant },
+    tenancy: { value: tenancy },
+  })
+  recording?.resolved(tenancy)
 
-  recording?.attach(event.context)
+  // Nuxt renders a page error in a separate event. Give it a snapshot
+  // without repeating admission or retrying a failed application hook.
+  if (!isErrorPage) {
+    if (tenancy.state === 'unknown' && (options.unknownHost === '404' || tenancy.reason === 'malformed-host')) {
+      recording?.outcome('unknown-host')
+      return deny(event, result)
+    }
+    // Public bootstrap enforces host policy even under a broad rule.
+    if (path !== TENANCY_ENDPOINT) {
+      const { tenancy: scope } = matchRouteRules(getScopePath(path), nitro.requestMethod(event)) as { tenancy?: unknown }
+      recording?.rule(scope, tenancy)
+      if (!isInScope(scope, tenancy))
+        return deny(event, result)
+    }
+  }
 
+  recording?.attach(context)
   if (options.siteConfig) {
-    if (result.tenant && result.tenancy.state === 'tenant')
-      applyTenantSiteConfig(event, result.tenant, result.tenancy, result.rawHost)
-    else if (result.tenancy.state === 'apex' || result.tenancy.state === 'reserved')
-      applyFallbackSiteConfig(event, result.tenancy, result.rawHost)
+    if (tenant && tenancy.state === 'tenant')
+      applyTenantSiteConfig(event, tenant, tenancy, rawHost)
+    else if (tenancy.state === 'apex' || tenancy.state === 'reserved')
+      applyFallbackSiteConfig(event, tenancy, rawHost)
   }
 
-  // The request goes on with its tenant, as one for a path that does not
-  // exist does, and gets its 404 after all other middleware. The hook is for
-  // requests that are served.
-  if (outOfScope)
-    return
-
-  await runHook(event, result.tenancy, result.tenant, isErrorPage)
-
-  if (rejected && !isErrorPage)
-    throw createError({ status: 404, statusText: 'Unknown Host' })
-})
-
-/**
- * Call the `tenancy:resolved` or `tenancy:unknown` server hook. On the error
- * page a failing hook is logged instead, so the error page still renders.
- */
-async function runHook(event: RequestEvent, tenancy: Tenancy, tenant: Readonly<Tenant> | null, isErrorPage: boolean): Promise<void> {
-  // The error page of an unknown host is a second request for the same
-  // visit, which the hook was called for already.
-  if (isErrorPage && tenancy.state === 'unknown')
-    return
-  try {
+  if (!isErrorPage)
     await callTenancyHook(event, tenancy, tenant)
-  }
-  catch (error) {
-    if (!isErrorPage)
-      throw error
-    console.error('[nuxt-tenancy] A tenancy hook failed while rendering the error page:', error)
-  }
-}
+})

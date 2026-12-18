@@ -124,13 +124,19 @@ describe('lookup resolver', async () => {
     }
   })
 
-  it('sanitizes lookup errors from explicit resolution and URL checks', async () => {
-    for (const [path, host] of [['/api/ignored', 'broken.test'], ['/api/link', 'acme.localhost']] as const) {
-      const response = await fetchWithHost(path, host)
-      expect(response.status).toBe(500)
-      expect(response.headers.location).toBeUndefined()
-      expect(response.body).not.toContain('private database diagnostic')
-    }
+  it('never calls the resolver for an excluded route, even on a broken host', async () => {
+    const before = (await calls())['broken.test']
+    const response = await fetchWithHost('/api/ignored', 'broken.test')
+    expect(response.status).toBe(200)
+    expect(JSON.parse(response.body)).toEqual({ tenancy: null })
+    expect((await calls())['broken.test']).toBe(before)
+  })
+
+  it('sanitizes lookup errors from URL checks', async () => {
+    const response = await fetchWithHost('/api/link', 'acme.localhost')
+    expect(response.status).toBe(500)
+    expect(response.headers.location).toBeUndefined()
+    expect(response.body).not.toContain('private database diagnostic')
   })
 
   it('keeps concurrent tenant snapshots immutable on fresh and cached reads', async () => {

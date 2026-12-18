@@ -172,27 +172,6 @@ export async function resolveRequest(event: RequestEvent, options: ResolvedTenan
   return deepFreeze(result)
 }
 
-// Nitro v2 can expose different wrappers for the same event. Its context is
-// stable, and ordinary child requests on both builders get a new context.
-const snapshots = new WeakMap<object, Promise<Resolved>>()
-
-export function bindRequest(event: RequestEvent, options: ResolvedTenancyOptions, override?: TenancyOverride | null, trace?: ResolutionTrace | null): Promise<Resolved> {
-  const context = event.context
-  let snapshot = snapshots.get(context)
-  if (!snapshot) {
-    snapshot = resolveRequest(event, options, override, trace).then((result) => {
-      // Keep bindings out of shallow context copies and prevent reassignment.
-      Object.defineProperties(context, {
-        tenant: { value: result.tenant },
-        tenancy: { value: result.tenancy },
-      })
-      return result
-    })
-    snapshots.set(context, snapshot)
-  }
-  return snapshot
-}
-
 type HookCaller = (name: string, context: TenancyResolvedContext | TenancyUnknownContext) => void | Promise<void>
 
 /**

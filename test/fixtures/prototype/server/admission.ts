@@ -1,4 +1,4 @@
-import { defineEventHandler, matchRouteRules } from 'nuxt/server'
+import { matchRouteRules } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import type { TenancyOverride } from '../../../../src/runtime/shared/override'
 import { getOptions } from '../../../../src/runtime/server/options'
@@ -7,7 +7,8 @@ import { getScopePath, isInScope, stripBase } from '../../../../src/runtime/shar
 import { resolveOptions } from '../../../../src/runtime/shared/options'
 import { owners, trace } from './state'
 
-// Prototype just the first middleware for this fixed-base, lookup-only app.
+// Stand-in used by the remaining isolation and rendering prototypes.
+// The admission suite runs the installed middleware directly.
 export async function admit(event: RequestEvent, override?: TenancyOverride | null) {
   const path = stripBase(new URL(event.req.url).pathname, '/app/')
   if (path === '/api/control')
@@ -17,7 +18,7 @@ export async function admit(event: RequestEvent, override?: TenancyOverride | nu
     return
   }
 
-  // The admission and isolation probes switch the same URL between apex
+  // The isolation probe switches the same URL between apex
   // and a registered owner. A bare root never goes to lookup.
   const original = getOptions()
   const owner = owners.get('localhost')
@@ -37,5 +38,3 @@ export async function admit(event: RequestEvent, override?: TenancyOverride | nu
   if (!unknown)
     await callTenancyHook(event, tenancy, tenant)
 }
-
-export default defineEventHandler(event => admit(event))

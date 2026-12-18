@@ -63,7 +63,7 @@ describe('tenant context and lifecycle', async () => {
     it('does not call tenancy:resolved for a request outside the scope of a route rule', async () => {
       const scoped = await fetchWithHost('/api/apex-only', 'globex.localhost')
       expect(scoped.status).toBe(404)
-      expect(scoped.headers['x-hooked']).toBe('none')
+      expect(scoped.headers['x-hooked']).toBeUndefined()
       // A path that does not exist is served by the app, so the hook runs.
       expect((await fetchWithHost('/api/missing', 'globex.localhost')).headers['x-hooked']).toBe('tenant:globex')
       expect((await fetchWithHost('/api/apex-only', 'localhost')).headers['x-hooked']).toBe('apex:')
@@ -96,19 +96,8 @@ describe('tenant context and lifecycle', async () => {
     })
   })
 
-  describe('resolveTenancy', () => {
-    it('resolves the tenant on an ignored path on demand', async () => {
-      expect(await json('/api/ignored/whoami', 'globex.localhost')).toMatchObject({
-        before: null,
-        tenancy: { state: 'tenant', tenantId: 'globex' },
-        tenant: 'globex',
-        hooked: 'tenant:globex',
-      })
-    })
-
-    it('returns an unknown host instead of a 404', async () => {
-      expect(await json('/api/ignored/whoami', 'nobody.example.com')).toMatchObject({ tenancy: { state: 'unknown', reason: 'no-match' }, tenant: null })
-    })
+  it.each(['acme.localhost', 'globex.localhost', 'nobody.example.com'])('leaves excluded requests empty on %s', async (host) => {
+    expect(await json('/api/ignored/whoami', host)).toEqual({ tenant: null, tenancy: null, hooked: null })
   })
 
   describe('runWithTenant', () => {

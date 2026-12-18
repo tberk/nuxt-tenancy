@@ -24,7 +24,8 @@ describe('the tenancy route rule with unknownHost: continue', async () => {
     for (const path of ['/api/tenant', '/api/apex']) {
       const res = await fetchWithHost(path, 'evil.test', { headers: { accept: 'application/json' } })
       expect(res.status).toBe(404)
-      expect(res.body).not.toContain('Unknown Host')
+      expect(res.body).toBe('Not Found')
+      expect(res.headers['cache-control']).toBe('no-store')
     }
     expect((await fetchWithHost('/dashboard', 'evil.test', { headers: html })).status).toBe(404)
     expect((await fetchWithHost('/pricing', 'evil.test', { headers: html })).status).toBe(404)
@@ -36,7 +37,7 @@ describe('the tenancy route rule with unknownHost: continue', async () => {
     for (const path of ['/meta-tenant', '/meta-apex', '/account']) {
       const res = await fetchWithHost(path, 'evil.test', { headers: html })
       expect(res.status).toBe(404)
-      expect(res.body).not.toContain('Unknown Host')
+      expect(res.body).toContain(`Page not found: ${path}`)
     }
   })
 

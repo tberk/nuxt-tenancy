@@ -43,13 +43,14 @@ describe('the tenancy route rule below a base URL', async () => {
     expect(text(res, 'tenant')).toBe('acme')
     const apex = await fetchWithHost('/app/dashboard', 'localhost', { headers: html })
     expect(apex.status).toBe(404)
-    expect(text(apex, 'error')).toBe('404')
+    expect(apex.body).toBe('Not Found')
+    expect(apex.headers['cache-control']).toBe('no-store')
     expect((await fetchWithHost('/app/reports/_payload.json', 'acme.localhost')).status).toBe(200)
     expect((await fetchWithHost('/app/reports/_payload.json', 'localhost')).status).toBe(404)
   })
 
   it('words the 404 with the path below the base URL', async () => {
-    expect(text(await fetchWithHost('/app/dashboard', 'localhost', { headers: html }), 'message')).toBe('Page not found: /dashboard')
+    expect(text(await fetchWithHost('/app/meta-tenant', 'localhost', { headers: html }), 'message')).toBe('Page not found: /meta-tenant')
     expect(text(await fetchWithHost('/app/missing', 'localhost', { headers: html }), 'message')).toBe('Page not found: /missing')
   })
 

@@ -7,8 +7,8 @@ const plans = { acme: 'pro', globex: 'free' } as const
 export default defineNuxtConfig({
   modules: ['nuxt-tenancy'],
   devtools: { enabled: true },
-  // Route scoping: a rule scopes server routes and whole sections of pages.
-  // The dashboard and pricing pages set theirs with definePageMeta instead.
+  // These rules run before server middleware and route caches. Dashboard
+  // and Pricing use definePageMeta so visitors see the Nuxt error page.
   routeRules: {
     '/api/plan': { tenancy: 'tenant' },
     '/api/dashboard': { tenancy: 'tenant' },
