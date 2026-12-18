@@ -139,6 +139,86 @@ export async function checkPages(rescanned: boolean) {
   }
 }
 
+export async function shellMove() {
+  const { page, go, requests } = await browser('shop.localhost')
+  try {
+    await control('reset')
+    const first = await fetchWithHost(bootstrap, 'shop.localhost')
+    expect(JSON.parse(first.body).tenant.id).toBe('acme')
+    expect(first.headers['cache-control']).toBe('no-store')
+    await page.route('**/__tenancy', async (route) => {
+      await control('move')
+      await route.continue()
+    }, { times: 1 })
+    const response = await go(spa)
+    expect(await response!.text()).not.toMatch(/acme-site|acme-color|private-plan/)
+    expect((await page.textContent('#page'))?.trim()).toBe('spa|GLOBEX')
+    expect(await page.getAttribute('body', 'data-site')).toBe('globex-site|')
+    expect(requests).toHaveLength(1)
+  }
+  finally {
+    await control('reset')
+    await page.close()
+  }
+}
+
+export async function invalidBootstrap(path: string, mode: 'production' | 'development') {
+  for (const host of [acme, globex]) {
+    const { page, setups, go, requests, issues, clear } = await browser(host)
+    try {
+      const response = await fetchWithHost(bootstrap, host)
+      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.body).not.toContain('private-plan')
+      const { tenant, tenancy } = JSON.parse(response.body)
+      // A valid response for the other tenant must fail even when its fields agree.
+      const other = await fetchWithHost(bootstrap, host === acme ? globex : acme)
+      expect(other.status).toBe(200)
+      const wrongHost = { json: JSON.parse(other.body) }
+      const failures = mode === 'development'
+        ? [null, wrongHost]
+        : [
+            wrongHost,
+            null,
+            { status: 503 },
+            { status: 302, headers: { location: bootstrap } },
+            { body: '{broken', contentType: 'application/json' },
+            { json: { tenancy: null, tenant: null } },
+            { json: { tenant: null, tenancy } },
+            { json: { tenant, tenancy: { ...tenancy, state: 'apex' } } },
+            { json: { tenant, tenancy: { ...tenancy, host: host === acme ? globex : acme } } },
+            { json: { tenant, tenancy: { ...tenancy, tenantId: 'other' } } },
+            { json: { tenant: { id: tenant.id }, tenancy } },
+            { json: { tenant: { ...tenant, private: { plan: 'private-plan' } }, tenancy } },
+            { json: { tenant, tenancy: { ...tenancy, address: { domain: 'other.localhost' } } } },
+            { json: { tenant, tenancy, site: [] } },
+          ]
+      for (const failure of failures) {
+        await page.route('**/__tenancy', route => failure ? route.fulfill(failure) : route.abort(), { times: 1 })
+        await go(path)
+        expect(await page.textContent('#error')).toBe('503')
+        expect(await page.getAttribute('body', 'data-resolutions')).toBeNull()
+        expect(await page.content()).not.toContain('private-plan')
+        await clear()
+        expect(await page.textContent('#error')).toBe('503')
+        if (!failure) {
+          await clear('redirect')
+          expect(await page.textContent('#error')).toBe('503')
+        }
+        expect(await setups()).toEqual([])
+      }
+      expect(requests).toHaveLength(failures.length)
+      await go(path)
+      const name = path.split('/').pop()!
+      expect((await page.textContent('#page'))?.trim()).toBe(name + '|' + tenant.public.name)
+      expect(await setups()).toEqual(['parent', name])
+      expect(issues).toEqual([])
+    }
+    finally {
+      await page.close()
+    }
+  }
+}
+
 export async function shells(name: string) {
   for (const host of [acme, globex, apex]) {
     const { page, go, issues, setups, requests, clear } = await browser(host)

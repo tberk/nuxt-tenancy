@@ -5,7 +5,7 @@ import { setup, useTestContext } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import { control, fixture } from './prototype'
-import { acme, browser, cancelledNavigation, checkPages, copyFixture, exclusions, globex, payloads, shells } from './rendering'
+import { acme, billing, browser, cancelledNavigation, checkPages, copyFixture, exclusions, globex, invalidBootstrap, payloads, shellMove, shells, spa } from './rendering'
 
 async function rescan(rootDir: string, ssr: boolean) {
   const source = await readFile(join(rootDir, 'pages/account/billing.vue'), 'utf8')
@@ -39,12 +39,15 @@ for (const ssr of [true, false]) {
 
       await exclusions(ssr)
       await shells(ssr ? 'spa' : 'billing')
+      await shellMove()
       await rescan(rootDir, ssr)
       if (ssr) {
         await payloads()
         await checkPages(true)
       }
       await shells(ssr ? 'spa' : 'added')
+      await shellMove()
+      await invalidBootstrap(ssr ? spa : billing, 'development')
       expect(await control('instance')).toEqual(instance)
     }, 180_000)
   })

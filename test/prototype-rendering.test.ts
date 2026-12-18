@@ -8,57 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import { assertBuild } from './assert-build'
 import { control } from './prototype'
-import { acme, apex, billing, bootstrap, browser, cancelledNavigation, checkPages, copyFixture, exclusions, globex, payloads, shells, spa } from './rendering'
-
-async function invalidBootstrap(path: string) {
-  for (const host of [acme, globex]) {
-    const { page, setups, go, requests, issues, clear } = await browser(host)
-    try {
-      const response = await fetchWithHost(bootstrap, host)
-      expect(response.headers['cache-control']).toBe('no-store')
-      expect(response.body).not.toContain('private-plan')
-      const { tenant, tenancy } = JSON.parse(response.body)
-      const failures = [
-        null,
-        { status: 503 },
-        { status: 302, headers: { location: bootstrap } },
-        { body: '{broken', contentType: 'application/json' },
-        { json: { tenancy: null, tenant: null } },
-        { json: { tenant: null, tenancy } },
-        { json: { tenant, tenancy: { ...tenancy, state: 'apex' } } },
-        { json: { tenant, tenancy: { ...tenancy, host: host === acme ? globex : acme } } },
-        { json: { tenant, tenancy: { ...tenancy, tenantId: 'other' } } },
-        { json: { tenant: { id: tenant.id }, tenancy } },
-        { json: { tenant: { ...tenant, private: { plan: 'private-plan' } }, tenancy } },
-        { json: { tenant, tenancy: { ...tenancy, address: { domain: 'other.localhost' } } } },
-        { json: { tenant, tenancy, site: [] } },
-      ]
-      for (const failure of failures) {
-        await page.route('**/__tenancy', route => failure ? route.fulfill(failure) : route.abort(), { times: 1 })
-        await go(path)
-        expect(await page.textContent('#error')).toBe('503')
-        expect(await page.getAttribute('body', 'data-resolutions')).toBeNull()
-        expect(await page.content()).not.toContain('private-plan')
-        await clear()
-        expect(await page.textContent('#error')).toBe('503')
-        if (!failure) {
-          await clear('redirect')
-          expect(await page.textContent('#error')).toBe('503')
-        }
-        expect(await setups()).toEqual([])
-      }
-      expect(requests).toHaveLength(failures.length)
-      await go(path)
-      const name = path.split('/').pop()!
-      expect((await page.textContent('#page'))?.trim()).toBe(name + '|' + tenant.public.name)
-      expect(await setups()).toEqual(['parent', name])
-      expect(issues).toEqual([])
-    }
-    finally {
-      await page.close()
-    }
-  }
-}
+import { acme, apex, billing, bootstrap, browser, cancelledNavigation, checkPages, copyFixture, exclusions, globex, invalidBootstrap, payloads, shellMove, shells, spa } from './rendering'
 
 async function sharedPage() {
   for (const suffix of ['', '/_payload.json']) {
@@ -136,29 +86,6 @@ async function excludedErrors() {
   expect(direct.body).toBe('Not Found')
 }
 
-async function shellMove() {
-  const { page, go, requests } = await browser('shop.localhost')
-  try {
-    await control('reset')
-    const first = await fetchWithHost(bootstrap, 'shop.localhost')
-    expect(JSON.parse(first.body).tenant.id).toBe('acme')
-    expect(first.headers['cache-control']).toBe('no-store')
-    await page.route('**/__tenancy', async (route) => {
-      await control('move')
-      await route.continue()
-    }, { times: 1 })
-    const response = await go(spa)
-    expect(await response!.text()).not.toMatch(/acme-site|acme-color|private-plan/)
-    expect((await page.textContent('#page'))?.trim()).toBe('spa|GLOBEX')
-    expect(await page.getAttribute('body', 'data-site')).toBe('globex-site|')
-    expect(requests).toHaveLength(1)
-  }
-  finally {
-    await control('reset')
-    await page.close()
-  }
-}
-
 async function move() {
   const { page, setups, go, requests } = await browser('shop.localhost')
   try {
@@ -202,8 +129,7 @@ for (const ssr of [true, false]) {
       await exclusions(ssr)
       await shellMove()
       await shells(ssr ? 'spa' : 'billing')
-      if (!ssr)
-        await invalidBootstrap(billing)
+      await invalidBootstrap(ssr ? spa : billing, 'production')
     }, 180_000)
   })
 }

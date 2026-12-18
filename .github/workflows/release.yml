@@ -57,7 +57,7 @@ jobs:
         run: pnpm lint
 
       - name: Install Chromium for browser tests
-        run: pnpm exec playwright-core install --only-shell chromium
+        run: pnpm exec playwright-core install --with-deps --only-shell chromium
 
       - name: Test
         run: pnpm test:release
