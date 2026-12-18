@@ -48,7 +48,7 @@ async function checkResponses(host: string, path: string, age: number | false, r
   }
 }
 
-async function probe(inline: number | false, withBrowser = true) {
+async function probe(inline: number | false, browser: 'all' | 'inline' | 'none' = 'all') {
   const routes = [
     ['/zone/inherited', 'tenant', 71],
     ['/zone/module', 'apex', 43],
@@ -90,7 +90,7 @@ async function probe(inline: number | false, withBrowser = true) {
 
   for (const host of ['acme.localhost', 'globex.localhost', 'localhost']) {
     const apex = host === 'localhost'
-    const page = withBrowser ? await createPage() : undefined
+    const page = browser !== 'none' ? await createPage() : undefined
     const target = new URL(url('/app/'))
     target.hostname = host
     try {
@@ -98,7 +98,7 @@ async function probe(inline: number | false, withBrowser = true) {
         const admitted = scope === 'any' || (scope === 'apex') === apex
         const result = [path, scope, apex ? 'apex' : host.split('.')[0], scope !== 'any'].join('|')
         await checkResponses(host, path, age, admitted ? result : null)
-        if (!page)
+        if (!page || (browser === 'inline' && path !== '/inline-cache'))
           continue
 
         await page.goto(target.href, { waitUntil: 'hydration' })
@@ -152,7 +152,7 @@ describe('effective rules in development', async () => {
   it('rescans pages and restarts for inline rule edits', async () => {
     // Only the CLI should watch the copied fixture and write its bundle.
     await useTestContext().nuxt!.close()
-    let id = await probe(23, false)
+    let id = await probe(23, 'none')
     const file = join(rootDir, 'pages/inline-cache.vue')
     const original = await readFile(file, 'utf8')
     await writeFile(file, original.replace(inlineRule, 'swr: ('))
@@ -167,12 +167,13 @@ describe('effective rules in development', async () => {
       export default defineEventHandler(() => 'New handler')
     `)
     await expect.poll(async () => (await fetchWithHost('/app/api/rescan', 'acme.localhost')).body, { timeout: 20_000 }).toBe('New handler')
-    expect(await probe(23, false)).toBe(id)
+    expect(await probe(23, 'none')).toBe(id)
 
     for (const age of [89, false] as const) {
       await writeFile(file, original.replace(inlineRule, age ? timedSource(89) : 'cache: false'))
       await expect.poll(async () => (await rules('/inline-cache')).instance.id, { timeout: 20_000 }).not.toBe(id)
-      id = await probe(age, age === 89)
+      // Disabling caching must also remove the payload flag in the browser.
+      id = await probe(age, age === 89 ? 'all' : 'inline')
     }
     for (const key of ['tenancy', 'redirect']) {
       const badRule = key === 'tenancy' ? 'tenancy: "apex"' : 'redirect: "/"'
@@ -180,7 +181,7 @@ describe('effective rules in development', async () => {
       await expect.poll(() => getServerLogs().join('\n'), { timeout: 20_000 }).toContain(`Rejected inline ${key}`)
       expect((await rules('/inline-cache')).instance.id).toBe(id)
     }
-    expect(await probe(false, false)).toBe(id)
+    expect(await probe(false, 'none')).toBe(id)
     expect(getServerLogs().join('\n')).not.toContain('unhandledRejection')
   }, 120_000)
 })

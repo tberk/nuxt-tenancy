@@ -346,14 +346,15 @@ describe('tenant context and lifecycle', async () => {
     })
   })
 
-  it.each(['acme.localhost', 'acme.test'])('serves %s directly regardless of site.url', async (host) => {
+  // Hooli's SEO URL points to Globex. Both hosts must still serve their own tenant.
+  it.each(['acme.localhost', 'acme.test', 'hooli.localhost', 'globex.localhost'])('serves %s directly regardless of site.url', async (host) => {
     for (const method of ['GET', 'HEAD'] as const) {
       const res = await fetchWithHost('/about?tab=1', host, { method, headers: html })
       expect(res.status).toBe(200)
       expect(res.headers.location).toBeUndefined()
       expect(String(res.headers.vary)).not.toMatch(/\baccept\b(?!-)/i)
       if (method === 'GET')
-        expect(res.body).toContain(host.split('.')[0])
+        expect(res.body).toMatch(new RegExp(`<p id="tenant">\\s*${host.split('.')[0]}\\s*</p>`))
     }
     for (const path of ['/api/apex-only', '/api/missing']) {
       const page = await fetchWithHost(path, host, { headers: html })

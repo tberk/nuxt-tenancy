@@ -332,23 +332,23 @@ describe('the DevTools tab', async () => {
      * Opens the Tenancy tab in DevTools on the page that is loaded. The dock
      * takes the switch once its connection is up. Its first one opens the
      * panel with the tab loaded behind the overview of DevTools, whose own
-     * client can take the panel back while it loads. So the dock is asked
-     * until the tab is on screen, and still is a moment later.
+     * client can take the panel back while it loads. Retry the switch until
+     * the frame stays active and its navigation can receive a click.
      */
     async function openTabOn(page: Awaited<ReturnType<typeof createPage>>) {
       await page.waitForFunction(() => (window as HubWindow).__DEVFRAME_HUB_CLIENT_CONTEXT__?.docks.entries.some(entry => entry.id === 'nuxt-tenancy'))
-      const onScreen = async () => await page.locator(TAB).count() === 1
-        && await page.locator(TAB).evaluate(frame => getComputedStyle(frame).pointerEvents !== 'none')
+      const tab = page.frameLocator(TAB)
+      const onScreen = () => page.locator(TAB).evaluateAll(frames =>
+        frames.length === 1 && getComputedStyle(frames[0]!).pointerEvents !== 'none')
       await expect.poll(async () => {
         if (!await onScreen())
           await page.evaluate(() => (window as HubWindow).__DEVFRAME_HUB_CLIENT_CONTEXT__!.docks.switchEntry('nuxt-tenancy'))
         if (!await onScreen())
           return false
-        await page.waitForTimeout(250)
+        await page.waitForTimeout(500)
+        await tab.locator('[data-testid="view-tenants"]').click({ trial: true, timeout: 1000 })
         return onScreen()
       }, { timeout: 20_000, interval: 200 }).toBe(true)
-      const tab = page.frameLocator(TAB)
-      await tab.locator('header nav').waitFor()
       return tab
     }
 
@@ -642,12 +642,17 @@ describe('the DevTools tab', async () => {
 
       it('keeps the first segment on the apex even when it names another tenant', async () => {
         const { page, tab } = await openTenants('/globex/settings', 'acme.localhost')
-        expect(await tab.locator('[data-testid="tenants-path"]').textContent()).toContain('/globex/settings')
-        const apex = way(tab, '', 'localhost')
-        await apex.click()
-        await page.waitForURL(url => url.hostname === 'localhost' && url.pathname === '/globex/settings')
-        expect(await shownTenant(page)).toBe('none')
-        await page.close()
+        try {
+          expect(await tab.locator('[data-testid="tenants-path"]').textContent()).toContain('/globex/settings')
+          const apex = way(tab, '', 'localhost')
+          const target = urlWithHost('/globex/settings', 'localhost')
+          await apex.click({ timeout: 5000 })
+          await page.waitForURL(target, { waitUntil: 'commit', timeout: 5000 })
+          expect(await shownTenant(page)).toBe('none')
+        }
+        finally {
+          await page.close()
+        }
       })
 
       it('opens a host typed in the field, and says what is not one', async () => {
