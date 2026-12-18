@@ -120,11 +120,14 @@ describe('lookup resolver', async () => {
     expect((await calls())['broken.test']).toBe(before)
   })
 
-  it('sanitizes lookup errors from URL checks', async () => {
+  it('builds trusted links without lookup and checks every expansion against the directory', async () => {
+    const before = await calls()
     const response = await fetchWithHost('/api/link', 'acme.localhost')
-    expect(response.status).toBe(500)
-    expect(response.headers.location).toBeUndefined()
-    expect(response.body).not.toContain('private database diagnostic')
+    expect(response.status).toBe(200)
+    expect(JSON.parse(response.body)).toEqual([
+      'https://broken.test/', null, null, null, null, null, null, 'https://fixed.test/', null,
+    ])
+    expect(await calls()).toEqual(before)
   })
 
   it('keeps concurrent tenant snapshots immutable on fresh and cached reads', async () => {

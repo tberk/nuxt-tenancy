@@ -9,8 +9,9 @@ import recorder from '#nuxt-tenancy/recorder'
 import { normalizeHost, requestProtocol } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getScopePath, isInScope } from '../shared/scope'
+import { admitCaller } from './admission'
 import { openRouteCache } from './cache'
-import { admitCaller, consumeBinding } from './fetch'
+import { consumeBinding } from './fetch'
 import { reportServerError } from './diagnostics'
 import { applyFallbackSiteConfig, applyTenantSiteConfig } from './site-config'
 import { getOptions } from './options'
@@ -19,7 +20,7 @@ import type { Resolved } from './resolver'
 
 // Terminate in middleware. Throwing would render Nuxt's error page.
 function stop(event: RequestEvent, status: 404 | 500): Response {
-  nitro.markNoStore?.(event)
+  nitro.markNoStore(event)
   return new Response(status === 404 ? 'Not Found' : 'Tenant Resolution Failed', {
     status,
     headers: { 'cache-control': 'no-store' },
@@ -141,7 +142,7 @@ export default defineEventHandler(async (event) => {
   // without repeating admission or retrying a failed application hook.
   const bootstrap = path === TENANCY_ENDPOINT
   if (bootstrap)
-    nitro.markNoStore?.(event)
+    nitro.markNoStore(event)
   const rule = matchRouteRules(getScopePath(path), nitro.requestMethod(event))
   if (!isErrorPage) {
     if (tenancy.state === 'unknown' && (options.unknownHost === '404' || tenancy.reason === 'malformed-host')) {
@@ -174,7 +175,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (!isErrorPage) {
-    if (url && tenancy.state !== 'unknown') {
+    if (url) {
       const scheme = requestProtocol(event.req.headers, options, url.protocol === 'https:' ? 'https' : 'http')
       if (scheme)
         admitCaller(event, result, scheme)

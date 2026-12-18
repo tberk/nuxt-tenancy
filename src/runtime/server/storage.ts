@@ -3,8 +3,7 @@ import { hash } from 'ohash'
 import nitro from '#nuxt-tenancy/nitro'
 import { toKeySegment } from '../shared/keys'
 import type { Tenant } from '../shared/types'
-import type { TenancyEvent } from './context'
-import type { TenantCachedFunctionOptions, TenantStorage, TenantStorageValue } from './types'
+import type { TenancyEvent, TenantCachedFunctionOptions, TenantStorage, TenantStorageValue } from './types'
 import { getTenant, requireTenant } from './context'
 
 /** Whether a value is a request event rather than an argument of the app's own. */

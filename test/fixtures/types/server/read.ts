@@ -1,4 +1,4 @@
-import type { HostMatch, Tenant, TenantFetchOptions, TenantLookupResult, TenantRecordInput } from '#tenancy'
+import type { HostMatch, Tenant, TenantFetchOptions, TenantLookupResult, TenantRecordInput, TenantUrlOptions } from '#tenancy'
 import type { RequestEvent } from 'nuxt/server'
 
 declare const event: RequestEvent
@@ -71,18 +71,28 @@ runWithTenant(tenant, () => requireTenant().private.plan)
 runWithTenant(row, () => requireTenant().public.name)
 runWithTenant(configured, () => requireTenant().public.name)
 runWithTenant({ ...row, primary }, () => requireTenant().primary)
+const options: TenantUrlOptions = { event, rootDomain: 'localhost', path: '/catalog' }
+const link: string | null = getTenantUrl('globex', options)
+const jobLink: string | null = getTenantUrl('globex')
+const verified: Promise<string | null> = getVerifiedPrimaryUrl(event, { path: '/catalog' })
+void [link, jobLink, verified]
+// @ts-expect-error the event belongs in the options
 getTenantUrl('globex', event)
-getTenantUrl(tenant, event)
-getTenantUrl(configured, event)
-getTenantUrl({ ...row, primary }, event)
+// @ts-expect-error choose an explicit path
+getVerifiedPrimaryUrl(event)
+// @ts-expect-error the caller cannot select a root
+getVerifiedPrimaryUrl(event, { path: '/', rootDomain: 'localhost' })
+getTenantUrl(tenant, { event })
+getTenantUrl(configured, { event })
+getTenantUrl({ ...row, primary }, { event })
 // @ts-expect-error a job cannot mix configured addresses and a lookup primary
 runWithTenant({ ...configured, primary }, () => {})
 // @ts-expect-error a link cannot mix configured addresses and a lookup primary
-getTenantUrl({ ...configured, primary }, event)
+getTenantUrl({ ...configured, primary }, { event })
 // @ts-expect-error a lookup primary does not replace required tenant data
-getTenantUrl({ id: 'other', primary, private: row.private }, event)
+getTenantUrl({ id: 'other', primary, private: row.private }, { event })
 // @ts-expect-error a record without the required data is not an ID reference
-getTenantUrl({ id: 'globex' }, event)
+getTenantUrl({ id: 'globex' }, { event })
 // @ts-expect-error a job given a record needs the private data too
 runWithTenant({ id: 'other', public: row.public, primary }, () => {})
 

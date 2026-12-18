@@ -1,4 +1,4 @@
 export default defineEventHandler((event) => {
-  const root = getQuery(event).root as string
-  return Promise.all(['acme', 'globex'].map(id => getTenantUrl(id, event, root)))
+  const rootDomain = getQuery(event).root as string
+  return ['acme', 'globex'].map(id => getTenantUrl({ id, primary: { subdomain: id } }, { event, rootDomain }))
 })

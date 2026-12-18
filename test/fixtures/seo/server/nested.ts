@@ -6,7 +6,8 @@ import { isInScope, stripBase } from '../../../../src/runtime/shared/scope'
 import { callTenancyHook, resolveRequest } from '../../../../src/runtime/server/resolver'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { partition } from './partition'
-import { admitCaller, consumeBinding } from '../../../../src/runtime/server/fetch'
+import { admitCaller } from '../../../../src/runtime/server/admission'
+import { consumeBinding } from '../../../../src/runtime/server/fetch'
 import { trace } from './state'
 
 // The remaining SEO probes still substitute admission to try their own

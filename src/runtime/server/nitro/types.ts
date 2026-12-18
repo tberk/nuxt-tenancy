@@ -38,7 +38,7 @@ export interface NitroRuntime {
   /** Stage a public variant before application middleware can return a Response. */
   stageVary?: (event: RequestEvent) => void
   /** Preserve no-store when route headers are applied after middleware. */
-  markNoStore?: (event: RequestEvent) => void
+  markNoStore: (event: Pick<RequestEvent, 'context'>) => void
   /** A fresh dispatch context and its receiving side, before app middleware. */
   fetch: (path: string, init: RequestInit, context: Record<symbol, object>, origin: { scheme: Protocol, authority: string }) => Promise<Response>
   carrier: (event: RequestEvent) => object | undefined

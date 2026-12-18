@@ -32,4 +32,4 @@ export type {
 export type { HostMatch } from './shared/resolve'
 export type { TenancyOverridden, TenancyResolvedContext, TenancyState, TenancyUnknownContext } from './shared/types'
 export type { TenantCacheStats, TenantCacheTarget, TenantLookupResult, TenantResolverCacheOptions, TenantResolverDefinition } from './server/lookup'
-export type { TenantCachedFunctionOptions, TenantFetchOptions, TenantStorage, TenantStorageValue } from './server/types'
+export type { TenantCachedFunctionOptions, TenantFetchOptions, TenantStorage, TenantStorageValue, TenantUrlOptions } from './server/types'

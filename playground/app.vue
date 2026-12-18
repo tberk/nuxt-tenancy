@@ -70,6 +70,12 @@ const pages = [
         <a :href="hostLink('initech.localhost')">Unknown tenant (initech.localhost)</a>
       </li>
     </ul>
+    <h2>Primary host</h2>
+    <p>
+      Open <a :href="hostLink('shop.localhost')">Acme’s alias</a> and visit Settings help.
+      Reload that page to try the redirect to Acme’s primary host.
+      <a :href="base + '/api/tenant'">View the tenant and its help link as JSON</a>.
+    </p>
     <h2>Through the development override</h2>
     <p>
       An unknown host gets a plain 404. Open <code>{{ base }}/__tenancy/override?clear</code>

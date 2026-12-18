@@ -3,7 +3,7 @@ import { normalizeTenant, resolveOptions, TenancyConfigError } from '../shared/o
 import { normalizeHost, parseAuthority } from '../shared/host'
 import { deepFreeze, matchDirectory } from '../shared/resolve'
 import type { HostMatch } from '../shared/resolve'
-import type { BareTenantId, LookupTenantInput, ResolvedTenancyOptions, Tenant } from '../shared/types'
+import type { BareTenantId, LookupTenantInput, ResolvedTenancyOptions, Tenant, TenantAddress } from '../shared/types'
 
 /** One host's owner, or an explicit miss. A lookup can name a single primary. */
 export type TenantLookupResult = BareTenantId | LookupTenantInput | null
@@ -139,6 +139,8 @@ export interface TenantLookup {
    * `report` is told where the answer came from, before the promise settles.
    */
   lookup: (address: HostMatch, report?: (source: TenantLookupSource) => void) => Promise<LookedUpTenant | null>
+  /** An independent read that cannot consume or publish a cached or pending answer. */
+  fresh: (address: HostMatch) => Promise<LookedUpTenant | null>
   /**
    * Drop matching answers and detach affected pending calls on this instance.
    */
@@ -219,9 +221,9 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     entries.set(key, { value, expires: now() + maxAge * 1000 })
   }
 
-  function lookup(address: HostMatch, report?: (source: TenantLookupSource) => void): Promise<LookedUpTenant | null> {
+  function lookup(address: HostMatch, report?: (source: TenantLookupSource) => void, reuse = enabled): Promise<LookedUpTenant | null> {
     const key = address.host
-    if (enabled) {
+    if (reuse) {
       const entry = read(key)
       if (entry) {
         lookups.memory++
@@ -235,11 +237,11 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
         report?.('shared')
         return shared
       }
-      if (active >= cache.maxPending) {
-        lookups.rejected++
-        report?.('rejected')
-        return Promise.reject(new Error('[nuxt-tenancy] Tenant lookup concurrency limit reached. Check cache.maxPending.'))
-      }
+    }
+    if (enabled && active >= cache.maxPending) {
+      lookups.rejected++
+      report?.('rejected')
+      return Promise.reject(new Error('[nuxt-tenancy] Tenant lookup concurrency limit reached. Check cache.maxPending.'))
     }
 
     const input = Object.freeze({ host: key, rootDomain: address.rootDomain, subdomain: address.subdomain })
@@ -250,7 +252,7 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
         const value = toTenant(await definition.resolve(input), key, directory)
         lookups.resolver++
         // Only the call still registered for this host may publish its answer.
-        if (enabled && pending.get(key) === current)
+        if (reuse && pending.get(key) === current)
           write(key, value)
         return value
       }
@@ -260,11 +262,11 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
       }
       finally {
         active--
-        if (enabled && pending.get(key) === current)
+        if (reuse && pending.get(key) === current)
           pending.delete(key)
       }
     })
-    if (enabled)
+    if (reuse)
       pending.set(key, current)
     report?.('resolver')
     return current
@@ -295,6 +297,7 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
 
   return {
     lookup,
+    fresh: address => lookup(address, undefined, false),
     invalidate,
     clear,
     get size() {
@@ -356,11 +359,15 @@ function toTenant(result: unknown, host: string, directory: ResolvedTenancyOptio
 
   if (!tenant.primary)
     return deepFreeze({ ...tenant, primary: { domain: host } })
-  const { primary } = tenant
+  if (!availablePrimary(tenant.primary, directory))
+    throw new TypeError('[nuxt-tenancy] The resolver returned an unavailable primary. Check every expansion against the configured hosts and roots.')
+  return deepFreeze(tenant)
+}
+
+/** A relative primary claims the label under every root, even for a link to just one. */
+export function availablePrimary(primary: TenantAddress, directory: ResolvedTenancyOptions): boolean {
   const hosts = primary.domain !== undefined
     ? [primary.domain]
     : directory.rootDomains.map(root => `${primary.subdomain}.${root}`)
-  if (!hosts.length || hosts.some(name => parseAuthority(name)?.host !== name || matchDirectory(name, directory).state !== 'unknown'))
-    throw new TypeError('[nuxt-tenancy] The resolver returned an unavailable primary. Check every expansion against the configured hosts and roots.')
-  return deepFreeze(tenant)
+  return hosts.length > 0 && hosts.every(name => parseAuthority(name)?.host === name && matchDirectory(name, directory).state === 'unknown')
 }

@@ -16,7 +16,7 @@ const swr = defineNuxtModule({
 })
 
 export default defineNuxtConfig({
-  modules: [NuxtTenancy, [admission, { handler: './server/entry' }], swr],
+  modules: [NuxtTenancy, admission, swr],
   app: { baseURL: '/app/' },
   routeRules: {
     '/featured': { tenancy: 'tenant' },
@@ -27,6 +27,8 @@ export default defineNuxtConfig({
   vite: { server: { allowedHosts: ['alias.test', 'unknown.test'] } },
   tenancy: {
     rootDomains: roots,
+    trustForwardedHost: true,
+    trustForwardedProto: true,
     tenants,
     reservedSubdomains: ['admin'],
     ignorePaths: ['/api/control'],

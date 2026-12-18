@@ -57,9 +57,9 @@ async function freshVerification(admitted: string[]) {
   const verified = [...admitted, 'verify', ...reads]
   await configure({ clear: true, rows: { [shop]: 'failure' } })
   const failed = await request()
-  stayed(failed, 503)
+  stayed(failed, 500)
   expect(failed.headers['cache-control']).toBe('no-store')
-  expect(failed.body).toBe('Resolution failed')
+  expect(failed.body).toBe('Tenant Resolution Failed')
   await check('lookup:' + shop)
   await configure({ rows: { ...directory, [acme]: null } })
   stayed(await request(acme, '/api/live'), 404)
@@ -97,7 +97,7 @@ async function freshVerification(admitted: string[]) {
   ]) {
     await configure({ rows: { ...directory, ...change } })
     rejected(await request())
-    await check(...verified)
+    await check(...admitted, 'verify', ...(shop in change ? [reads[0]] : reads))
   }
 
   // A coordinated move to a new owner still cannot redirect an event
@@ -105,7 +105,7 @@ async function freshVerification(admitted: string[]) {
   const movedRows = { [shop]: { id: 'globex', primary: { domain: globex } } }
   await configure({ rows: { ...directory, ...movedRows } })
   rejected(await request())
-  await check(...verified)
+  await check(...admitted, 'verify', reads[0])
   await configure({ clear: true })
   moved(await request(), 'http://globex.localhost/app/catalog')
   await check('lookup:' + shop, ...admitted, 'verify', 'lookup:' + shop, 'lookup:' + globex)
@@ -148,7 +148,7 @@ async function pendingVerification(admitted: string[]) {
       expect(result, 'verification waited for ordinary lookups').not.toBeNull()
       rejected(result!)
       expect(await control('waiting')).toEqual([acme, shop])
-      await check(...reads)
+      await check(...(changed === shop ? [reads[0]] : reads))
     }
     finally {
       await configure({ release: ['policy', shop, acme] })
@@ -170,20 +170,26 @@ async function unsafeDestinations(admitted: string[]) {
   ]) {
     await configure({ clear: true, rows: { [shop]: { id: 'acme', primary } } })
     const result = await request()
-    stayed(result, 503)
-    expect(result.body).toBe('Resolution failed')
+    stayed(result, 500)
+    expect(result.body).toBe('Tenant Resolution Failed')
     expect(result.headers['cache-control']).toBe('no-store')
     await check('lookup:' + shop)
   }
   await configure({ clear: true, rows: { [shop]: { ...row, id: 'north' } } })
-  stayed(await request(), 503)
+  stayed(await request(), 500)
   await check('lookup:' + shop)
-  for (const path of ['//other.test', 'https://other.test', '/\\other.test', '/../outside', '/%2e%2e/outside', '/x\nLocation: bad']) {
+  for (const path of ['//other.test', 'https://other.test', '/\\other.test', '/../outside', '/%2e%2e/outside', '/x\nLocation: bad', '/%252e%252e/outside', '/a?x=%0d', '/catalog#private', '/a/.. ']) {
     await configure({ policy: { path } })
     rejected(await request('old.localhost'))
     await check(...admitted, 'verify')
   }
-  await configure({ policy: { path: null } })
+  await configure({ clear: true, rows: { ...directory, [acme]: 'failure' }, policy: { path: null } })
+  for (const accept of ['application/json', 'text/html']) {
+    const error = await request(shop, '/api/verify', 'GET', { accept })
+    stayed(error, 503)
+    expect(error.body).not.toContain('private resolver diagnostic')
+    expect(error.headers['cache-control']).toContain('no-store')
+  }
 }
 
 async function check(...expected: string[]) {
@@ -245,6 +251,21 @@ async function probe(phase: string) {
     moved(await request(alias, '/catalog?sort=new&secret=private'), target + '/app/catalog?sort=new')
     await check(...admitted, 'verify')
   }
+
+  const headers = { 'x-forwarded-host': 'evil.test, SHOP.localhost.:08443', 'x-forwarded-proto': 'https' }
+  const links = await request('localhost', '/api/links', 'GET', headers)
+  stayed(links)
+  expect(JSON.parse(links.body)).toEqual({
+    local: 'https://acme.localhost:8443/app/catalog?sort=new#offers',
+    exact: 'https://south.test/app/',
+    explicit: 'https://north.example.test/app/',
+    invalid: null,
+    ambiguous: null,
+    job: 'https://north.localhost/app/reports',
+  })
+  await check(reads[0], ...admitted)
+  moved(await request('localhost', '/catalog?secret=private', 'GET', headers), 'https://acme.localhost:8443/app/catalog')
+  await check(...verified)
 
   await warmCache(phase, admitted)
   stayed(await request('admin.localhost', '/featured'), 404)
@@ -316,8 +337,8 @@ for (const dev of [false, true]) {
           filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
         })
       }
-      for (const file of ['server/partition.ts', 'server/plugins/observe-key.ts'])
-        await cp(join(fixture, '../isolation', file), join(rootDir, file))
+      const observer = 'server/plugins/observe-key.ts'
+      await cp(join(fixture, '../isolation', observer), join(rootDir, observer))
       await mkdir(join(rootDir, 'public'))
       await mkdir(join(rootDir, 'server/public'))
     })

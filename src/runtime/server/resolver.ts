@@ -30,6 +30,16 @@ function getLookup(directory = getOptions()): TenantLookup {
   return lookup
 }
 
+/** Recheck one owner without invoking request hooks or sharing ordinary lookups. */
+export async function freshOwner(host: string, directory: ResolvedTenancyOptions) {
+  const result = matchDirectory(host, directory)
+  if (result.state === 'tenant')
+    return result.tenant
+  if (result.state !== 'unknown' || !tenantResolver)
+    return null
+  return getLookup(directory).fresh(result.match)
+}
+
 /**
  * Drop the lookup resolver's cached answers for a tenant id, or for a host
  * so the next request asks the resolver again. Call it

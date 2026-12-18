@@ -1,14 +1,9 @@
 import { createError } from 'nuxt/server'
-import type { RequestEventContext } from 'nuxt/server'
 import { getTenantList } from '../shared/resolve'
 import type { Tenancy, Tenant } from '../shared/types'
 import { getOptions } from './options'
 import { getContextTenant } from './tenant-context'
-
-/** Any server event: the `nuxt/server` event, or an h3 event on Nitro v2. */
-export interface TenancyEvent {
-  context: RequestEventContext
-}
+import type { TenancyEvent } from './types'
 
 /**
  * The tenant of the request, or `null` on apex and reserved hosts, for an unknown host in

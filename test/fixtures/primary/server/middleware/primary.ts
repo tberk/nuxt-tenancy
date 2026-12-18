@@ -1,7 +1,6 @@
 import { defineEventHandler, sendRedirect } from 'nuxt/server'
 import { trace } from '../state'
 import { checkpoint, policy } from '../tenancy'
-import { getVerifiedPrimaryUrl } from '../verify'
 
 export default defineEventHandler(async (event) => {
   const { method, url } = event.req

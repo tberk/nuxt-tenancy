@@ -5,27 +5,13 @@ import nitro from '#nuxt-tenancy/nitro'
 import targets, { baseURL } from '#nuxt-tenancy/targets'
 import { isPlainObject } from '../shared/directory'
 import { isIgnoredPath } from '../shared/paths'
-import type { Protocol } from '../shared/host'
-import type { TenancyEvent } from './context'
+import { getAdmission } from './admission'
+import type { Snapshot } from './admission'
 import { getOptions } from './options'
 import { getHeaders } from './resolver'
 import type { Resolved } from './resolver'
 import { withoutTenant } from './tenant-context'
-import type { TenantFetchOptions } from './types'
-
-interface Snapshot {
-  result: Resolved
-  authority: string
-  scheme: Protocol
-}
-
-const admitted = new WeakMap<object, Snapshot>()
-
-// Context identity survives Nuxt's event wrappers, but not a shallow copy.
-export function admitCaller(event: RequestEvent, result: Resolved, scheme: Protocol) {
-  if (result.rawHost && result.tenancy.state !== 'unknown')
-    admitted.set(event.context, { result, authority: result.rawHost, scheme })
-}
+import type { TenancyEvent, TenantFetchOptions } from './types'
 
 interface Binding {
   proof: object
@@ -86,8 +72,8 @@ function validateInit(init: TenantFetchOptions) {
  * responses. Set `forwardHeaders: false` to omit inherited credentials.
  */
 export async function tenantFetch(event: TenancyEvent, path: string, init: TenantFetchOptions = {}): Promise<Response> {
-  const snapshot = admitted.get(event.context)
-  if (!snapshot)
+  const snapshot = getAdmission(event)
+  if (!snapshot || snapshot.result.tenancy.state === 'unknown')
     throw new TypeError('[nuxt-tenancy] tenantFetch() requires an admitted tenant, apex or reserved request.')
   const base = useRuntimeConfig().app.baseURL
   if (typeof path !== 'string' || base !== baseURL || !/^\/(?:[\w-]+\/)*[\w-]*$/.test(base))
