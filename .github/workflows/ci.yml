@@ -15,6 +15,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  NUXT_TELEMETRY_DISABLED: '1'
+
 jobs:
   lint:
     runs-on: ubuntu-24.04
@@ -32,8 +35,11 @@ jobs:
       - name: Typecheck
         run: pnpm test:types
 
+      - name: Unit and component tests
+        run: pnpm test --project unit --project nuxt
+
   test:
-    name: test (Nuxt ${{ matrix.nuxt }}, Nitro ${{ matrix.nitro }}, ${{ matrix.suite }})
+    name: test (Nuxt ${{ matrix.nuxt }}, Nitro ${{ matrix.nitro }}, ${{ matrix.shard }})
     runs-on: ubuntu-24.04
 
     strategy:
@@ -42,9 +48,7 @@ jobs:
         # The minimum and current Nuxt 4 releases still coincide.
         nuxt: ['4.7.1']
         nitro: ['2.14.0', '3.0.261211-rc']
-        # The inspector keeps a dev server open while the other DevTools
-        # suites start the same fixture with different module settings.
-        suite: [inspector, 1/2, 2/2]
+        shard: ['1/2', '2/2']
 
     env:
       EXPECTED_NUXT_VERSION: ${{ matrix.nuxt }}
@@ -68,31 +72,28 @@ jobs:
         run: node -p "'version=' + require('playwright-core/package.json').version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
 
       # The hosted Ubuntu runner already has the system libraries. Only the
-      # headless shell is used, and Playwright skips an existing installation.
+      # headless shell is used.
       - name: Install Chromium for browser tests
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         timeout-minutes: 3
         run: pnpm exec playwright-core install --only-shell chromium
 
-      - name: Test the DevTools inspector
-        if: matrix.suite == 'inspector'
-        run: pnpm test test/devtools.test.ts
+      - name: Integration tests
+        run: pnpm test --project e2e --shard=${{ matrix.shard }}
 
-      - name: Test the remaining suites
-        if: matrix.suite != 'inspector'
-        run: pnpm test --exclude test/devtools.test.ts --shard=${{ matrix.suite }}
-
-      # Build once per Nuxt and Nitro pair.
+      # Build once per Nuxt and Nitro pair on the lighter shard.
       - name: Build module
-        if: matrix.suite == '1/2'
+        if: matrix.shard == '2/2'
         run: pnpm prepack
 
       - name: Build playground
-        if: matrix.suite == '1/2'
+        if: matrix.shard == '2/2'
         run: |
           pnpm dev:build
           node test/assert-build.ts

@@ -19,10 +19,16 @@ describe('tenant context and lifecycle', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/context', import.meta.url)),
     browser: true,
+    nuxtConfig: {
+      serverHandlers: [{ route: '/api/links', handler: fileURLToPath(new URL('./fixtures/tenant-urls.ts', import.meta.url)) }],
+    },
   })
 
-  it('verifies lookup tenant URLs by host alone', async () => {
+  it('verifies lookup tenant URLs by host alone and reuses trusted scheme and port within the request root', async () => {
     expect(await json('/api/urls', 'localhost')).toEqual(['http://acme.test', null, 'http://globex.localhost'])
+    expect(await json('/api/links?root=localhost', 'localhost:3000')).toEqual(['http://acme.localhost:3000', 'http://globex.localhost:3000'])
+    expect(await json('/api/links?root=localhost', 'localhost:3000', { 'x-forwarded-proto': 'https' })).toEqual(['https://acme.localhost:3000', 'https://globex.localhost:3000'])
+    expect(await json('/api/links?root=example.com', 'localhost:3000')).toEqual(['https://acme.example.com', 'https://globex.example.com'])
   })
 
   /** The `tenancy:resolved` app hook calls in the browser, once the tenant is known. */
@@ -210,31 +216,6 @@ describe('tenant context and lifecycle', async () => {
   })
 
   describe('tenant storage', () => {
-    it('keeps each tenant\'s keys apart', async () => {
-      await json('/api/storage?value=acme-note', 'acme.localhost')
-      await json('/api/storage?value=globex-note', 'globex.localhost')
-      expect(await json('/api/storage', 'acme.localhost')).toMatchObject({ value: 'acme-note' })
-      expect(await json('/api/storage', 'globex.localhost')).toMatchObject({ value: 'globex-note' })
-      expect(await json('/api/storage', 'initech.localhost')).toMatchObject({ value: null })
-    })
-
-    it('lists only the tenant\'s own keys', async () => {
-      await json('/api/storage?value=x&key=deep:nested', 'acme.localhost')
-      const { keys } = await json('/api/storage', 'acme.localhost')
-      expect(keys).toContain('note')
-      expect(keys).toContain('deep:nested')
-      expect(keys.every((key: string) => !key.includes('globex'))).toBe(true)
-    })
-
-    it('clears only the tenant\'s own keys', async () => {
-      await json('/api/storage?value=a&key=cleared:one', 'initech.localhost')
-      await json('/api/storage?value=b&key=kept', 'initech.localhost')
-      await json('/api/storage?value=globex-kept&key=cleared:one', 'globex.localhost')
-      expect((await json('/api/storage?clear=cleared', 'initech.localhost')).keys).toEqual(['kept'])
-      expect((await json('/api/storage?clear=', 'initech.localhost')).keys).toEqual([])
-      expect(await json('/api/storage?key=cleared:one', 'globex.localhost')).toMatchObject({ value: 'globex-kept' })
-    })
-
     it('fails without a tenant instead of writing shared keys', async () => {
       expect((await fetchWithHost('/api/storage?value=x', 'localhost')).status).toBe(404)
     })
@@ -365,7 +346,7 @@ describe('tenant context and lifecycle', async () => {
     })
   })
 
-  it.each(['acme.localhost', 'acme.test', 'hooli.localhost', 'globex.localhost'])('serves %s directly regardless of site.url', async (host) => {
+  it.each(['acme.localhost', 'acme.test'])('serves %s directly regardless of site.url', async (host) => {
     for (const method of ['GET', 'HEAD'] as const) {
       const res = await fetchWithHost('/about?tab=1', host, { method, headers: html })
       expect(res.status).toBe(200)

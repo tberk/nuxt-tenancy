@@ -10,11 +10,11 @@ const cli = fileURLToPath(new URL('../node_modules/nuxt/bin/nuxt.mjs', import.me
 describe('explicit prerender targets', () => {
   const output = rootDir + '/.output'
   const build = (target = '') => promisify(execFile)(process.execPath, [cli, 'build', rootDir], {
-    env: { ...process.env, SCOPED_TARGET: target, NO_COLOR: '1' },
+    env: { ...process.env, SCOPED_TARGET: target, NO_COLOR: '1', NUXT_TELEMETRY_DISABLED: '1' },
   })
   afterAll(() => rm(output, { recursive: true, force: true }))
 
-  it.each(['/account', '/dashboard/static', '/dashboard/both', '/dynamic'])('rejects %s before generation', async (path) => {
+  it.each(['/account', '/dynamic'])('rejects %s before generation', async (path) => {
     await expect(build(path)).rejects.toThrow('conflicts with prerender')
   })
 

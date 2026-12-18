@@ -24,7 +24,7 @@ pnpm test:types
 pnpm test
 ```
 
-Use `pnpm test:watch` during development. To run one Vitest project, use `pnpm test --project node` for unit and integration tests or `pnpm test --project nuxt` for component tests.
+Use `pnpm test:watch` during development. To run one Vitest project, use `pnpm test --project unit` for unit tests, `pnpm test --project e2e` for integration tests, or `pnpm test --project nuxt` for component tests. Unmigrated 0.7 prototype harnesses run on demand with `pnpm test:prototypes`.
 
 [CI](./.github/workflows/ci.yml) tests the minimum and current Nuxt 4 releases with Nitro v2 and v3 on Node. Both Nuxt versions are currently 4.7.1. The frozen lockfile supplies both builders. The basic fixture and playground check the versions used in the production build.
 

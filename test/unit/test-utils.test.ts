@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { urlWithHost } from '../../src/runtime/test-utils/e2e'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { setTestContext } from '@nuxt/test-utils/e2e'
+import { fetchWithHost, urlWithHost } from '../../src/runtime/test-utils/e2e'
 import { createMockState } from '../../src/runtime/test-utils/state'
 
 describe('createMockState', () => {
@@ -106,7 +109,73 @@ describe('createMockState', () => {
   })
 })
 
-describe('urlWithHost', () => {
+describe('e2e helpers', () => {
+  let server: ReturnType<typeof createServer>
+  let port: number
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      if (req.url === '/moved') {
+        res.writeHead(302, { Location: '/' })
+        res.end()
+        return
+      }
+      if (req.url === '/missing') {
+        res.writeHead(404, { 'Content-Type': 'text/plain' })
+        res.end('Not Found')
+        return
+      }
+      let body = ''
+      req.setEncoding('utf8')
+      req.on('data', chunk => (body += chunk))
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({
+          method: req.method,
+          host: req.headers.host ?? null,
+          custom: req.headers['x-custom'] ?? null,
+          body: body || null,
+        }))
+      })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    port = (server.address() as AddressInfo).port
+    setTestContext({ options: {} as never, url: `http://127.0.0.1:${port}/`, serverLogs: [] })
+  })
+
+  afterAll(async () => {
+    setTestContext(undefined as never)
+    await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()))
+  })
+
+  it('sends the method, headers, body and host over any Host header in options', async () => {
+    const res = await fetchWithHost('/echo', 'acme.localhost', {
+      method: 'POST',
+      headers: { 'Host': 'globex.localhost', 'x-custom': 'yes', 'content-type': 'text/plain' },
+      body: 'hello',
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers['content-type']).toBe('application/json')
+    expect(JSON.parse(res.body)).toEqual({ method: 'POST', host: 'acme.localhost', custom: 'yes', body: 'hello' })
+  })
+
+  it('answers 404 without throwing and does not follow redirects', async () => {
+    const missing = await fetchWithHost('/missing', 'initech.localhost')
+    expect(missing.status).toBe(404)
+    expect(missing.body).toBe('Not Found')
+
+    const moved = await fetchWithHost('/moved', 'acme.localhost')
+    expect(moved.status).toBe(302)
+    expect(moved.headers.location).toBe('/')
+  })
+
+  it('keeps the server port, path and query in urlWithHost', () => {
+    const target = new URL(urlWithHost('/dashboard?tab=1', 'acme.localhost'))
+    expect(target.hostname).toBe('acme.localhost')
+    expect(target.port).toBe(String(port))
+    expect(target.pathname + target.search).toBe('/dashboard?tab=1')
+  })
+
   it('refuses a host with a port, a path or credentials', () => {
     for (const host of ['acme.localhost:3000', 'acme.localhost/x', 'user@acme.localhost', ''])
       expect(() => urlWithHost('/', host)).toThrow(TypeError)

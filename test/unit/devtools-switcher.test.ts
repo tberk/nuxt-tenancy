@@ -1,5 +1,3 @@
-// @vitest-environment happy-dom
-// The view asks the dev server from a page, so the file runs with a DOM.
 import { describe, expect, it, vi } from 'vitest'
 import { describeSwitcher, getTenantsURL, isLocalHost, joinTargetPath, loadTenants, openFreeHost, pickRootDomain } from '../../client/src/switcher'
 import type { AppLocation, SwitchModel } from '../../client/src/switcher'
