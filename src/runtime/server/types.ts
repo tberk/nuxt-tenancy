@@ -19,7 +19,7 @@ export interface TenantStorage<T extends TenantStorageValue = TenantStorageValue
 export interface TenantCachedFunctionOptions<A extends unknown[]> {
   /** Fixed storage base for this cache. @default '/cache' */
   base?: string
-  /** The name of the function in its cache keys. Defaults to the function's name. */
+  /** Fixed, unique cache name. If omitted, Nitro chooses a builder-specific default. */
   name?: string
   /** The group of its cache keys. @default 'nitro/functions' */
   group?: string

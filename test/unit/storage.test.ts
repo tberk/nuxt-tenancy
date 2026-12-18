@@ -3,7 +3,12 @@ import { defineTenantCachedFunction, tenantStorageKey, useTenantStorage } from '
 import { runWithTenant } from '../../src/runtime/server/tenant-context'
 
 const storage = vi.hoisted(() => ({ setItem: vi.fn(), getKeys: vi.fn(), getMount: vi.fn(), watch: vi.fn() }))
-vi.mock('#nuxt-tenancy/nitro', () => ({ default: { useStorage: () => storage } }))
+vi.mock('#nuxt-tenancy/nitro', () => ({
+  default: {
+    useStorage: () => storage,
+    defineCachedFunction: (_fn: unknown, options: { getKey: () => Promise<string> }) => options.getKey,
+  },
+}))
 vi.mock('../../src/runtime/server/options', () => ({ getOptions: vi.fn() }))
 vi.mock('nuxt/server', () => ({ createError: (input: unknown) => input }))
 
@@ -16,7 +21,19 @@ describe('tenant key boundaries', () => {
       })
     }
     for (const field of ['base', 'group', 'name'])
-      expect(() => defineTenantCachedFunction(() => 1, { [field]: base })).toThrow(/\[nuxt-tenancy\]/)
+      expect(() => defineTenantCachedFunction(() => 1, { [field]: base })).toThrow(`[nuxt-tenancy] defineTenantCachedFunction() "${field}"`)
+  })
+
+  it('rejects non-string custom keys before encoding them', async () => {
+    await runWithTenant({ id: 'acme' }, async () => {
+      for (const value of [undefined, null, 123, ['a']]) {
+        for (const getKey of [() => value, async () => value]) {
+          // @ts-expect-error JavaScript callers can return a non-string.
+          const cached = defineTenantCachedFunction(() => 1, { getKey })
+          await expect(cached()).rejects.toThrow('[nuxt-tenancy] defineTenantCachedFunction() getKey must return a string')
+        }
+      }
+    })
   })
 
   it.each(['', '///', '?only', '../sibling', 'entry/./key', 'hidden$'])('rejects invalid key or prefix %j before accessing storage', async (key) => {
