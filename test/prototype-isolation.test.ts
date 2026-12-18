@@ -398,29 +398,32 @@ for (const trusted of [true, false]) {
       await run('build')
     }, 60_000)
   })
-}
 
-describe('response isolation in development', async () => {
-  const rootDir = copyFixture()
-  await setup({ rootDir, dev: true, nuxtConfig: { tenancy: { trustForwardedHost: true, trustForwardedProto: true } } })
-  it('keeps the partition through a middleware rescan', async () => {
-    await useTestContext().nuxt!.close()
-    const instance = await control('instance')
-    expect(instance.id).toBeTruthy()
-    if (process.env.EXPECTED_NITRO_VERSION)
-      expect(instance.major).toBe(Number(process.env.EXPECTED_NITRO_VERSION.split('.')[0]))
-    await probe('dev')
-    await writeFile(join(rootDir, 'server/middleware/00-rescan.ts'), `
-      import { defineEventHandler } from 'nuxt/server'
-      export default defineEventHandler((event) => {
-        event.res.headers.set('x-rescan', 'yes')
-      })
-    `)
-    await expect.poll(async () => (await fetchWithHost('/app/api/live', shop)).headers['x-rescan'], { timeout: 20_000 }).toBe('yes')
-    expect(await control('instance')).toEqual(instance)
-    await checkRescanIsolation(instance.major)
-  }, 120_000)
-})
+  describe(`response isolation in development (proxy trust ${trusted})`, async () => {
+    const rootDir = copyFixture()
+    await setup({ rootDir, dev: true, nuxtConfig })
+    it('keeps the partition through a middleware rescan', async () => {
+      await useTestContext().nuxt!.close()
+      const instance = await control('instance')
+      expect(instance.id).toBeTruthy()
+      if (process.env.EXPECTED_NITRO_VERSION)
+        expect(instance.major).toBe(Number(process.env.EXPECTED_NITRO_VERSION.split('.')[0]))
+      await run('dev')
+      await writeFile(join(rootDir, 'server/middleware/00-rescan.ts'), `
+        import { defineEventHandler } from 'nuxt/server'
+        export default defineEventHandler((event) => {
+          event.res.headers.set('x-rescan', 'yes')
+        })
+      `)
+      await expect.poll(async () => (await fetchWithHost('/app/api/live', shop)).headers['x-rescan'], { timeout: 20_000 }).toBe('yes')
+      expect(await control('instance')).toEqual(instance)
+      if (trusted)
+        await checkRescanIsolation(instance.major)
+      else
+        await direct('rescan')
+    }, 120_000)
+  })
+}
 
 describe('unsupported response caches', () => {
   const rootDir = copyFixture()

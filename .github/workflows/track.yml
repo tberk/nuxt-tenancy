@@ -51,3 +51,6 @@ jobs:
         run: pnpm exec playwright-core install --only-shell chromium
 
       - run: pnpm test:release
+
+      - name: Run builder qualification probes
+        run: pnpm test:prototypes

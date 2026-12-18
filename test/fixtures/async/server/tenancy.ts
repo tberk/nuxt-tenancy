@@ -14,7 +14,7 @@ export default defineTenantResolver({
     if (arguments.length !== 1 || Object.keys(address).sort().join() !== 'host,rootDomain,subdomain')
       throw new Error('Unexpected resolver input')
     calls[host] = (calls[host] ?? 0) + 1
-    await new Promise(resolve => setTimeout(resolve, host === 'globex.test' ? 60 : 15))
+    await new Promise(resolve => setTimeout(resolve, host === 'globex.test' ? 100 : 15))
     if (host === 'broken.test')
       throw Object.assign(new Error('private database diagnostic'), { status: 302, headers: { location: 'https://other.test' } })
     if (host === 'implicit.test')
@@ -38,6 +38,6 @@ export default defineTenantResolver({
   },
   cache: {
     maxEntries: 5,
-    unknownMaxAge: 0.15,
+    unknownMaxAge: 0.5,
   },
 })

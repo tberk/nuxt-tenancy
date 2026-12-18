@@ -84,7 +84,7 @@ describe('lookup resolver', async () => {
     await fetchWithHost('/api/tenant', 'later.test')
     await fetchWithHost('/api/tenant', 'later.test')
     expect((await calls())['later.test']).toBe(1)
-    await new Promise(resolve => setTimeout(resolve, 200))
+    await new Promise(resolve => setTimeout(resolve, 600))
     await fetchWithHost('/api/tenant', 'later.test')
     expect((await calls())['later.test']).toBe(2)
   })
@@ -175,7 +175,7 @@ describe('lookup resolver', async () => {
     // A host of its own: a call of the resolver, then an answer from memory.
     await fetchWithHost('/api/tenant', 'stats.hooli.test')
     const before = await stats()
-    expect(before).toMatchObject({ maxEntries: 5, maxAge: 60, unknownMaxAge: 0.15 })
+    expect(before).toMatchObject({ maxEntries: 5, maxAge: 60, unknownMaxAge: 0.5 })
     expect(Object.keys(before).sort()).toEqual(['entries', 'lookups', 'maxAge', 'maxEntries', 'maxPending', 'pending', 'unknownMaxAge'])
     expect(Object.keys(before.lookups).sort()).toEqual(['failed', 'memory', 'rejected', 'resolver', 'shared'])
     // The suite before this one filled the cache and made the resolver fail.
