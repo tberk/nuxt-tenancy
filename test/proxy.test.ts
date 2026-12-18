@@ -35,7 +35,7 @@ describe('behind a proxy', async () => {
       for (const host of ['acme.localhost:8001', 'globex.localhost:8002']) {
         const headers = { 'x-forwarded-host': `evil.test, ${host}`, 'x-forwarded-proto': 'https' }
         const res = await fetchWithHost('/api/urls', UPSTREAM, { headers })
-        expect(JSON.parse(res.body)[1]).toBe(`http://globex.localhost:${host.split(':')[1]}`)
+        expect(JSON.parse(res.body)[1]).toBe(`http://globex.localhost:${host.split(':')[1]}/`)
       }
     })
 

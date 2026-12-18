@@ -15,10 +15,13 @@ function nodeEvent(event: unknown) {
   return ((event as { '~app'?: unknown })['~app'] ?? event) as {
     method: string
     path: string
-    node: { req: {
-      headers: Record<string, string | string[] | undefined>
-      __unenv__?: { nuxt?: { '~rendering-error'?: boolean } }
-    } }
+    node: {
+      res: { setHeader: (name: string, value: string) => void }
+      req: {
+        headers: Record<string, string | string[] | undefined>
+        __unenv__?: { nuxt?: { '~rendering-error'?: boolean } }
+      }
+    }
     _headers?: unknown
     context: { _nitro: { routeRules: { cache?: NitroCacheRule | false } } }
   }
@@ -53,6 +56,10 @@ const runtime: NitroRuntime = {
   defineCachedFunction,
   // The h3 v1 middleware mount already removed the app base.
   appPath: pathname => pathname,
+  // Nitro's error handler keeps a header set on the Node response.
+  markNoStore(event) {
+    nodeEvent(event).node.res.setHeader('cache-control', 'no-store')
+  },
   isSpaRule: ssr => ssr === false,
   isServerRoute(event) {
     const { path, method } = nodeEvent(event)

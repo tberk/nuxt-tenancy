@@ -3,10 +3,10 @@ import { mergeVary } from '../../shared/cache'
 import { getPublicVary } from '../cache'
 
 // h3 v2 applies route-rule headers after middleware returns, including to
-// error responses. Restore no-store for bootstrap and admission failures.
+// error responses. Restore no-store for bootstrap, admission and verification failures.
 const uncached = new WeakSet<object>()
 
-export function markNoStore(event: RequestEvent): void {
+export function markNoStore(event: Pick<RequestEvent, 'context'>): void {
   uncached.add(event.context)
 }
 

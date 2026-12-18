@@ -1,3 +1,19 @@
+import type { RequestEventContext } from 'nuxt/server'
+
+/** Any server event: the `nuxt/server` event, or an h3 event on Nitro v2. */
+export interface TenancyEvent {
+  context: RequestEventContext
+}
+
+export type TenantUrlOptions = {
+  /** Use the admitted request's root, scheme and port where applicable. */
+  event?: TenancyEvent
+  /** Choose a configured root for a relative primary. */
+  rootDomain?: string
+  /** App-relative path including any query and fragment. Defaults to '/'. */
+  path?: string
+}
+
 /** A storage value, as Nitro's storage keeps it. */
 export type TenantStorageValue = null | string | number | boolean | object
 

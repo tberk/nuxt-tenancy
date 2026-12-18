@@ -22,7 +22,7 @@ describe('pinned requests without trusted forwarding', async () => {
       const res = await fetchWithHost(base + '/api/relay', host, { headers: { 'x-forwarded-proto': 'https' } })
       expect(res.status).toBe(200)
       const origin = 'http://' + host
-      expect(JSON.parse(res.body)).toMatchObject({ origin, cached: { tenant, origin, protocol: 'http' } })
+      expect(JSON.parse(res.body)).toMatchObject({ link: origin + base + '/app/owner', origin, cached: { tenant, origin, protocol: 'http' } })
     }
   })
 
@@ -63,7 +63,7 @@ describe('pinned requests without trusted forwarding', async () => {
         const host = tenant + '.localhost:8443'
         const origin = 'https://' + host
         const result = JSON.parse(await request('/api/relay', host))
-        expect(result).toMatchObject({ origin, cached: { tenant, origin, protocol: 'https', render: expect.any(String) } })
+        expect(result).toMatchObject({ link: origin + base + '/app/owner', origin, cached: { tenant, origin, protocol: 'https', render: expect.any(String) } })
         expect(result.cached.scheme).toBeUndefined()
         expect(JSON.parse(await request('/api/cached?scheme', host))).toEqual(result.cached)
       }

@@ -81,6 +81,8 @@ describe('deployment host index and runtime overrides', async () => {
         tenant: null,
         tenancy: { state: 'unknown', tenantId: null, host, reason: 'no-match', rootDomain, subdomain },
       })
+      const urls = await fetchWithHost('/api/urls', host + ':3000')
+      expect(JSON.parse(urls.body)[1]).toBe(`http://globex.${rootDomain}:3000/`)
       const page = await fetchWithHost('/', host)
       expect(page.status).toBe(200)
       expect(page.body).toContain(`<p id="place">${rootDomain}|${subdomain}</p>`)
@@ -90,6 +92,12 @@ describe('deployment host index and runtime overrides', async () => {
     // Malformed authorities still fail closed, while known tenants still resolve.
     expect((await fetchWithHost('/api/tenant', 'acme..localhost')).status).toBe(404)
     expect(JSON.parse((await fetchWithHost('/api/tenant', 'acme.localhost')).body)).toMatchObject({ tenant: { id: 'acme' } })
+  })
+
+  it('uses the sole root for jobs and keeps unregistered records out of a closed installation', async () => {
+    await startServer()
+    const res = await fetchWithHost('/api/urls?job=1', 'localhost:3000')
+    expect(JSON.parse(res.body)).toEqual(['https://acme.localhost/', 'https://globex.localhost/', null])
   })
 
   it('uses the first address, request root and trusted scheme for configured tenants', async () => {
@@ -112,13 +120,13 @@ describe('deployment host index and runtime overrides', async () => {
       return JSON.parse(response.body)
     }
 
-    expect(await urls('localhost:3000')).toEqual(['https://acme.test', 'http://globex.localhost:3000', 'https://one.test', 'http://wrong.localhost:3000', null, null, 'https://solo.test'])
-    expect(await urls('acme.test')).toEqual(['http://acme.test', null, 'https://one.test', null, null, null, 'https://solo.test'])
+    expect(await urls('localhost:3000')).toEqual(['https://acme.test/', 'http://globex.localhost:3000/', 'https://one.test/', 'http://wrong.localhost:3000/', null, null, 'https://solo.test/'])
+    expect(await urls('acme.test')).toEqual(['http://acme.test/', null, 'https://one.test/', null, null, null, 'https://solo.test/'])
 
     const headers = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'acme.localhost:3000' }
-    expect((await urls('acme.example.com:8443', '', headers))[1]).toBe('https://globex.example.com:8443')
-    expect((await urls('localhost:3000', '?root=localhost'))[0]).toBe('https://acme.test')
-    expect((await urls('localhost:3000', '?root=example.com'))[1]).toBe('https://globex.example.com')
+    expect((await urls('acme.example.com:8443', '', headers))[1]).toBe('https://globex.example.com:8443/')
+    expect((await urls('localhost:3000', '?root=localhost'))[0]).toBe('https://acme.test/')
+    expect((await urls('localhost:3000', '?root=example.com'))[1]).toBe('https://globex.example.com/')
     expect(await urls('localhost', '?root=other.test')).toEqual(Array(7).fill(null))
   })
 })
@@ -256,8 +264,8 @@ describe('roots without a tenant list and getTenantUrl', async () => {
       expect(response.status).toBe(200)
       return JSON.parse(response.body)
     }
-    expect(await links('localhost')).toEqual(['http://acme.localhost:3000', 'http://globex.localhost:3000'])
-    expect(await links('localhost', { 'x-forwarded-proto': 'https' })).toEqual(['https://acme.localhost:3000', 'https://globex.localhost:3000'])
-    expect(await links('example.com')).toEqual(['https://acme.example.com', 'https://globex.example.com'])
+    expect(await links('localhost')).toEqual(['http://acme.localhost:3000/', 'http://globex.localhost:3000/'])
+    expect(await links('localhost', { 'x-forwarded-proto': 'https' })).toEqual(['https://acme.localhost:3000/', 'https://globex.localhost:3000/'])
+    expect(await links('example.com')).toEqual(['https://acme.example.com/', 'https://globex.example.com/'])
   })
 })

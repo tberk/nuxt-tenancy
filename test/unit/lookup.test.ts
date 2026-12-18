@@ -684,3 +684,40 @@ describe('the numbers of the cache', () => {
     expect(lookup.stats()).toMatchObject({ entries: { hosts: 0 }, lookups: { resolver: 1 } })
   })
 })
+
+describe('fresh verification reads', () => {
+  it('keeps a fresh answer private while an ordinary lookup fills the same host', async () => {
+    const host = address('shop.example.com')
+    const held = deferred<string>()
+    const resolve = vi.fn().mockReturnValueOnce(held.promise).mockResolvedValue('globex')
+    const cache = createTenantLookup({ resolve, cache: {} })
+    const fresh = cache.fresh(host)
+    const ordinary = cache.lookup(host)
+    await Promise.resolve()
+    expect(resolve).toHaveBeenCalledTimes(2)
+    expect((await ordinary)?.id).toBe('globex')
+    held.resolve('acme')
+    expect((await fresh)?.id).toBe('acme')
+    expect((await cache.lookup(host))?.id).toBe('globex')
+    expect(resolve).toHaveBeenCalledTimes(2)
+  })
+
+  it('shares the limit and counters without consuming or publishing ordinary answers', async () => {
+    const host = address('shop.example.com')
+    const held = deferred<string>()
+    const resolve = vi.fn().mockResolvedValueOnce('acme').mockReturnValueOnce(held.promise).mockResolvedValue('globex')
+    const cache = createTenantLookup({ resolve, cache: { maxPending: 1 } })
+    expect((await cache.lookup(host))?.id).toBe('acme')
+    const reading = cache.fresh(host)
+    expect((await cache.lookup(host))?.id).toBe('acme')
+    await expect(cache.fresh(host)).rejects.toThrow('maxPending')
+    held.resolve('globex')
+    expect((await reading)?.id).toBe('globex')
+    expect((await cache.lookup(host))?.id).toBe('acme')
+    await cache.clear()
+    expect((await cache.fresh(host))?.id).toBe('globex')
+    expect(cache.stats()).toMatchObject({
+      pending: 0, entries: { hosts: 0 }, lookups: { resolver: 3, rejected: 1, memory: 2, shared: 0 },
+    })
+  })
+})

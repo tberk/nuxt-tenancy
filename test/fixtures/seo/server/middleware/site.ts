@@ -1,5 +1,4 @@
 import { defineEventHandler } from 'nuxt/server'
-import { getVerifiedPrimaryUrl } from '../verify'
 
 export default defineEventHandler(async (event) => {
   const { pathname, searchParams } = new URL(event.req.url)

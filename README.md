@@ -64,7 +64,9 @@ Keep the same case-sensitive ID when adding a domain. For example, replace the l
 tenants: [{ id: 'acme', addresses: [{ domain: 'acme.io' }, { subdomain: 'acme' }] }, 'globex'],
 ```
 
-Aliases serve requests directly. On a tenant request, `getTenancy(event)` exposes the matched `address`, its `source` and whether the host is primary. See [moving from 0.6](https://nuxt-tenancy.tberk.com/getting-started/configuration#moving-from-06) for removed options and the new `reserved` state.
+Aliases serve requests directly. Build links synchronously with `getTenantUrl('acme', { event, path: '/catalog' })`. For [app-owned redirects](https://nuxt-tenancy.tberk.com/guide/links-and-redirects), select eligible documents in server middleware and call `await getVerifiedPrimaryUrl(event, { path: '/catalog' })`.
+
+On a tenant request, `getTenancy(event)` exposes the matched `address`, its `source` and whether the host is primary. See [moving from 0.6](https://nuxt-tenancy.tberk.com/getting-started/configuration#moving-from-06) for removed options and the new `reserved` state.
 
 ```ts
 // server/api/projects.ts

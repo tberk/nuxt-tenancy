@@ -24,11 +24,12 @@ describe('tenant context and lifecycle', async () => {
     },
   })
 
-  it('verifies lookup tenant URLs by host alone and reuses trusted scheme and port within the request root', async () => {
-    expect(await json('/api/urls', 'localhost')).toEqual(['http://acme.test', null, 'http://globex.localhost'])
-    expect(await json('/api/links?root=localhost', 'localhost:3000')).toEqual(['http://acme.localhost:3000', 'http://globex.localhost:3000'])
-    expect(await json('/api/links?root=localhost', 'localhost:3000', { 'x-forwarded-proto': 'https' })).toEqual(['https://acme.localhost:3000', 'https://globex.localhost:3000'])
-    expect(await json('/api/links?root=example.com', 'localhost:3000')).toEqual(['https://acme.example.com', 'https://globex.example.com'])
+  it('builds lookup links from records and reuses trusted scheme and port within the request root', async () => {
+    for (const host of ['hooli.localhost', 'globex.localhost'])
+      expect(await json('/api/urls', host)).toEqual([null, null, `http://${host}/`])
+    expect(await json('/api/links?root=localhost', 'localhost:3000')).toEqual(['http://acme.localhost:3000/', 'http://globex.localhost:3000/'])
+    expect(await json('/api/links?root=localhost', 'localhost:3000', { 'x-forwarded-proto': 'https' })).toEqual(['https://acme.localhost:3000/', 'https://globex.localhost:3000/'])
+    expect(await json('/api/links?root=example.com', 'localhost:3000')).toEqual(['https://acme.example.com/', 'https://globex.example.com/'])
   })
 
   /** The `tenancy:resolved` app hook calls in the browser, once the tenant is known. */
