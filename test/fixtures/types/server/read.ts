@@ -1,4 +1,4 @@
-import type { HostMatch, Tenant, TenantLookupResult, TenantRecordInput } from '#tenancy'
+import type { HostMatch, Tenant, TenantFetchOptions, TenantLookupResult, TenantRecordInput } from '#tenancy'
 import type { RequestEvent } from 'nuxt/server'
 
 declare const event: RequestEvent
@@ -118,3 +118,15 @@ void report(event, '2026-12')
 void tenantStorageKey(event, 'data', 'settings')
 // @ts-expect-error a cache key must be a string
 defineTenantCachedFunction(() => 'data', { getKey: () => 1 })
+
+const init: TenantFetchOptions = { forwardHeaders: false, headers: { 'x-app': 'example' } }
+const response: Promise<Response> = tenantFetch(event, '/api/catalog', init)
+void response
+// @ts-expect-error no arbitrary-host dispatch
+void tenantFetchAs('globex.test', '/api/catalog')
+// @ts-expect-error only GET requests are supported
+void tenantFetch(event, '/api/catalog', { method: 'POST' })
+// @ts-expect-error GET requests have no body
+void tenantFetch(event, '/api/catalog', { body: 'data' })
+// @ts-expect-error forwarding takes a boolean
+void tenantFetch(event, '/api/catalog', { forwardHeaders: ['cookie'] })

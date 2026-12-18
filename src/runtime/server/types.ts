@@ -39,3 +39,9 @@ export interface TenantCachedFunctionOptions<A extends unknown[]> {
   shouldInvalidateCache?: (...args: A) => boolean | Promise<boolean>
   [key: string]: unknown
 }
+
+export interface TenantFetchOptions {
+  /** Copy the caller's cookie and authorization unless explicitly supplied. */
+  forwardHeaders?: boolean
+  headers?: HeadersInit
+}

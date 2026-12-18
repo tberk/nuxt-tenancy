@@ -42,7 +42,8 @@ const runtime: NitroRuntime = {
     res.errHeaders.append('vary', 'host')
   },
   isRenderingError: event => event.context.nuxt?.['~rendering-error'] === true,
-  fetch: (path, init) => serverFetch(path, init, {}),
+  fetch: (path, init, context) => serverFetch(path, init, context),
+  carrier: event => event.context,
   setRequestHeader(event, name, value) {
     if (value === null)
       event.req.headers.delete(name)

@@ -6,10 +6,11 @@ import devOverride from '#nuxt-tenancy/override'
 // The recording of the Requests view of the DevTools tab in `nuxt dev`, or
 // `null` in any other build.
 import recorder from '#nuxt-tenancy/recorder'
-import { normalizeHost } from '../shared/host'
+import { normalizeHost, requestProtocol } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getScopePath, isInScope } from '../shared/scope'
 import { openRouteCache } from './cache'
+import { admitCaller, consumeBinding } from './fetch'
 import { reportServerError } from './diagnostics'
 import { applyFallbackSiteConfig, applyTenantSiteConfig } from './site-config'
 import { getOptions } from './options'
@@ -75,6 +76,9 @@ export default defineEventHandler(async (event) => {
   if (import.meta.prerender)
     return
 
+  const pinned = consumeBinding(event)
+  if (pinned === false)
+    return stop(event, 404)
   const options = getOptions()
   // Keep the scheme on the request a cached route renders with.
   // Only HTTP and HTTPS are valid, including on an in-process request.
@@ -83,7 +87,7 @@ export default defineEventHandler(async (event) => {
     if (proto === null)
       nitro.setRequestHeader(event, 'x-forwarded-proto', getURL(event)?.protocol === 'https:' ? 'https' : 'http')
   }
-  const override = devOverride?.read(event) ?? null
+  const override = pinned ? null : devOverride?.read(event) ?? null
 
   const url = getURL(event)
   // Before any await, and for every path a cache rule can cover.
@@ -117,7 +121,7 @@ export default defineEventHandler(async (event) => {
 
   let result: Resolved
   try {
-    result = await resolveRequest(event, options, override, recording)
+    result = pinned ?? await resolveRequest(event, options, override, recording)
   }
   catch {
     recording?.failed()
@@ -169,6 +173,12 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (!isErrorPage)
+  if (!isErrorPage) {
+    if (url && tenancy.state !== 'unknown') {
+      const scheme = requestProtocol(event.req.headers, options, url.protocol === 'https:' ? 'https' : 'http')
+      if (scheme)
+        admitCaller(event, result, scheme)
+    }
     await callTenancyHook(event, tenancy, tenant)
+  }
 })

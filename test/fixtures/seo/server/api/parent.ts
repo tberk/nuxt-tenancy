@@ -1,5 +1,4 @@
 import { defineEventHandler, serverFetch } from 'nuxt/server'
-import { tenantFetch } from '../pin'
 import { gate } from '../state'
 
 export default defineEventHandler(async (event) => {

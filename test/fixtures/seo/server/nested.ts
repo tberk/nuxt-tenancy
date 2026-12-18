@@ -1,34 +1,25 @@
 import { defineEventHandler, matchRouteRules } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { isIgnoredPath } from '../../../../src/runtime/shared/paths'
-import { normalizeHost } from '../../../../src/runtime/shared/host'
+import { getRequestHost, normalizeHost, requestProtocol } from '../../../../src/runtime/shared/host'
 import { isInScope, stripBase } from '../../../../src/runtime/shared/scope'
-import { callTenancyHook, resolveHost } from '../../../../src/runtime/server/resolver'
+import { callTenancyHook, resolveRequest } from '../../../../src/runtime/server/resolver'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { partition } from './partition'
-import { admitted, consume, origin } from './pin'
+import { admitCaller, consumeBinding } from '../../../../src/runtime/server/fetch'
 import { trace } from './state'
 
-function freeze<T>(value: T): T {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value))
-      freeze(child)
-    Object.freeze(value)
-  }
-  return value
-}
-
-async function resolve(authority: string, scheme: string, simulated?: string) {
-  const real = normalizeHost(authority)!
-  const { tenancy, tenant } = await resolveHost(getOptions(), simulated ?? real)
-  return freeze(structuredClone({
-    tenancy: simulated ? { ...tenancy, overridden: { host: real } } : tenancy,
-    tenant, authority, scheme,
-  }))
-}
+// The remaining SEO probes still substitute admission to try their own
+// injection timing. Use the module's actual resolver and pinned transport.
+export const admitted = new WeakMap<object, {
+  tenancy: NonNullable<ReturnType<typeof getTenancy>>
+  tenant: ReturnType<typeof getTenant>
+  scheme: string
+  authority: string
+}>()
 
 export function nested(event: RequestEvent, beforeHook?: (event: RequestEvent) => void) {
-  const pinned = consume(event)
+  const pinned = consumeBinding(event)
   if (pinned === false) {
     trace.push('invalid')
     return new Response('Invalid binding', { status: 409, headers: { 'cache-control': 'no-store' } })
@@ -47,10 +38,12 @@ export function nested(event: RequestEvent, beforeHook?: (event: RequestEvent) =
     return
 
   return partition(event, async (event, override) => {
-    const { authority, scheme } = origin(event.req.headers)
-    if (!normalizeHost(authority) || !['http', 'https'].includes(scheme))
+    const options = getOptions()
+    const authority = getRequestHost(event.req.headers, options)
+    const scheme = requestProtocol(event.req.headers, options, 'http')
+    if (!normalizeHost(authority) || !scheme)
       return new Response('Bad origin', { status: 404 })
-    const snapshot = pinned ?? await resolve(authority!, scheme, override?.host)
+    const snapshot = pinned ?? await resolveRequest(event, options, override)
     const { tenancy, tenant } = snapshot
     event.context.tenancy = tenancy
     event.context.tenant = tenant
@@ -60,7 +53,8 @@ export function nested(event: RequestEvent, beforeHook?: (event: RequestEvent) =
     if (tenancy.state === 'unknown' || !isInScope(matchRouteRules(path).tenancy, tenancy))
       return new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
 
-    admitted.set(event.context, snapshot)
+    admitCaller(event, snapshot, scheme)
+    admitted.set(event.context, { tenant, tenancy, authority: authority!, scheme })
     beforeHook?.(event)
     await callTenancyHook(event, tenancy, tenant)
   })

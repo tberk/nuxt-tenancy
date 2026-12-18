@@ -97,7 +97,7 @@ describe('one fixed app base for every host', async () => {
     expect((await fetchWithHost('/app/api/redirect?to=external', host)).headers.location).toBe('https://example.org/login')
   })
 
-  it.each(hosts)('calls ordinary routes through tenantFetch on %s', async (host, tenant) => {
+  it.each(hosts)('pins an API request below the app base through tenantFetch on %s', async (host, tenant) => {
     const res = await fetchWithHost('/app/api/inner', host)
     const id = tenant === 'none' ? null : tenant
     expect(JSON.parse(res.body)).toMatchObject({ outer: id, inner: { tenant: id, hooked: id ?? 'apex' } })
@@ -107,19 +107,28 @@ describe('one fixed app base for every host', async () => {
     ['acme.localhost', 'acme', true],
     ['globex.localhost', 'globex', false],
   ] as const)('keeps HTTP and HTTPS renders apart on %s', async (host, tenant, internalFirst) => {
-    const direct = (https: boolean) => fetchWithHost('/app/cached', host, { headers: https ? { 'x-forwarded-proto': 'https' } : {} })
-    const internal = (https: boolean) => fetchWithHost('/app/api/render', host, { headers: https ? { 'x-forwarded-proto': 'https' } : {} })
-    const first = internalFirst ? internal : direct
-    const second = internalFirst ? direct : internal
-    const http = await first(false)
-    const https = await first(true)
+    const page = (https: boolean) => fetchWithHost('/app/cached', host, { headers: https ? { 'x-forwarded-proto': 'https' } : {} })
+    const http = await page(false)
+    const https = await page(true)
     expect(text(http, 'tenant')).toBe(tenant)
     expect(text(https, 'tenant')).toBe(tenant)
     expect(text(http, 'scheme')).toBe('http:')
     expect(text(https, 'scheme')).toBe('https:')
     expect(text(http, 'render')).not.toBe(text(https, 'render'))
-    expect(text(await second(true), 'render')).toBe(text(https, 'render'))
-    expect(text(await second(false), 'render')).toBe(text(http, 'render'))
+    expect(text(await page(true), 'render')).toBe(text(https, 'render'))
+    expect(text(await page(false), 'render')).toBe(text(http, 'render'))
+
+    const direct = (https: boolean) => fetchWithHost('/app/api/cached?scheme', host, { headers: https ? { 'x-forwarded-proto': 'https' } : {} })
+    const internal = (https: boolean) => fetchWithHost('/app/api/render', host, { headers: https ? { 'x-forwarded-proto': 'https' } : {} })
+    const first = internalFirst ? internal : direct
+    const second = internalFirst ? direct : internal
+    const plain = JSON.parse((await first(false)).body)
+    const secure = JSON.parse((await first(true)).body)
+    expect(plain).toMatchObject({ tenant, scheme: 'http' })
+    expect(secure).toMatchObject({ tenant, scheme: 'https' })
+    expect(plain.render).not.toBe(secure.render)
+    expect(JSON.parse((await second(true)).body)).toEqual(secure)
+    expect(JSON.parse((await second(false)).body)).toEqual(plain)
   })
 
   it('varies by scheme and rejects invalid trusted values', async () => {
@@ -214,25 +223,5 @@ describe('one fixed app base for every host', async () => {
     finally {
       await page.close()
     }
-  })
-
-  describe('tenantFetchAs below an app base', () => {
-    it('rejects malformed hosts and non-local targets', async () => {
-      const res = await fetchWithHost('/app/api/as?invalid=1', 'localhost')
-      expect(JSON.parse(res.body)).toEqual([true, true, true])
-    })
-
-    it.each(['localhost', 'acme.localhost', 'globex.localhost'])('starts independent requests from %s', async (host) => {
-      const res = await fetchWithHost('/app/api/as', host, { headers: { cookie: 'visitor=acme', authorization: 'Bearer visitor' } })
-      expect(res.status).toBe(200)
-      const clean = { task: null, proto: 'https', cookie: null, authorization: null, base: '/app/' }
-      expect(JSON.parse(res.body)).toEqual([
-        { ...clean, host: 'globex.localhost:3010', id: 'globex' },
-        { ...clean, host: 'acme.localhost', id: 'acme' },
-        404,
-        { ...clean, host: 'localhost', id: null },
-        404,
-      ])
-    })
   })
 })

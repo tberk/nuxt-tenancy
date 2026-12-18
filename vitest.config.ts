@@ -13,7 +13,6 @@ const alias = {
 // via `pnpm test:prototypes`. The same-host lookup race also runs against the
 // module's own middleware in test/env.test.ts.
 const unmigratedPrototypes = [
-  'test/prototype-nested.test.ts',
   'test/prototype-primary.test.ts',
   'test/prototype-site-config.test.ts',
   'test/prototype-sitemap.test.ts',

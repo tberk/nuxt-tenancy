@@ -53,7 +53,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
-    "test:prototypes": "NUXT_TENANCY_PROTOTYPES=1 vitest run --project e2e test/prototype-nested.test.ts test/prototype-primary.test.ts test/prototype-site-config.test.ts test/prototype-sitemap.test.ts",
+    "test:prototypes": "NUXT_TENANCY_PROTOTYPES=1 vitest run --project e2e test/prototype-primary.test.ts test/prototype-site-config.test.ts test/prototype-sitemap.test.ts",
     "test:release": "pnpm test",
     "test:watch": "vitest watch",
     "test:types": "vue-tsc --noEmit && vue-tsc --noEmit -p client && nuxt typecheck playground"

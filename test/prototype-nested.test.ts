@@ -26,9 +26,9 @@ function credentials(id: string) {
 async function probe(phase: string) {
   const { major } = await control('instance')
   const scanned = phase === 'rescan' ? ['rescan', 'middleware'] : ['middleware']
-  const admitted = (path: string, owner: string) => [`guard:${path}:${owner}`, 'resolved', ...scanned]
-  const caller = (owner: string) => ['lookup', ...admitted('/api/parent', owner)]
-  const target = (owner: string) => [...admitted('/api/tenant', owner), 'target']
+  const admitted = ['resolved', ...scanned]
+  const caller = ['lookup', ...admitted]
+  const target = [...admitted, 'target']
   async function check(label: string, ...expected: string[]) {
     expect(await control('trace'), `${phase} ${label}`).toEqual(expected)
   }
@@ -49,7 +49,7 @@ async function probe(phase: string) {
       intact: true,
     })
     expect(page.body).not.toContain('Bearer ssr')
-    await check('SSR', 'lookup', ...admitted('/', owner), 'lookup', ...target(owner), 'lookup', ...target(owner),
+    await check('SSR', 'lookup', ...admitted, 'lookup', ...target, 'lookup', ...target,
       ...scanned, 'target', ...scanned, 'target', 'render')
 
     const auth = credentials(owner)
@@ -57,16 +57,16 @@ async function probe(phase: string) {
     expect(ordinary.body).toMatchObject({ id: owner, ...auth, visitor: null })
     expect(ordinary.body.snapshot).not.toBe(ordinary.before.snapshot)
     expect(ordinary.body.service).not.toBe(ordinary.before.service)
-    await check('serverFetch', ...caller(owner), 'lookup', ...target(owner))
+    await check('serverFetch', ...caller, 'lookup', ...target)
 
     const unbound = await parent({ mode: 'unbound' }, host, auth)
     if (major === 2) {
       expect(unbound.body).toMatchObject({ state: 'apex', host: 'localhost', ...auth })
-      await check('default host', ...caller(owner), ...admitted('/api/target', 'apex'), 'target')
+      await check('default host', ...caller, ...admitted, 'target')
     }
     else {
-      expect(unbound).toMatchObject({ status: 404, body: 'Bad origin' })
-      await check('absent host', ...caller(owner))
+      expect(unbound).toMatchObject({ status: 404, body: 'Not Found' })
+      await check('absent host', ...caller, 'unknown')
     }
 
     for (const mode of ['default', 'strip']) {
@@ -83,16 +83,23 @@ async function probe(phase: string) {
       })
       expect(result.body.service).not.toBe(result.before.service)
       expect(result.scanned).toBe(phase === 'rescan' ? 'yes' : null)
-      await check(mode, ...caller(owner), 'dispatch', ...target(owner))
+      await check(mode, ...caller, 'dispatch', ...target)
     }
+
+    const explicit = await parent({ mode: 'explicit' }, host, auth)
+    expect(explicit.body).toMatchObject({
+      id: owner, snapshot: explicit.before.snapshot, authorization: 'Bearer app',
+      cookie: 'nuxt-tenancy-override=host%3Dother.localhost',
+    })
+    await check('explicit credentials', ...caller, 'dispatch', ...target)
 
     const denied = await parent({ path: '/api/apex' }, host)
     expect(denied).toMatchObject({ status: 404, cache: 'no-store', body: 'Not Found', scanned: null })
-    await check('scope', ...caller(owner), 'dispatch', `guard:/api/apex:${owner}`)
+    await check('scope', ...caller, 'dispatch')
 
     const redirect = await parent({ path: '/api/redirect' }, host, auth)
     expect(redirect).toMatchObject({ status: 307, location: '/app/api/target' })
-    await check('manual redirect', ...caller(owner), 'dispatch', ...admitted('/api/redirect', owner), 'redirect')
+    await check('manual redirect', ...caller, 'dispatch', ...admitted, 'redirect')
   }
 
   const simulated = await parent({ mode: 'strip' }, shop, { cookie: 'nuxt-tenancy-override=host%3Dglobex.localhost' })
@@ -101,73 +108,80 @@ async function probe(phase: string) {
     id: effective, authority: shop, real: phase === 'build' ? null : shop,
     cookie: null, snapshot: simulated.before.snapshot,
   })
-  await check('simulation', ...caller(effective), 'dispatch', ...target(effective))
+  await check('simulation', ...caller, 'dispatch', ...target)
+  for (const mode of ['method', 'body', 'list']) {
+    const invalid = await parent({ mode })
+    expect(invalid.rejected).toContain('tenantFetch()')
+    await check(mode, ...caller)
+  }
 
   for (const [host, state] of [['localhost', 'apex'], ['admin.localhost', 'reserved']] as const) {
     const allowed = await parent({ path: '/api/target' }, host)
     expect(allowed.body).toMatchObject({ state, id: null, snapshot: allowed.before.snapshot })
-    await check(state, ...admitted('/api/parent', state), 'dispatch', ...admitted('/api/target', state), 'target')
+    await check(state, ...admitted, 'dispatch', ...admitted, 'target')
     const denied = await parent({ path: '/api/cached' }, host)
     expect(denied.status).toBe(404)
-    await check('tenant only', ...admitted('/api/parent', state), 'dispatch', `guard:/api/cached:${state}`)
+    await check('tenant only', ...admitted, 'dispatch')
   }
 
   const excluded = await fetchWithHost('/app/api/skip/parent', shop)
   expect(JSON.parse(excluded.body)).toMatchObject({
-    before: { id: null, state: null, service: null }, rejected: 'Unavailable target or caller',
+    before: { id: null, state: null, service: null }, rejected: expect.stringContaining('requires an admitted'),
   })
   await check('excluded caller', ...scanned)
   const unknown = await fetchWithHost('/app/api/parent', 'unknown.localhost')
   expect(unknown.status).toBe(404)
-  await check('unknown caller', 'lookup', 'guard:/api/parent:unknown', 'unknown')
+  await check('unknown caller', 'lookup', 'unknown')
 
   // Prove both rules intercept real requests before testing refusal.
   const proxy = await fetchWithHost('/app/api/proxy/target', shop)
   expect(JSON.parse(proxy.body).id).toBe('acme')
-  await check('proxy', 'lookup', ...admitted('/api/target', 'acme'), 'target')
+  await check('proxy', 'lookup', ...admitted, 'target')
   const early = await fetchWithHost('/app/api/early', shop)
   expect(early.status).toBe(307)
   await check('early redirect')
   const asset = await fetchWithHost('/app/public.txt', shop)
   expect(asset.body).toBe('public')
   await check('public file')
-  for (const [reason, paths] of [
-    ['Early route rule', ['/api/early', '/api/proxy/target']],
-    ['Excluded target', ['/api/skip']],
-    ['Unavailable target or caller', [
-      '/public.txt', '/api/control', '/app/api/tenant', '/api/live', 'https://other.localhost',
-      '//other.localhost', '/api/../target', '/api/%2ftarget', '/api/target#hash',
-    ]],
-  ] as const) {
-    for (const path of paths) {
-      const result = await parent({ path }, shop, credentials('acme'))
-      expect(result.rejected, path).toBe(reason)
-      await check(path, ...caller('acme'))
-    }
+  for (const path of [
+    '/api/early', '/api/proxy/target', '/api/skip', '/api/skip/parent', '/public.txt', '/api/control',
+    '/app/api/tenant', '/api/missing', '/api/file', '/api/write', '/api/dynamic/id', 'https://other.localhost',
+    '//other.localhost', '/api/../target', '/api/%2ftarget', '/api/target#hash', '/api//target',
+    '/api/target/', '/api/target?x=%2F', '/api/target?x=1?y=2', '/api/target?x=1#hash', '/api/target\\foo',
+  ]) {
+    const result = await parent({ path }, shop, credentials('acme'))
+    expect(result.rejected, path).toContain('tenantFetch()')
+    await check(path, ...caller)
   }
 
   // Compare a real fill and hit. The hook must still bind a fresh service
   // before Nitro even reads the entry. Corrupt handoffs against the warm URL.
   const path = `/api/cached?phase=${phase}`
-  const hit = [...caller('acme'), 'dispatch', ...admitted('/api/cached', 'acme'), 'key', 'read']
+  const hit = [...caller, 'dispatch', ...admitted, 'key', 'read']
   const fill = await parent({ path })
   expect(fill.body).toEqual({ tenant: 'acme', run: 1 })
   await check('fill', ...hit, 'handler', 'write')
   expect((await parent({ path })).body).toEqual(fill.body)
   await check('hit', ...hit)
-  const forged = await fetchWithHost('/app' + path, shop, { headers: { 'x-prototype-require-pin': '1' } })
-  expect(forged.status).toBe(409)
-  await check('forged marker', 'invalid')
-  for (const fault of ['lost', 'unmarked', 'missing', 'orphan', 'different', 'path', 'query', 'method', 'host', 'scheme', 'replay']) {
+  const forged = await fetchWithHost('/app' + path, shop, { headers: { 'x-nuxt-tenancy-require-pin': '1' } })
+  expect(forged.status).toBe(404)
+  expect(forged.headers['cache-control']).toBe('no-store')
+  await check('forged marker')
+  const bypass = await parent({ path, fault: 'bypass' })
+  expect(bypass).toMatchObject({ status: 404, cache: 'no-store', body: 'Not Found' })
+  await check('bypass', ...caller)
+  for (const fault of ['forwarded', 'lost', 'unmarked', 'missing', 'orphan', 'different', 'path', 'query', 'method', 'host', 'scheme', 'replay']) {
     const failed = await parent({ path, fault })
-    expect(failed, fault).toMatchObject({ status: 409, cache: 'no-store', body: 'Invalid binding', scanned: null })
-    await check(fault, ...(fault === 'replay' ? hit : caller('acme')), 'dispatch', 'invalid')
+    expect(failed, fault).toMatchObject({ status: 404, cache: 'no-store', body: 'Not Found', scanned: null })
+    await check(fault, ...(fault === 'replay' ? hit : caller), 'dispatch')
   }
 
   await control('move')
   const moved = await parent({ path })
   expect(moved.body).toEqual({ tenant: 'globex', run: 2 })
-  await check('new owner fill', ...caller('globex'), 'dispatch', ...admitted('/api/cached', 'globex'), 'key', 'read', 'handler', 'write')
+  await check('new owner fill', ...caller, 'dispatch', ...admitted, 'key', 'read', 'handler', 'write')
+  expect((await parent({ path })).body).toEqual(moved.body)
+  await check('new owner hit', ...hit)
 
   // Keep the first same-host lookup pending while B finishes two ordinary
   // lookups. Then pause inside a pinned target, change owners and have that
@@ -179,23 +193,23 @@ async function probe(phase: string) {
     const first = parent({ path: pending === 'lookup' ? '/api/tenant' : '/api/chain' }, shop, credentials('acme'))
     try {
       await expect.poll(async () => (await control()).pending, { timeout: 5000 }).toBe(true)
-      await check(pending, ...(pending === 'lookup' ? ['lookup'] : [...caller('acme'), 'dispatch', ...admitted('/api/chain', 'acme')]))
+      await check(pending, ...(pending === 'lookup' ? ['lookup'] : [...caller, 'dispatch', ...admitted]))
       await control('move')
       const mode = pending === 'lookup' ? 'ordinary' : 'default'
       const second = await parent({ mode }, shop, credentials('globex'))
       expect(second.body).toMatchObject({ id: 'globex', ...credentials('globex') })
       expect(second.body.snapshot === second.before.snapshot).toBe(mode === 'default')
-      await check('concurrent owner', ...caller('globex'), mode === 'ordinary' ? 'lookup' : 'dispatch', ...target('globex'))
+      await check('concurrent owner', ...caller, mode === 'ordinary' ? 'lookup' : 'dispatch', ...target)
     }
     finally {
       await control('release')
     }
     const { before, body } = await first
     expect(before).toMatchObject({ id: 'acme', ...credentials('acme') })
-    const same = { id: 'acme', snapshot: before.snapshot, ...credentials('acme'), visitor: null }
+    const same = { id: 'acme', snapshot: before.snapshot, record: before.record, ...credentials('acme'), visitor: null }
     if (pending === 'lookup') {
       expect(body).toMatchObject(same)
-      await check('original lookup', ...admitted('/api/parent', 'acme'), 'dispatch', ...target('acme'))
+      await check('original lookup', ...admitted, 'dispatch', ...target)
     }
     else {
       expect(body.before).toMatchObject(same)
@@ -204,7 +218,7 @@ async function probe(phase: string) {
       expect(body.ordinary).toMatchObject({ id: 'globex', ...credentials('acme') })
       expect(body.ordinary.snapshot).not.toBe(before.snapshot)
       expect(new Set([before.service, body.before.service, body.pinned.service, body.ordinary.service]).size).toBe(4)
-      await check('grandchildren', 'dispatch', ...target('acme'), 'lookup', ...target('globex'))
+      await check('grandchildren', 'dispatch', ...target, 'lookup', ...target)
     }
   }
 }
@@ -220,10 +234,14 @@ for (const dev of [false, true]) {
         })
       }
       await mkdir(join(rootDir, 'server/public'))
-      await mkdir(join(rootDir, 'public'))
+      await mkdir(join(rootDir, 'public/api'), { recursive: true })
+      await writeFile(join(rootDir, 'public/api/file'), 'public')
+      await mkdir(join(rootDir, 'server/api/dynamic'))
+      await mkdir(join(rootDir, 'server/api/proxy'))
+      for (const path of ['file', 'early', 'proxy/target', 'write.post', 'dynamic/[id]'])
+        await writeFile(join(rootDir, 'server/api', path + '.ts'), 'export default defineEventHandler(() => ({ unexpected: true }))')
       await writeFile(join(rootDir, 'public/public.txt'), 'public')
-      for (const file of ['server/partition.ts', 'server/plugins/observe-key.ts'])
-        await cp(join(fixture, '../isolation', file), join(rootDir, file))
+      await cp(join(fixture, '../isolation/server/plugins/observe-key.ts'), join(rootDir, 'server/plugins/observe-key.ts'))
     })
     afterAll(() => rm(rootDir, { recursive: true, force: true }))
     await setup({ rootDir, dev })
@@ -240,6 +258,7 @@ for (const dev of [false, true]) {
       if (process.env.EXPECTED_NITRO_VERSION)
         expect(instance.major).toBe(Number(process.env.EXPECTED_NITRO_VERSION.split('.')[0]))
       await probe('dev')
+      await writeFile(join(rootDir, 'server/api/added.get.ts'), 'export { default } from \'./target\'')
       await writeFile(join(rootDir, 'server/middleware/00-rescan.ts'), `
         import { defineEventHandler } from 'nuxt/server'
         import { trace } from '../state'
@@ -252,6 +271,8 @@ for (const dev of [false, true]) {
       await expect.poll(async () => (await fetchWithHost('/app/api/live', shop)).headers['x-rescan'], { timeout: 20_000 }).toBe('yes')
       expect(await control('instance')).toEqual(instance)
       await probe('rescan')
+      const added = await parent({ path: '/api/added?tag=a&tag=b' }, 'globex.localhost')
+      expect(added.body).toMatchObject({ id: 'globex', snapshot: added.before.snapshot })
     }, 60_000)
   })
 }

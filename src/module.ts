@@ -15,6 +15,7 @@ const RESOLVER_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs']
 const RESOLVER_TEMPLATE = '#nuxt-tenancy/resolver'
 const CACHE_TEMPLATE = '#nuxt-tenancy/cache'
 const NITRO_TEMPLATE = '#nuxt-tenancy/nitro'
+const TARGETS_TEMPLATE = '#nuxt-tenancy/targets'
 const OVERRIDE_TEMPLATE = '#nuxt-tenancy/override'
 const RECORDER_TEMPLATE = '#nuxt-tenancy/recorder'
 
@@ -129,7 +130,7 @@ export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitr
       nodeTsConfig.include = [...new Set([...(nodeTsConfig.include ?? []), ...sharedDeclarations])]
     })
 
-    const getVariedHeaders = setupRules(nuxt, {
+    const rules = setupRules(nuxt, {
       resolved,
       nitroVersion,
       prerenderHandler: resolver.resolve('./runtime/server/prerender'),
@@ -141,8 +142,14 @@ export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitr
     }
     addServerTemplate({
       filename: CACHE_TEMPLATE,
-      getContents: () => `export const variedHeaders = ${JSON.stringify(getVariedHeaders())}
+      getContents: () => `export const variedHeaders = ${JSON.stringify(rules.variedHeaders())}
 export const capabilities = ${JSON.stringify(capabilities)}`,
+    })
+
+    addServerTemplate({
+      filename: TARGETS_TEMPLATE,
+      getContents: () => `export const baseURL = ${JSON.stringify(nuxt.options.app.baseURL)}
+export default new Set(${JSON.stringify(rules.fetchTargets())})`,
     })
 
     // @nuxtjs/sitemap keeps its own cache of sitemaps, keyed by the first
@@ -234,7 +241,6 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
       })),
       { name: 'defineTenantResolver', from: resolver.resolve('./runtime/server/lookup') },
       { name: 'getTenantUrl', from: resolver.resolve('./runtime/server/url') },
-      { name: 'tenantFetchAs', from: resolver.resolve('./runtime/server/fetch') },
       { name: 'tenantFetch', from: resolver.resolve('./runtime/server/fetch') },
       { name: 'runWithTenant', from: resolver.resolve('./runtime/server/tenant-context') },
       ...['invalidateTenantLookup', 'clearTenantLookupCache', 'getTenantLookupCacheStats'].map(name => ({
@@ -351,6 +357,12 @@ declare module '${RECORDER_TEMPLATE}' {
   /** The recording of the DevTools tab's Requests view in \`nuxt dev\`, or \`null\` in any other build. */
   const recorder: import(${JSON.stringify(resolver.resolve('./runtime/server/recorder'))}).Recorder | null
   export default recorder
+}
+
+declare module '${TARGETS_TEMPLATE}' {
+  export const baseURL: string
+  const targets: ReadonlySet<string>
+  export default targets
 }
 
 declare module '${CACHE_TEMPLATE}' {

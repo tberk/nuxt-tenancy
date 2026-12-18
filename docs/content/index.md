@@ -213,7 +213,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Tenant-aware fetch
 
   #description
-  `tenantFetch(event, path)` forwards the host headers to another route of your app. That route resolves its own tenant.
+  `tenantFetch(event, path)` reuses the current snapshot for an API GET. The target checks its own scope and runs its own hooks.
   :::
 
   :::u-page-feature

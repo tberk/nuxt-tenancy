@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { useLogger } from '@nuxt/kit'
 import type { Nuxt } from '@nuxt/schema'
 import { pageScanner } from './pages'
-import { checkConflicts, publicPages, transformRules } from './transform'
+import { checkConflicts, fetchTargets, publicPages, transformRules } from './transform'
 import type { RuleInputs, Rules } from './transform'
 import { checkCacheDefaults } from '../cache'
 import { checkScopePages, getCacheHeaders, TenancyConfigError } from '../runtime/shared'
@@ -35,6 +35,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     sensitive: nuxt.options.router.options.sensitive,
   }
   let variedHeaders: string[] | null = null
+  let targets = (): string[] => []
   let built = false
   let payloads: Rules = {}
   let current: Rules = {}
@@ -81,6 +82,21 @@ export function setupRules(nuxt: Nuxt, options: Options) {
   nuxt.hook('nitro:init', async (nitro) => {
     checkDefaults(nitro.options)
     inputs.files = publicFiles(nuxt, nitro.options.publicAssets)
+    // Read the current scan when Nitro evaluates the virtual module, including
+    // on dev rebuilds. Include the output of prerendering in the final build.
+    targets = () => {
+      if (!nuxt.options.dev && nitro.options.preset !== 'node-server')
+        return []
+      const assets: { dir: string, baseURL?: string }[] = [...nitro.options.publicAssets]
+      if (!nuxt.options.dev)
+        assets.push({ dir: nitro.options.output.publicDir })
+      const files = publicFiles(nuxt, assets)
+      for (const asset of nitro.options.publicAssets) {
+        if (asset.baseURL && asset.baseURL !== '/' && !asset.fallthrough)
+          files.push(asset.baseURL.replace(/\/+$/, '') + '/**')
+      }
+      return fetchTargets(nitro.scannedHandlers, current, files, inputs.prerender)
+    }
     inputs.prerender = nitro.options.prerender.routes ?? []
     // Earlier nitro:init hooks may already have replaced the table. Reconcile
     // it before Nuxt extracts inline rules or starts the prerender server.
@@ -162,7 +178,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
       })
     })
   })
-  return () => variedHeaders
+  return { variedHeaders: () => variedHeaders, fetchTargets: () => targets() }
 }
 
 // Nitro v2 and v3 expose different fields. Leave unrelated errors, including

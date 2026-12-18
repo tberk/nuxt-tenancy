@@ -1,6 +1,4 @@
 import { defineEventHandler, getQuery, serverFetch } from 'nuxt/server'
-import { tenantFetch } from '../pin'
-import type { Fault } from '../pin'
 import { inspect } from '../inspect'
 
 export default defineEventHandler(async (event) => {
@@ -11,7 +9,10 @@ export default defineEventHandler(async (event) => {
     'host': 'other.localhost',
     'x-forwarded-host': 'other.localhost',
     'x-forwarded-proto': 'ftp',
+    'forwarded': 'host=other.localhost',
+    'x-nuxt-tenancy-override': 'host=other.localhost',
     'x-app': 'explicit',
+    'x-fault': String(fault ?? ''),
   }
   let response: Response
   try {
@@ -19,8 +20,18 @@ export default defineEventHandler(async (event) => {
       response = await serverFetch(event, '/api/tenant', { headers: { host: before.authority! } })
     else if (mode === 'unbound')
       response = await serverFetch(event, '/api/target')
-    else
-      response = await tenantFetch(event, String(path), { headers, forwardHeaders: mode !== 'strip' }, fault as Fault)
+    else {
+      const init = { headers, forwardHeaders: mode !== 'strip' && mode !== 'explicit' }
+      if (mode === 'explicit')
+        Object.assign(headers, { cookie: 'nuxt-tenancy-override=host%3Dother.localhost', authorization: 'Bearer app' })
+      if (mode === 'method')
+        Object.assign(init, { method: 'POST' })
+      if (mode === 'body')
+        Object.assign(init, { body: 'data' })
+      if (mode === 'list')
+        Object.assign(init, { forwardHeaders: ['cookie'] })
+      response = await tenantFetch(event, String(path), init)
+    }
   }
   catch (error) {
     if (!(error instanceof TypeError))

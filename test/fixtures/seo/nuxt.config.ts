@@ -1,7 +1,6 @@
 import { createResolver, defineNuxtModule, getNitroVersion } from '@nuxt/kit'
 import NuxtTenancy from '../../../src/module'
 import admission from './admission'
-import transport from './transport'
 import { first, mode } from './settings'
 
 const trust = mode === 'forwarded'
@@ -22,7 +21,7 @@ const isolate = defineNuxtModule({
 export default defineNuxtConfig({
   modules: [
     ...first ? ['nuxt-site-config', NuxtTenancy] : [NuxtTenancy, 'nuxt-site-config'],
-    [admission, { handler: './server/entry' }], transport, isolate,
+    [admission, { handler: './server/entry' }], isolate,
   ],
   app: { baseURL: '/app/' },
   site: {

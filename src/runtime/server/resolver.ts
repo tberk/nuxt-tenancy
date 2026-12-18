@@ -102,7 +102,7 @@ export function readRequestHost(event: RequestEvent, options: ResolvedTenancyOpt
  * The request headers of an event: the `nuxt/server` event's, or on Nitro v2
  * those of an h3 event, as an auto-imported `defineEventHandler` gives it.
  */
-export function getHeaders(event: RequestEvent): Headers {
+export function getHeaders(event: Pick<RequestEvent, 'context'>): Headers {
   // An h3 v1 event has `headers`, and its `req` is the Node request, whose
   // headers are a plain object.
   const h3Event = event as unknown as { req?: { headers?: Headers }, headers?: Headers }
