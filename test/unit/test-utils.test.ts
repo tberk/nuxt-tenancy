@@ -28,8 +28,41 @@ describe('createMockState', () => {
     expect(createMockState(null)).toEqual({ tenant: null, tenancy: { state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' } })
   })
 
-  it('mocks a reserved subdomain', () => {
-    expect(createMockState(null, { host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin', state: 'reserved' }).tenancy).toEqual({ state: 'reserved', tenantId: null, host: 'admin.example.com', rootDomain: 'example.com', subdomain: 'admin' })
+  it('treats an apex host as the root unless the caller describes an alias', () => {
+    const host = 'www.example.com'
+    expect(createMockState(null, { host }).tenancy).toEqual({ state: 'apex', tenantId: null, host, rootDomain: host })
+    const alias = { state: 'apex', tenantId: null, host, rootDomain: 'example.com', subdomain: 'www' }
+    expect(createMockState(null, { host, subdomain: 'www' }).tenancy).toEqual(alias)
+    expect(createMockState(null, { host, rootDomain: 'example.com' }).tenancy).toEqual(alias)
+    expect(createMockState(null, { subdomain: 'www', rootDomain: 'example.com' }).tenancy).toEqual(alias)
+  })
+
+  it('derives the reserved label and root from the host or builds the host from them', () => {
+    expect(createMockState(null, { state: 'reserved' }).tenancy)
+      .toEqual({ state: 'reserved', tenantId: null, host: 'admin.localhost', rootDomain: 'localhost', subdomain: 'admin' })
+    const host = 'ops.eu.example.com'
+    const place = { rootDomain: 'eu.example.com', subdomain: 'ops' }
+    const reserved = { state: 'reserved', tenantId: null, host, ...place }
+    expect(createMockState(null, { state: 'reserved', host }).tenancy).toEqual(reserved)
+    expect(createMockState(null, { state: 'reserved', ...place }).tenancy).toEqual(reserved)
+    expect(createMockState(null, { state: 'reserved', host, ...place }).tenancy).toEqual(reserved)
+  })
+
+  it.each([
+    { state: 'reserved', host: 'admin' },
+    { state: 'reserved', host: 'admin.' },
+    { state: 'reserved', host: '.example.com' },
+    { state: 'reserved', host: 'admin..example.com' },
+    { state: 'reserved', host: 'a.admin.example.com', subdomain: 'admin' },
+    { state: 'reserved', host: 'admin.example.com', subdomain: 'admin', rootDomain: 'other.test' },
+    { state: 'reserved', subdomain: 'a.admin' },
+    { state: 'apex', host: 'a.www.example.com', subdomain: 'www' },
+    { state: 'apex', host: 'a.www.example.com', rootDomain: 'example.com' },
+    { state: 'apex', host: 'www.example.com', rootDomain: 'other.test' },
+    { state: 'apex', host: 'localhost', subdomain: 'www' },
+    { state: 'apex', rootDomain: '' },
+  ] as const)('rejects inconsistent apex and reserved hosts %j', (options) => {
+    expect(() => createMockState(null, options)).toThrow(TypeError)
   })
 
   it('rejects inconsistent matched addresses', () => {
@@ -60,6 +93,7 @@ describe('createMockState', () => {
     expect(() => createMockState(null, { state: 'unknown', reason: 'malformed-host', host: 'bad host', subdomain: 'bad' })).toThrow('"subdomain"')
     expect(() => createMockState(null, { state: 'unknown', reserved: true } as never)).toThrow('"reserved"')
     expect(() => createMockState('acme', { host: null })).toThrow('only an unknown host has')
+    expect(() => createMockState(null, { state: 'reserved', host: null })).toThrow('only an unknown host has')
   })
 
   it('refuses a tenant without an id', () => {

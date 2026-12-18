@@ -78,6 +78,7 @@ describe('mockTenant', () => {
   it('leaves the state alone when its arguments are invalid', () => {
     restore = mockTenant('acme')
     expect(() => mockTenant('globex', { state: 'apex' })).toThrow(TypeError)
+    expect(() => mockTenant(null, { state: 'reserved', host: 'admin' })).toThrow(TypeError)
     expect(useTenant().value?.id).toBe('acme')
   })
 })

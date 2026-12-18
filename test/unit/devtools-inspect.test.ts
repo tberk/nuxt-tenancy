@@ -38,7 +38,7 @@ describe('describeState', () => {
     expect(summary.text).toContain('ignorePaths')
   })
 
-  it('names the tenant, its host and its resolver', () => {
+  it('names the tenant, its host and its source', () => {
     const summary = describeState(snapshot(acme))
     expect(summary).toMatchObject({ kind: 'tenant', label: 'Tenant', tone: 'ok' })
     expect(summary.text).toBe('acme.localhost belongs to acme (static).')
@@ -58,10 +58,19 @@ describe('describeState', () => {
     expect(summary.text).toContain('unscoped routes')
   })
 
-  it('gives the reason of an unknown host', () => {
-    expect(describeState(snapshot(unknown))).toMatchObject({ kind: 'unknown', label: 'Unknown host', tone: 'bad' })
-    expect(describeState(snapshot(unknown)).text).toContain('No resolver found a tenant for initech.localhost')
-    expect(describeState(snapshot({ state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' })).text).toContain('not a valid hostname')
+  it('explains which routes an unmatched host can open in continue mode', () => {
+    const summary = describeState(snapshot(unknown))
+    expect(summary).toMatchObject({ kind: 'unknown', label: 'Unknown host', tone: 'bad' })
+    expect(summary.text).toContain('No tenant matches initech.localhost')
+    expect(summary.text).toContain('404 by default')
+    expect(summary.text).toContain('unknownHost: \'continue\'')
+    expect(summary.text).toContain('unscoped routes and routes with scope \'any\'')
+  })
+
+  it('explains that malformed requests skip lookup even in continue mode', () => {
+    const summary = describeState(snapshot({ state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }))
+    expect(summary.text).toContain('skips lookup')
+    expect(summary.text).toContain('404 even with unknownHost: \'continue\'')
   })
 })
 

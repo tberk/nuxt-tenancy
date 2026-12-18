@@ -9,11 +9,14 @@ export type { MockTenancyOptions, MockTenantInput } from './state'
  * composables under test with `mountSuspended`. `useTenant()`, `useTenancy()`
  * and `useRequiredTenant()` then read it as they do in the app.
  *
- * By default a tenant resolves as a subdomain of `localhost`, such as
- * `acme.localhost`, and no tenant as the apex on `localhost`. Pass `source`, `address`
- * and `isPrimary` to model a different match.
- * A given `host` leaves out the root domain and subdomain unless they are
- * given too.
+ * A tenant defaults to a static subdomain of `localhost`, such as
+ * `acme.localhost`. Pass `null` for the apex on `localhost`, or specify
+ * `state: 'reserved'` for `admin.localhost`. Only `unknown` accepts a null host.
+ *
+ * An apex `host` is the root unless you supply its `subdomain` or parent
+ * `rootDomain`. A reserved host always has one label before the root.
+ * For tenants and unknown hosts, a `host` alone supplies neither field.
+ * Inconsistent apex or reserved fields throw a `TypeError` before state changes.
  *
  * Nothing is requested from a server, and the `tenancy:resolved` hook is not
  * called. The state lasts until it is restored or set again, also across

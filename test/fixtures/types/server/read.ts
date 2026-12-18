@@ -21,6 +21,8 @@ if (tenancy?.state === 'reserved') {
   void tenancy.reserved
 }
 tenant.public.name.toUpperCase()
+// @ts-expect-error public fields on the server snapshot are read-only
+tenant.public.name = 'Edited'
 event.context.tenant?.private.plan.toUpperCase()
 getTenant(event)?.private.plan.toUpperCase()
 getTenants()?.[0]?.private.plan.toUpperCase()

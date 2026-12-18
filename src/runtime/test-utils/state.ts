@@ -1,3 +1,4 @@
+import { isValidLabel, normalizeHost } from '../shared/host'
 import type { BareTenantId, PublicFields, PublicTenant, Tenancy, TenancyState, TenantAddress, TenantPublicData, TenantSource } from '../shared/types'
 
 /** A tenant for `mockTenant`: its id, or its id and public data. */
@@ -54,8 +55,6 @@ export function createMockState(tenant: MockTenantInput | null, options: MockTen
   const state = options.state ?? (publicTenant ? 'tenant' : 'apex')
   if (publicTenant && state !== 'tenant')
     throw new TypeError(`[nuxt-tenancy] mockTenant() was given the tenant "${publicTenant.id}" and the state "${state}". Pass \`null\` as the tenant for the state "${state}".`)
-  if (!publicTenant && state === 'tenant')
-    throw new TypeError('[nuxt-tenancy] mockTenant() was given the state "tenant" without a tenant. Pass the tenant as the first argument.')
 
   // Only fields that the state has, so the mock cannot hold a resolution the
   // module never produces.
@@ -72,7 +71,9 @@ export function createMockState(tenant: MockTenantInput | null, options: MockTen
   if (state === 'unknown' && (!options.host || options.reason === 'malformed-host') && (given.rootDomain !== undefined || given.subdomain !== undefined))
     throw new TypeError('[nuxt-tenancy] mockTenant() needs a host with reason "no-match" for "rootDomain" or "subdomain" on an unknown host.')
 
-  if (publicTenant) {
+  if (state === 'tenant') {
+    if (!publicTenant)
+      throw new TypeError('[nuxt-tenancy] mockTenant() was given the state "tenant" without a tenant. Pass the tenant as the first argument.')
     const source = options.source ?? 'static'
     const label = options.subdomain ?? options.address?.subdomain ?? publicTenant.id.toLowerCase()
     const rootDomain = options.rootDomain ?? 'localhost'
@@ -86,13 +87,25 @@ export function createMockState(tenant: MockTenantInput | null, options: MockTen
     const place = relative ? { rootDomain, subdomain: label } : {}
     return {
       tenant: publicTenant,
-      tenancy: { state: 'tenant', tenantId: publicTenant.id, host, source, address, isPrimary: true, ...place, ...given },
+      tenancy: { state, tenantId: publicTenant.id, host, source, address, isPrimary: true, ...place, ...given },
     }
   }
   if (state === 'unknown')
     return { tenant: null, tenancy: { state, tenantId: null, host: null, reason: 'no-match', ...given } }
-  const subdomain = options.subdomain ?? (state === 'reserved' ? options.host?.split('.')[0] ?? 'admin' : undefined)
-  const rootDomain = options.rootDomain ?? options.host?.replace(subdomain ? `${subdomain}.` : '', '') ?? 'localhost'
-  const host = options.host ?? (subdomain ? `${subdomain}.${rootDomain}` : rootDomain)
-  return { tenant: null, tenancy: { state, tenantId: null, rootDomain, host, ...(subdomain && { subdomain }), ...given } as Tenancy }
+
+  // An apex host is the root unless a label or a different root identifies an alias.
+  const root = options.rootDomain ?? options.host ?? 'localhost'
+  if (state === 'apex' && options.subdomain === undefined && (options.host === undefined || options.host === root)) {
+    if (normalizeHost(root) !== root)
+      throw new TypeError('[nuxt-tenancy] mockTenant() needs a normalised root domain for the apex.')
+    return { tenant: null, tenancy: { state, tenantId: null, ...given, host: root, rootDomain: root } }
+  }
+
+  const [label, ...rest] = options.host?.split('.') ?? []
+  const subdomain = options.subdomain ?? label ?? 'admin'
+  const rootDomain = options.rootDomain ?? (options.host === undefined ? 'localhost' : rest.join('.'))
+  const host = `${subdomain}.${rootDomain}`
+  if (!isValidLabel(subdomain) || normalizeHost(rootDomain) !== rootDomain || normalizeHost(host) !== host || (options.host !== undefined && options.host !== host))
+    throw new TypeError(`[nuxt-tenancy] mockTenant() needs a single subdomain and a root domain matching the "${state}" host, such as "admin.example.com".`)
+  return { tenant: null, tenancy: { state, tenantId: null, ...given, host, rootDomain, subdomain } }
 }
