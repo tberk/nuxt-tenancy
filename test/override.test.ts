@@ -91,6 +91,7 @@ describe('development override', async () => {
     it('answers only GET', async () => {
       const res = await fetchWithHost('/__tenancy/override?host=acme.test', 'localhost', { method: 'POST' })
       expect(res.status).toBe(404)
+      expect(res.headers['cache-control']).toBe('no-store')
       expect(res.headers['set-cookie']).toBeUndefined()
     })
   })

@@ -6,6 +6,8 @@ import type { NuxtError } from '#app'
 defineProps<{ error: NuxtError }>()
 
 const tenant = useTenant()
+// Retry bootstrap in a new document. Clearing the error keeps the same state.
+const retry = () => window.location.reload()
 </script>
 
 <template>
@@ -16,7 +18,16 @@ const tenant = useTenant()
       <code>{{ error.statusText }}</code><br>
       Tenant: <code>{{ tenant?.id ?? 'none' }}</code>
     </p>
-    <button @click="clearError({ redirect: '/' })">
+    <button
+      v-if="error.status === 503"
+      @click="retry"
+    >
+      Reload and try again
+    </button>
+    <button
+      v-else
+      @click="clearError({ redirect: '/' })"
+    >
       Back to the home page
     </button>
   </main>

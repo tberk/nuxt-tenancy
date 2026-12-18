@@ -155,6 +155,7 @@ async function shells(name: string) {
       }, { times: 1 })
       const loading = go('/account/' + name)
       try {
+        await expect.poll(() => requests.length).toBe(1)
         await page.waitForSelector('body[data-waiting]', { state: 'attached' })
         expect(await setups()).toEqual([])
       }
@@ -220,6 +221,7 @@ async function invalidBootstrap(path: string) {
       const failures = [
         null,
         { status: 503 },
+        { status: 302, headers: { location: bootstrap } },
         { body: '{broken', contentType: 'application/json' },
         { json: { tenancy: null, tenant: null } },
         { json: { tenant: null, tenancy } },
@@ -227,11 +229,16 @@ async function invalidBootstrap(path: string) {
         { json: { tenant, tenancy: { ...tenancy, host: host === acme ? globex : acme } } },
         { json: { tenant, tenancy: { ...tenancy, tenantId: 'other' } } },
         { json: { tenant: { id: tenant.id }, tenancy } },
+        { json: { tenant: { ...tenant, private: { plan: 'private-plan' } }, tenancy } },
+        { json: { tenant, tenancy: { ...tenancy, address: { domain: 'other.localhost' } } } },
+        { json: { tenant, tenancy, site: [] } },
       ]
       for (const failure of failures) {
         await page.route('**/__tenancy', route => failure ? route.fulfill(failure) : route.abort(), { times: 1 })
         await go(path)
         expect(await page.textContent('#error')).toBe('503')
+        expect(await page.getAttribute('body', 'data-resolutions')).toBeNull()
+        expect(await page.content()).not.toContain('private-plan')
         await clear()
         expect(await page.textContent('#error')).toBe('503')
         if (!failure) {
@@ -301,8 +308,11 @@ async function sharedPage(dev: boolean) {
       await go('/shared')
       await expect.poll(() => requests.length).toBe(1)
       expect(await page.textContent('#initial')).toBe('public|empty')
+      await page.evaluate(() => {
+        delete document.body.dataset.waiting
+      })
       await page.click('#billing')
-      await page.waitForSelector('body[data-waiting="/account/billing"]')
+      await page.waitForSelector('body[data-waiting]')
       expect(await setups()).toEqual(['shared'])
       gate.resolve(true)
       if (host === apex || host === 'unknown.localhost') {
@@ -323,12 +333,64 @@ async function sharedPage(dev: boolean) {
   }
 }
 
+async function exclusions(ssr: boolean) {
+  for (const host of [acme, globex]) {
+    const { page, go, requests, issues } = await browser(host)
+    try {
+      const expected = host === acme ? 'billing|ACME' : 'billing|GLOBEX'
+      await go('/excluded?test=1')
+      expect(await page.textContent('#empty')).toBe('empty|empty|empty')
+      expect(await page.getAttribute('body', 'data-resolutions')).toBeNull()
+      expect(requests).toEqual([])
+      await page.click('#billing')
+      expect((await page.textContent('#page'))?.trim()).toBe(expected)
+      expect(requests).toHaveLength(1)
+
+      await go(billing)
+      await page.click('#exclude')
+      expect(await page.textContent('#empty')).toBe('empty|empty|empty')
+      await page.click('#billing')
+      expect((await page.textContent('#page'))?.trim()).toBe(expected)
+      expect(await page.getAttribute('body', 'data-resolutions')).toBe('tenant')
+      expect(requests).toHaveLength(ssr ? 1 : 2)
+      expect(issues).toEqual([])
+    }
+    finally {
+      await page.close()
+    }
+  }
+}
+
+async function shellMove() {
+  const { page, go, requests } = await browser('shop.localhost')
+  try {
+    await control('reset')
+    const first = await fetchWithHost(bootstrap, 'shop.localhost')
+    expect(JSON.parse(first.body).tenant.id).toBe('acme')
+    expect(first.headers['cache-control']).toBe('no-store')
+    await page.route('**/__tenancy', async (route) => {
+      await control('move')
+      await route.continue()
+    }, { times: 1 })
+    const response = await go(spa)
+    expect(await response!.text()).not.toMatch(/acme-site|acme-color|private-plan/)
+    expect((await page.textContent('#page'))?.trim()).toBe('spa|GLOBEX')
+    expect(await page.getAttribute('body', 'data-site')).toBe('globex-site|')
+    expect(requests).toHaveLength(1)
+  }
+  finally {
+    await control('reset')
+    await page.close()
+  }
+}
+
 async function move() {
   const { page, setups, go, requests } = await browser('shop.localhost')
   try {
     await control('reset')
     await go('/')
     await control('move')
+    await page.click('#replace')
     await page.click('#billing')
     expect((await page.textContent('#page'))?.trim()).toBe('billing|ACME')
     await go(billing)
@@ -367,6 +429,8 @@ for (const dev of [false, true]) {
           await move()
           await sharedPage(dev)
         }
+        await exclusions(ssr)
+        await shellMove()
         await shells(ssr ? 'spa' : rescanned ? 'added' : 'billing')
         await invalidBootstrap(ssr ? spa : billing)
       }
@@ -427,7 +491,7 @@ describe('scoped generation', () => {
     const setups = await readFile(logFile, 'utf8')
     expect(setups).toContain('/shared|shared')
     for (const record of setups.trim().split('\n'))
-      expect(record).toMatch(/^\/(?:shared|account\/open)(?:\/_payload\.json)?\|/)
+      expect(record).toMatch(/^\/(?:shared|excluded|account\/open)(?:\/_payload\.json)?\|/)
 
     const files = await readdir(output, { recursive: true })
     expect(files).toContain('shared/index.html')

@@ -83,7 +83,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 6, limit: 100 })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 7, limit: 100 })
     })
 
     it('resolves no host and is not recorded itself', async () => {
@@ -262,7 +262,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 6, host })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 7, host })
     })
 
     it('names the tenants and custom domains of the options, and the options that place them', async () => {

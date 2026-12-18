@@ -1,6 +1,6 @@
 import { defineEventHandler, matchRouteRules, useRuntimeConfig } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import nitro from '#nuxt-tenancy/nitro'
+import nitro, { spa } from '#nuxt-tenancy/nitro'
 // The development override in `nuxt dev`, or `null` in a production build.
 import devOverride from '#nuxt-tenancy/override'
 // The recording of the Requests view of the DevTools tab in `nuxt dev`, or
@@ -95,8 +95,14 @@ export default defineEventHandler(async (event) => {
 
   // The development override's endpoint answers on every host, also on one
   // that has no tenant, so an override that leads nowhere can be cleared.
-  if (devOverride?.isEndpoint(path) || recorder?.isEndpoint(path))
+  if (devOverride?.isEndpoint(path) || recorder?.isEndpoint(path)) {
+    // These are GET endpoints. A different method can otherwise fall
+    // through to Vue with no admission, looking like a failed bootstrap.
+    const method = nitro.requestMethod(event)
+    if (method !== 'GET' && method !== 'HEAD')
+      return stop(event, 404)
     return
+  }
 
   // The error page is a second request for a visit that is recorded already.
   const isErrorPage = path === NUXT_ERROR_PATH && nitro.isRenderingError(event)
@@ -124,14 +130,18 @@ export default defineEventHandler(async (event) => {
 
   // Nuxt renders a page error in a separate event. Give it a snapshot
   // without repeating admission or retrying a failed application hook.
+  const bootstrap = path === TENANCY_ENDPOINT
+  if (bootstrap)
+    nitro.markNoStore?.(event)
+  const rule = matchRouteRules(getScopePath(path), nitro.requestMethod(event))
   if (!isErrorPage) {
     if (tenancy.state === 'unknown' && (options.unknownHost === '404' || tenancy.reason === 'malformed-host')) {
       recording?.outcome('unknown-host')
       return deny(event, result)
     }
     // Public bootstrap enforces host policy even under a broad rule.
-    if (path !== TENANCY_ENDPOINT) {
-      const { tenancy: scope } = matchRouteRules(getScopePath(path), nitro.requestMethod(event)) as { tenancy?: unknown }
+    if (!bootstrap) {
+      const { tenancy: scope } = rule as { tenancy?: unknown }
       recording?.rule(scope, tenancy)
       if (!isInScope(scope, tenancy))
         return deny(event, result)
@@ -139,7 +149,10 @@ export default defineEventHandler(async (event) => {
   }
 
   recording?.attach(context)
-  if (options.siteConfig) {
+  // Shell metadata can outlive a host reassignment before bootstrap.
+  // Inject the tenant on the bootstrap request instead.
+  const shell = !bootstrap && (spa || nitro.isSpaRule(rule.ssr))
+  if (options.siteConfig && !shell) {
     if (tenant && tenancy.state === 'tenant')
       applyTenantSiteConfig(event, tenant, tenancy, rawHost)
     else if (tenancy.state === 'apex' || tenancy.state === 'reserved')

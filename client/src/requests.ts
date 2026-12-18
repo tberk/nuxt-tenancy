@@ -116,7 +116,7 @@ export function getStepRows(request: DevtoolsRequest): StepRow[] {
 export function describeRequest(request: DevtoolsRequest): RequestRow {
   const { tenancy } = request
   const summary = tenancy
-    ? describeState({ state: { tenant: null, tenancy }, route: null, error: null })
+    ? describeState({ bootstrap: 'resolved', state: { tenant: null, tenancy }, route: null, error: null })
     : { kind: 'failed', tone: 'bad' as const, label: 'Failed', text: 'Tenant resolution failed and the request got a 500. The terminal of nuxt dev has the error.' }
   const tenant = tenancy?.state === 'tenant' ? { id: tenancy.tenantId, source: tenancy.source } : null
   const called = request.steps.find(step => step.lookup)

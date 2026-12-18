@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { getRouteScopes } from '../../../src/runtime/app/scope'
+
 const route = useRoute()
 const marked = useState('marked')
 const render = useState('render', () => Math.random().toString(36).slice(2))
 const tenant = useTenant()
-const scopes = useTenancyScopes()
+const scopes = computed(() => Object.fromEntries(getRouteScopes(route).map(({ source, scope }) => [source, scope])))
 const paths = ['/zone/inherited', '/zone/module', '/zone/open', '/zone/named', '/zone/updated', '/inline-cache', '/exact']
 
 const mounted = ref(false)

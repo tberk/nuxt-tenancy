@@ -10,7 +10,8 @@ const unknown: Tenancy = { state: 'unknown', tenantId: null, host: 'initech.loca
 
 function snapshot(tenancy: Tenancy | null | undefined, rest: Partial<DevtoolsSnapshot> = {}): DevtoolsSnapshot {
   return {
-    state: tenancy === undefined
+    bootstrap: tenancy === undefined ? 'pending' : tenancy === null ? 'skipped' : 'resolved',
+    state: !tenancy
       ? null
       : { tenant: tenancy?.state === 'tenant' ? { id: tenancy.tenantId, public: { name: 'Acme', color: '#e11d48' } as never } : null, tenancy },
     route: null,
@@ -30,6 +31,12 @@ function route(scopes: DevtoolsScopeSource[], rest: Partial<DevtoolsRoute> = {})
 describe('describeState', () => {
   it('is pending while the app has no state', () => {
     expect(describeState(snapshot(undefined))).toMatchObject({ kind: 'pending', label: 'Pending', tone: 'muted' })
+  })
+
+  it('offers a retry after bootstrap failure', () => {
+    const summary = describeState(snapshot(undefined, { bootstrap: 'failed' }))
+    expect(summary).toMatchObject({ kind: 'failed', tone: 'bad' })
+    expect(summary.text).toContain('Reload')
   })
 
   it('is skipped for a state without a resolution', () => {
@@ -201,7 +208,7 @@ describe('the public data', () => {
   })
 
   it('is empty for a tenant without public data', () => {
-    expect(getPublicRows({ state: { tenant: { id: 'acme', public: {} }, tenancy: acme }, route: null, error: null })).toEqual([])
+    expect(getPublicRows({ bootstrap: 'resolved', state: { tenant: { id: 'acme', public: {} }, tenancy: acme }, route: null, error: null })).toEqual([])
   })
 
   it('keeps text as it is and writes anything else as JSON', () => {

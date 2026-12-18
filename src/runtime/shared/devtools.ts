@@ -20,7 +20,7 @@ export const DEVTOOLS_GLOBAL = '__NUXT_TENANCY_DEVTOOLS__'
 export const DEVTOOLS_EVENT = 'nuxt-tenancy:devtools'
 
 /** The version of the {@link DevtoolsHost} contract, raised on a breaking change. */
-export const DEVTOOLS_VERSION = 6
+export const DEVTOOLS_VERSION = 7
 
 /**
  * The sources of a route's scope, in the order they are checked.
@@ -63,7 +63,8 @@ export interface DevtoolsRoute {
  * resolved, and the route's scope. Nothing in it is fetched for the tab.
  */
 export interface DevtoolsSnapshot {
-  /** The tenancy state, or `null` while the tenant is not known yet. */
+  bootstrap: 'pending' | 'skipped' | 'resolved' | 'failed'
+  /** Only a resolved page has a public snapshot. */
   state: TenancyState | null
   /**
    * The current route. Under an error page it is the route that the path of

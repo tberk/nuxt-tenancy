@@ -55,7 +55,8 @@ export default defineNuxtModule<ModuleOptions>({
 
     addServerTemplate({
       filename: NITRO_TEMPLATE,
-      getContents: () => `export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitro/v${nitroVersion}`))}`,
+      getContents: () => `export const spa = ${!nuxt.options.ssr}
+export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitro/v${nitroVersion}`))}`,
     })
 
     addServerTemplate({
@@ -193,6 +194,8 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
       })
     }
 
+    if (resolved.ignorePaths.length)
+      addServerPlugin(resolver.resolve('./runtime/server/exclusions'))
     addPlugin(resolver.resolve('./runtime/app/plugin'))
 
     // The Tenancy tab of Nuxt DevTools v4, in `nuxt dev` only. Whether the
@@ -219,7 +222,7 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
     for (const name of Object.values(SCOPE_MIDDLEWARE))
       addRouteMiddleware({ name, path: resolver.resolve('./runtime/app/scope-rule') })
 
-    addImports(['useTenant', 'useTenancy', 'useRequiredTenant', 'useTenancyScopes'].map(name => ({
+    addImports(['useTenant', 'useTenancy', 'useRequiredTenant'].map(name => ({
       name,
       from: resolver.resolve('./runtime/app/composables'),
     })))
@@ -333,6 +336,7 @@ export {}
 }
 
 declare module '${NITRO_TEMPLATE}' {
+  export const spa: boolean
   const runtime: import(${JSON.stringify(resolver.resolve('./runtime/server/nitro/types'))}).NitroRuntime
   export default runtime
 }

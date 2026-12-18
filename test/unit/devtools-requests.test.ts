@@ -43,7 +43,7 @@ const cache: DevtoolsCacheStats = {
 }
 
 function response(requests: DevtoolsRequest[] = [unknown, request()], rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
-  return { version: 6, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
+  return { version: 7, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
 }
 
 describe('formatTime and formatDuration', () => {

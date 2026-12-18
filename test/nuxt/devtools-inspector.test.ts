@@ -4,6 +4,7 @@ import InspectorView from '../../client/src/InspectorView.vue'
 import type { DevtoolsSnapshot } from '../../src/runtime/shared/devtools'
 
 const acme: DevtoolsSnapshot = {
+  bootstrap: 'resolved',
   state: {
     tenant: { id: 'acme', public: { name: 'Acme Corp', color: '#e11d48' } as never },
     tenancy: { state: 'tenant', tenantId: 'acme', host: 'acme.localhost', source: 'static', address: { subdomain: 'acme' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'acme' },
@@ -18,6 +19,7 @@ const acme: DevtoolsSnapshot = {
 }
 
 const apex: DevtoolsSnapshot = {
+  bootstrap: 'resolved',
   state: { tenant: null, tenancy: { state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' } },
   route: { path: '/', matched: true, scopes: [], inScope: true },
   error: null,
@@ -51,7 +53,7 @@ describe('the inspector', () => {
     for (const stale of ['acme', 'Acme Corp', '#e11d48', 'acme (static)', '/dashboard'])
       expect(wrapper.text(), stale).not.toContain(stale)
 
-    await wrapper.setProps({ snapshot: { state: null, route: null, error: null } })
+    await wrapper.setProps({ snapshot: { bootstrap: 'pending', state: null, route: null, error: null } })
     expect(wrapper.get('[data-testid="state-label"]').text()).toBe('Pending')
     expect(wrapper.get('[data-testid="resolution"]').text()).toContain('Nothing to show until the host is resolved.')
     expect(wrapper.find('[data-testid="route-path"]').exists()).toBe(false)
@@ -71,6 +73,7 @@ describe('the inspector', () => {
 
   it('names the source that excludes the host behind a 404', () => {
     const snapshot: DevtoolsSnapshot = {
+      bootstrap: 'resolved',
       state: acme.state,
       route: { path: '/pricing', matched: true, scopes: [{ source: 'rule', scope: 'apex', valid: true, inScope: false }], inScope: false },
       error: { status: 404 },

@@ -26,6 +26,15 @@ describe('mockTenant', () => {
     expect(badge.find('p').attributes('data-host')).toBe('acme.localhost')
   })
 
+  it('freezes only the public snapshot and leaves the input alone', () => {
+    const input = { id: 'acme', public: { name: 'Before' }, private: { secret: 'private-plan' } }
+    restore = mockTenant(input)
+    input.public.name = 'After'
+    expect(useTenant().value).toEqual({ id: 'acme', public: { name: 'Before' } })
+    expect(Object.isFrozen(useTenant().value?.public)).toBe(true)
+    expect(Object.isFrozen(useTenancy().value)).toBe(true)
+  })
+
   it('switches between two tenants', async () => {
     restore = mockTenant({ id: 'acme', public: { name: 'Acme Corp' } })
     expect((await mountSuspended(TenantBadge)).text()).toBe('Acme Corp')

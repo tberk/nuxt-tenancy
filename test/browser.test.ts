@@ -63,8 +63,8 @@ describe('app context in the browser', async () => {
     await page.close()
   })
 
-  it('resolves the tenant after hydration on a prerendered page', async () => {
-    const { page, messages } = await openPage('/prerendered', 'globex.localhost')
+  it.each(['/prerendered', '/prerendered/?q=1#section'])('resolves the tenant after hydration on %s', async (path) => {
+    const { page, messages } = await openPage(path, 'globex.localhost')
     await page.waitForFunction(() => document.querySelector('#state')?.textContent?.trim() === 'tenant')
     expect(await page.textContent('#tenant')).toContain('globex:')
     expect(messages.filter(text => /hydration/i.test(text))).toEqual([])

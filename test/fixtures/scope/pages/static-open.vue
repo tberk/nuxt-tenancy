@@ -21,6 +21,11 @@ const tenancy = useTenancy()
       meta-tenant
     </NuxtLink>
     <NuxtLink
+      id="to-pricing"
+      no-prefetch
+      to="/pricing"
+    >Pricing</NuxtLink>
+    <NuxtLink
       id="to-dashboard"
       to="/dashboard"
     >

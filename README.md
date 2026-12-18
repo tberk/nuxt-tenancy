@@ -54,6 +54,8 @@ All hosts use one Nuxt route tree and one fixed `app.baseURL`. Keep workspace pa
 
 Use `definePageMeta({ tenancy: 'tenant' })` for a page or set `tenancy` in `routeRules` in `nuxt.config` for pages, JSON payloads and APIs. On dynamic requests, host policy and route rules run before application server middleware and Nitro route cache reads. A denial returns a plain `404 Not Found` with `Cache-Control: no-store`. Page meta runs later and uses Nuxt’s error page.
 
+SSR hydrates only the public tenant and host outcome. [Nitro-backed SPAs and shared prerenders](https://nuxt-tenancy.tberk.com/guide/app#pages-without-server-rendering) use one uncached bootstrap request. Switch tenants with a full document navigation. Excluded pages stay tenant-independent.
+
 Keep scoped routes dynamic. The build rejects inline tenancy in `defineRouteRules` and scoped prerenders, including crawled pages.
 
 Keep the same case-sensitive ID when adding a domain. For example, replace the list above with this one to make `acme.io` primary and keep serving Acme under both roots.

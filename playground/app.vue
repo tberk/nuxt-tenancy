@@ -7,7 +7,7 @@ const port = url.port ? `:${url.port}` : ''
 const route = useRoute()
 const base = useRuntimeConfig().app.baseURL.replace(/\/+$/, '')
 
-// The router gives us the current path below the app base. Keep it when switching hosts.
+// Use a normal link for a fresh document on the new host. Keep the route below the app base.
 const hostLink = (host: string) => `${url.protocol}//${host}${port}${base}${route.path}`
 
 // Hosts that do not resolve on this machine open through the development
