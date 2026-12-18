@@ -71,22 +71,22 @@ export function useTenantStorage(...args: [TenancyEvent, string] | [string]): Te
 /** The storage base of the tenant's keys below `base`: `<base>:<tenant id>`. */
 function getTenantBase(event: TenancyEvent | undefined, base: unknown, caller: string): string {
   const tenant = requireStorageTenant(event, caller)
-  return `${storageBase(base, caller)}:${toKeySegment(tenant.id)}`
+  return `${storageNamespace(base, `${caller} "base"`)}:${toKeySegment(tenant.id)}`
 }
 
-function storageBase(base: unknown, caller: string): string {
+function storageNamespace(value: unknown, label: string): string {
   // A query would truncate the key before the tenant segment.
-  const normalized = typeof base === 'string' && !base.includes('?') ? normalizeKey(base) : ''
+  const normalized = typeof value === 'string' && !value.includes('?') ? normalizeKey(value, label) : ''
   if (!normalized.trim())
-    throw new TypeError(`[nuxt-tenancy] ${caller} needs a storage base without a query, such as "data" or "cache".`)
+    throw new TypeError(`[nuxt-tenancy] ${label} must be a nonempty string without a query.`)
   return normalized
 }
 
 /** A storage key as Nitro's storage (unstorage) writes it: `:` between its parts, and no query. */
-function normalizeKey(key: string): string {
+function normalizeKey(key: string, label = 'Storage keys'): string {
   const normalized = (key.split('?')[0] ?? '').replace(/[/\\]/g, ':').replace(/:+/g, ':').replace(/^:|:$/g, '')
   if (normalized.split(':').some(part => part === '.' || part === '..'))
-    throw new TypeError('[nuxt-tenancy] Storage keys cannot contain "." or ".." segments.')
+    throw new TypeError(`[nuxt-tenancy] ${label} cannot contain "." or ".." segments.`)
   return normalized
 }
 
@@ -130,17 +130,22 @@ export function tenantStorageKey(...args: [TenancyEvent, string, string] | [stri
  *
  * @example
  * ```ts
+ * import type { RequestEvent } from 'nuxt/server'
+ *
  * export const getPlans = defineTenantCachedFunction(
- *   async (event: H3Event) => db.plans.list(requireTenant(event).id),
+ *   async (event: RequestEvent) => db.plans.list(requireTenant(event).id),
  *   { maxAge: 60, name: 'plans' },
  * )
  * ```
  */
 export function defineTenantCachedFunction<T, A extends unknown[]>(fn: (...args: A) => T | Promise<T>, options: TenantCachedFunctionOptions<A> = {}): (...args: A) => Promise<T> {
   const { getKey, shouldBypassCache, ...rest } = options
-  for (const part of [rest.base, rest.group, rest.name]) {
-    if (part !== undefined)
-      storageBase(part, 'defineTenantCachedFunction()')
+  // An explicit undefined overrides Nitro v2's safe default with the raw fn.name.
+  if (rest.name === undefined)
+    delete rest.name
+  for (const field of ['base', 'group', 'name']) {
+    if (rest[field] !== undefined)
+      storageNamespace(rest[field], `defineTenantCachedFunction() "${field}"`)
   }
 
   const tenantFor = (first: unknown) => requireStorageTenant(isEvent(first) ? first : undefined, 'A tenant cached function')
@@ -153,8 +158,13 @@ export function defineTenantCachedFunction<T, A extends unknown[]>(fn: (...args:
     },
     getKey: async (...args: A) => {
       const tenant = tenantFor(args[0])
-      const key = getKey ? toKeySegment(await getKey(...args)) : getDefaultKey(args)
-      return `${toKeySegment(tenant.id)}:${key}`
+      const id = toKeySegment(tenant.id)
+      if (!getKey)
+        return `${id}:${getDefaultKey(args)}`
+      const key = await getKey(...args)
+      if (typeof key !== 'string')
+        throw new TypeError('[nuxt-tenancy] defineTenantCachedFunction() getKey must return a string or a promise of one.')
+      return `${id}:${toKeySegment(key)}`
     },
   })
 }

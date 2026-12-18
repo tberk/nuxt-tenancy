@@ -265,6 +265,16 @@ describe('tenant context and lifecycle', async () => {
   })
 
   describe('tenant cached functions', () => {
+    it('isolates omitted, undefined and explicit cache names across tenants', async () => {
+      const read = (tenant: string) => json('/api/cache-names', tenant + '.localhost')
+      const acme = await read('acme')
+      const globex = await read('globex')
+      for (const [tenant, entries] of Object.entries({ acme, globex })) {
+        expect(entries).toMatchObject([{ tenant }, { tenant }, { tenant }])
+        expect(await read(tenant)).toEqual(entries)
+      }
+    })
+
     it('caches per tenant, even with the same key', async () => {
       const acme = await json('/api/cached', 'acme.localhost')
       const globex = await json('/api/cached', 'globex.localhost')
