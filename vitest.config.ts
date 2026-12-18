@@ -9,9 +9,9 @@ const alias = {
   'nuxt-tenancy/test-utils/runtime': fileURLToPath(new URL('./src/runtime/test-utils/runtime', import.meta.url)),
 }
 
-// Builder-qualification harnesses for unimplemented 0.7 roadmap items replace
-// the module's server middleware with fixture code rather than testing `src/`.
-// Run them on demand via `pnpm test:prototypes`.
+// These builder probes replace the module's middleware. Run them on demand
+// via `pnpm test:prototypes`. The same-host lookup race also runs against the
+// module's own middleware in test/env.test.ts.
 const unmigratedPrototypes = [
   'test/prototype-nested.test.ts',
   'test/prototype-primary.test.ts',

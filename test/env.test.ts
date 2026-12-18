@@ -5,7 +5,12 @@ import { setup, startServer, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 describe('deployment host index and runtime overrides', async () => {
-  await setup({ rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)) })
+  // Nitro v3 needs an array default to decode the tenants override. The
+  // cached routes must also vary by the trusted scheme at build time.
+  await setup({
+    rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
+    nuxtConfig: { tenancy: { trustForwardedProto: true } },
+  })
 
   it('fails every request when trustForwardedHost is turned on after a build that does not vary by it', async () => {
     await startServer({ env: { NUXT_TENANCY_TRUST_FORWARDED_HOST: 'true' } })
@@ -86,6 +91,36 @@ describe('deployment host index and runtime overrides', async () => {
     expect((await fetchWithHost('/api/tenant', 'acme..localhost')).status).toBe(404)
     expect(JSON.parse((await fetchWithHost('/api/tenant', 'acme.localhost')).body)).toMatchObject({ tenant: { id: 'acme' } })
   })
+
+  it('uses the first address, request root and trusted scheme for configured tenants', async () => {
+    await startServer({ env: {
+      NUXT_TENANCY_ROOT_DOMAINS: JSON.stringify(['localhost', 'example.com']),
+      NUXT_TENANCY_RESERVED_SUBDOMAINS: JSON.stringify(['admin']),
+      NUXT_TENANCY_TENANTS: JSON.stringify([
+        { id: 'acme' },
+        { id: 'globex' },
+        { id: 'primary', addresses: [{ domain: 'acme.test' }, { domain: 'also.test' }] },
+        { id: 'solo', addresses: [{ domain: 'solo.test' }] },
+        { id: 'alias', addresses: [{ domain: 'one.test' }, { domain: 'two.test' }] },
+        { id: 'wrong', site: { url: 'https://acme.test' } },
+      ]),
+    } })
+
+    async function urls(host: string, root = '', headers = {}) {
+      const response = await fetchWithHost('/api/urls' + root, host, { headers })
+      expect(response.status).toBe(200)
+      return JSON.parse(response.body)
+    }
+
+    expect(await urls('localhost:3000')).toEqual(['https://acme.test', 'http://globex.localhost:3000', 'https://one.test', 'http://wrong.localhost:3000', null, null, 'https://solo.test'])
+    expect(await urls('acme.test')).toEqual(['http://acme.test', null, 'https://one.test', null, null, null, 'https://solo.test'])
+
+    const headers = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'acme.localhost:3000' }
+    expect((await urls('acme.example.com:8443', '', headers))[1]).toBe('https://globex.example.com:8443')
+    expect((await urls('localhost:3000', '?root=localhost'))[0]).toBe('https://acme.test')
+    expect((await urls('localhost:3000', '?root=example.com'))[1]).toBe('https://globex.example.com')
+    expect(await urls('localhost', '?root=other.test')).toEqual(Array(7).fill(null))
+  })
 })
 
 for (const tenants of [['acme', 'initech'], []]) {
@@ -104,13 +139,17 @@ for (const tenants of [['acme', 'initech'], []]) {
       }
     }
 
+    async function calls(): Promise<string[]> {
+      return JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body)
+    }
+
     it('never hands registered hosts to lookup with a configured list', async () => {
       for (const host of ['acme.localhost', 'initech.localhost', 'other.localhost'])
         expect((await fetchWithHost('/__tenancy', host)).status).toBe(tenants.includes(host.split('.')[0]!) ? 200 : 404)
-      const calls: string[] = JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body)
-      expect(calls).toContain('other.localhost')
+      const hosts = await calls()
+      expect(hosts).toContain('other.localhost')
       for (const id of ['acme', 'initech'])
-        expect(calls.includes(`${id}.localhost`)).toBe(!tenants.includes(id))
+        expect(hosts.includes(`${id}.localhost`)).toBe(!tenants.includes(id))
     })
 
     if (tenants.length > 0) {
@@ -119,13 +158,45 @@ for (const tenants of [['acme', 'initech'], []]) {
         expect(JSON.parse((await fetchWithHost('/api/tenant', 'localhost', { headers })).body).tenant).toBeNull()
         expect((await fetchWithHost('/api/tenant', 'missing.test', { headers })).status).toBe(404)
 
-        const calls = async () => JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body) as string[]
         const before = await calls()
         for (const id of ['acme', 'globex'])
           expect((await fetchWithHost(`/${id}/api/tenant`, 'localhost')).status).toBe(404)
         const result = await fetchWithHost('/api/tenant', 'acme.io')
         expect(JSON.parse(result.body)).toMatchObject({ tenant: 'tenant-1', path: '/api/tenant' })
         expect(await calls()).toEqual([...before, 'acme.io'])
+      })
+    }
+    else {
+      it('keeps uncached lookups independent when a host changes owners mid-request', async () => {
+        const host = 'shop.localhost'
+        const control = (action: 'move' | 'release') => fetchWithHost(`/api/shop?action=${action}`, 'localhost', { method: 'POST' })
+        const lookups = async () => (await calls()).filter(value => value === host).length
+        const read = async () => {
+          const response = await fetchWithHost('/api/tenant', host)
+          expect(response.status).toBe(200)
+          return JSON.parse(response.body).tenant
+        }
+
+        let finished = false
+        const first = read().finally(() => {
+          finished = true
+        })
+        // Avoid hanging if the new owner's request joins the pending lookup.
+        const timeout = setTimeout(() => control('release'), 5000)
+        try {
+          await expect.poll(lookups).toBe(1)
+          await control('move')
+          expect(await read()).toBe('globex')
+          expect(await read()).toBe('globex')
+          expect(await lookups()).toBe(3)
+          expect(finished).toBe(false)
+        }
+        finally {
+          clearTimeout(timeout)
+          await control('release')
+        }
+        expect(await first).toBe('acme')
+        expect(await read()).toBe('globex')
       })
     }
 
@@ -154,7 +225,6 @@ describe('roots without a tenant list and getTenantUrl', async () => {
     nuxtConfig: {
       serverHandlers: [
         { route: '/api/links', handler: fileURLToPath(new URL('./fixtures/tenant-urls.ts', import.meta.url)) },
-        { route: '/api/urls', handler: fileURLToPath(new URL('./fixtures/basic/server/api/urls.ts', import.meta.url)) },
       ],
     },
   })
@@ -189,36 +259,5 @@ describe('roots without a tenant list and getTenantUrl', async () => {
     expect(await links('localhost')).toEqual(['http://acme.localhost:3000', 'http://globex.localhost:3000'])
     expect(await links('localhost', { 'x-forwarded-proto': 'https' })).toEqual(['https://acme.localhost:3000', 'https://globex.localhost:3000'])
     expect(await links('example.com')).toEqual(['https://acme.example.com', 'https://globex.example.com'])
-  })
-
-  it('uses the first address, request root and trusted scheme for configured tenants', async () => {
-    await startServer({ env: {
-      NUXT_TENANCY_ROOT_DOMAINS: JSON.stringify(['localhost', 'example.com']),
-      NUXT_TENANCY_RESERVED_SUBDOMAINS: JSON.stringify(['admin']),
-      NUXT_TENANCY_TRUST_FORWARDED_PROTO: 'true',
-      NUXT_TENANCY_TENANTS: JSON.stringify([
-        { id: 'acme' },
-        { id: 'globex' },
-        { id: 'primary', addresses: [{ domain: 'acme.test' }, { domain: 'also.test' }] },
-        { id: 'solo', addresses: [{ domain: 'solo.test' }] },
-        { id: 'alias', addresses: [{ domain: 'one.test' }, { domain: 'two.test' }] },
-        { id: 'wrong', site: { url: 'https://acme.test' } },
-      ]),
-    } })
-
-    async function urls(host: string, root = '', headers = {}) {
-      const response = await fetchWithHost('/api/urls' + root, host, { headers })
-      expect(response.status).toBe(200)
-      return JSON.parse(response.body)
-    }
-
-    expect(await urls('localhost:3000')).toEqual(['https://acme.test', 'http://globex.localhost:3000', 'https://one.test', 'http://wrong.localhost:3000', null, null, 'https://solo.test'])
-    expect(await urls('acme.test')).toEqual(['http://acme.test', null, 'https://one.test', null, null, null, 'https://solo.test'])
-
-    const headers = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'acme.localhost:3000' }
-    expect((await urls('acme.example.com:8443', '', headers))[1]).toBe('https://globex.example.com:8443')
-    expect((await urls('localhost:3000', '?root=localhost'))[0]).toBe('https://acme.test')
-    expect((await urls('localhost:3000', '?root=example.com'))[1]).toBe('https://globex.example.com')
-    expect(await urls('localhost', '?root=other.test')).toEqual(Array(7).fill(null))
   })
 })
