@@ -1,3 +1,5 @@
+import { rows } from '../db'
+
 // The module's own Nitro storage, the same on Nitro v2 and v3.
 import nitro from '#nuxt-tenancy/nitro'
 
@@ -12,6 +14,6 @@ export default defineEventHandler(async (event) => {
     return { key: name, raw: await nitro.useStorage().getItem(name) }
   }
   if (as)
-    return runWithTenant(as, () => run(useTenantStorage('data'), tenantStorageKey('data', key)))
+    return runWithTenant(rows[as]!, () => run(useTenantStorage('data'), tenantStorageKey('data', key)))
   return run(useTenantStorage(event, 'data'), tenantStorageKey(event, 'data', key))
 })

@@ -96,3 +96,25 @@ const stats = getTenantLookupCacheStats()
 stats?.lookups.shared.toFixed()
 // @ts-expect-error no shared store statistics
 void stats?.lookups.store
+
+const settings = useTenantStorage<{ online: boolean }>(event, 'data')
+const saved: Promise<{ online: boolean } | null> = settings.getItem('settings')
+void saved
+// @ts-expect-error a tenant store cannot manage the underlying mount
+void settings.getMount
+// @ts-expect-error the value must match the storage type
+void settings.setItem('settings', 'online')
+const report = defineTenantCachedFunction(
+  async (event: RequestEvent | undefined, month: string) => ({ id: requireTenant(event).id, month }),
+  { name: 'report', maxAge: 60, getKey: async (_event, month) => month },
+)
+const result: Promise<{ id: string, month: string }> = runWithTenant(row, async () => {
+  const name: string = tenantStorageKey('data', 'settings')
+  await useTenantStorage<string>('data').setItem('name', name)
+  return report(undefined, '2026-12')
+})
+void result
+void report(event, '2026-12')
+void tenantStorageKey(event, 'data', 'settings')
+// @ts-expect-error a cache key must be a string
+defineTenantCachedFunction(() => 'data', { getKey: () => 1 })

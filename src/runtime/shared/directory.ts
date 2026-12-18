@@ -90,24 +90,21 @@ export function normalizeTenant(value: unknown, source: 'config' | 'lookup' | 'j
     if (value[key] !== undefined && !isPlainObject(value[key]))
       invalid(`a "${key}" field that is not a plain object.`)
   }
-  const data = {
+  const record = normalizeData({
     id,
     public: value.public ?? {},
     private: value.private ?? {},
     ...(value.site !== undefined && { site: value.site }),
-  } as Omit<Tenant, 'primary'>
+  }, invalid) as Omit<Tenant, 'primary'>
   if (source === 'config' || addresses !== undefined) {
     const list = addresses === undefined ? [{ subdomain: id }] : addresses
     if (!Array.isArray(list) || !list.length)
       return invalid('an invalid "addresses" list. Supply at least one address.')
     const normalized = Array.from(list, (address, i) => normalizeAddress(address, `addresses[${i}]`, invalid))
-    if (source === 'config') {
-      const config = normalizeData(data, invalid) as typeof data
-      return { ...config, addresses: normalized as [TenantAddress, ...TenantAddress[]] }
-    }
-    return { ...data, primary: normalized[0]! }
+    if (source === 'config')
+      return { ...record, addresses: normalized as [TenantAddress, ...TenantAddress[]] }
+    return { ...record, primary: normalized[0]! }
   }
-  const record = source === 'lookup' ? normalizeData(data, invalid) as typeof data : data
   return primary === undefined ? record : { ...record, primary: normalizeAddress(primary, 'primary', invalid) }
 }
 

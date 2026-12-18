@@ -117,6 +117,92 @@ describe('tenant context and lifecycle', async () => {
     })
   })
 
+  describe('job and request boundaries', () => {
+    const missing = expect.stringContaining('needs a tenant')
+    const outside = [404, missing, missing, missing, expect.stringContaining('not in "tenants"')]
+
+    it.each(['localhost', 'app.localhost', 'nobody.localhost'])('denies a tenantless event even inside a job on %s', async (host) => {
+      expect(await json('/api/boundaries', host)).toEqual({
+        outside,
+        explicit: [404, 404, 404, 404],
+        calls: [],
+      })
+    })
+
+    it('never infers the current request and allows a valid bypass', async () => {
+      expect(await json('/api/boundaries', 'upper.localhost')).toEqual({
+        outside,
+        explicit: [null, null, null, null],
+        calls: ['bypass', 'body'],
+      })
+    })
+
+    const lower = 'acme.localhost'
+    const upper = 'upper.localhost'
+    const lowerKey = 'data:isolation:acme:history:2026:entry'
+    const upperKey = 'data:isolation:~41636d65:history:2026:entry'
+
+    it('isolates transaction writes, metadata, listing, removal and clearing by exact ID', async () => {
+      const probe = (host: string, action = '') => json(`/api/isolation?action=${action}`, host)
+      await Promise.all([probe(lower, 'write'), probe(upper, 'write')])
+      const expected = (id: string, name: string) => ({
+        name, has: true, value: id, meta: id, keep: id, remove: id,
+        keys: ['history2:keep', 'history:2026:entry', 'remove'],
+        history: ['history:2026:entry'],
+      })
+      expect(await probe(lower)).toEqual(expected('acme', lowerKey))
+      expect(await probe(upper)).toEqual(expected('Acme', upperKey))
+      expect(await probe(upper, 'remove')).toMatchObject({ remove: null, has: true })
+      expect(await probe(upper, 'partial')).toEqual({
+        name: upperKey, has: false, value: null, meta: null, keep: 'Acme', remove: null, keys: ['history2:keep'], history: [],
+      })
+      expect(await probe(upper, 'clear')).toMatchObject({ keys: [], keep: null })
+      expect(await probe(lower)).toEqual(expected('acme', lowerKey))
+    })
+
+    it('changes storage and function entries when a host switches between distinct opaque IDs', async () => {
+      const host = 'opaque.localhost'
+      const move = (id: string) => updateRow({ key: 'opaque', row: { id, public: { name: 'Opaque' } }, invalidate: { host } })
+      const first = '\uD800'
+      const second = '\uFFFD'
+      // The v2 data mount can survive a previous test run.
+      await move(second)
+      await json('/api/storage-key?value=second', host)
+      await move(first)
+      const before = await json('/api/storage-key?value=first', host)
+      expect(before.raw).toBe('first')
+      const cached = await json('/api/cached', host)
+      expect(cached.tenant).toBe(first)
+      await move(second)
+      expect(await json('/api/storage-key', host)).toEqual({ key: 'data:~efbfbd:note', raw: 'second' })
+      expect((await json('/api/cached', host)).tenant).toBe(second)
+      await move(first)
+      expect(await json('/api/storage-key', host)).toEqual(before)
+      expect(await json('/api/cached', host)).toEqual(cached)
+    })
+
+    it('keeps concurrent request and job fills apart, including identical async keys', async () => {
+      await Promise.all([lower, upper].map(host => json('/api/isolation?action=write', host)))
+      const pair = (key: string) => Promise.all([
+        json(`/api/isolation?as=upper&key=${encodeURIComponent(key)}`, lower),
+        json(`/api/isolation?as=acme&key=${encodeURIComponent(key)}`, upper),
+      ])
+      for (const key of ['daily?one', 'daily?two', '', '_']) {
+        const [a, b] = await pair(key)
+        expect(a.names).toEqual([lowerKey, upperKey])
+        expect(b.names).toEqual([upperKey, lowerKey])
+        expect(a.values).toEqual(['acme', 'Acme'])
+        expect(b.values).toEqual(['Acme', 'acme'])
+        for (const cache of ['standard', 'custom']) {
+          expect(a[cache]).toMatchObject([{ tenant: 'acme', key }, { tenant: 'Acme', key }])
+          expect(b[cache]).toMatchObject([{ tenant: 'Acme', key }, { tenant: 'acme', key }])
+        }
+        expect(a.custom).toEqual([...b.custom].reverse())
+        expect(await pair(key)).toEqual([a, b])
+      }
+    })
+  })
+
   describe('getTenants', () => {
     it('is null without a tenants list', async () => {
       expect(await json('/api/tenants', 'acme.localhost')).toEqual({ tenants: null })
@@ -167,7 +253,7 @@ describe('tenant context and lifecycle', async () => {
 
     it('encodes a tenant id that could reach another tenant\'s keys', async () => {
       // As a plain id, `acme:note` with the key `x` would be `data:acme:note:x`, below acme.
-      const res = await json(`/api/storage-key?value=other-row&key=x&as=${encodeURIComponent('acme:note')}`, 'localhost')
+      const res = await json('/api/storage-key?value=other-row&key=x&as=nested', 'localhost')
       expect(res).toEqual({ key: 'data:~61636d653a6e6f7465:x', raw: 'other-row' })
       expect((await json('/api/storage', 'acme.localhost')).keys).not.toContain('note:x')
     })

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { normalizeTenant, TenancyConfigError } from '../shared/options'
-import { bareTenant, deepFreeze, getTenantById } from '../shared/resolve'
+import { deepFreeze, getTenantById } from '../shared/resolve'
 import type { Tenant, TenantRecordInput } from '../shared/types'
 import { getOptions } from './options'
 
@@ -26,9 +26,8 @@ export function getContextTenant(): Readonly<Tenant> | null {
  * cached functions called without an event use this tenant. Calls can nest;
  * the innermost tenant wins. Returns what `fn` returns.
  *
- * Takes a tenant id, which must be in `tenants` when that option is set, or a
- * tenant with its data, such as a row the app loaded itself. With the lookup
- * resolver, pass the tenant: an id alone has no data.
+ * A string selects an exact ID in `tenants`. For a dynamic tenant, pass the
+ * loaded record with its data. Jobs never trigger a host lookup.
  *
  * Inside a request, `getTenant(event)` still returns the request's tenant.
  *
@@ -53,11 +52,10 @@ function toContextTenant(input: string | TenantRecordInput): Readonly<Tenant> {
   if (typeof input === 'string') {
     if (!input || input !== input.trim())
       throw new TypeError('[nuxt-tenancy] runWithTenant() needs a nonempty ID without surrounding whitespace.')
-    const options = getOptions()
-    const tenant = getTenantById(input, options)
-    if (!tenant && options.tenants)
-      throw new TenancyConfigError(`runWithTenant() got the tenant id "${input}", which is not in "tenants".`)
-    return tenant ?? bareTenant(input)
+    const tenant = getTenantById(input, getOptions())
+    if (!tenant)
+      throw new TenancyConfigError(`runWithTenant() got the tenant id "${input}", which is not in "tenants". Pass a loaded record for a dynamic tenant.`)
+    return tenant
   }
-  return deepFreeze(structuredClone(normalizeTenant(input, 'job')))
+  return deepFreeze(normalizeTenant(input, 'job'))
 }

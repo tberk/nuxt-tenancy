@@ -129,9 +129,9 @@ export function getTenantList(options: ResolvedTenancyOptions): readonly Readonl
   return options.index.list
 }
 
-/** A bare result for a wildcard host or a job. */
-export function bareTenant(id: string, primary?: TenantAddress): Readonly<Tenant> {
-  return deepFreeze({ id, public: {}, private: {}, ...(primary && { primary }) } as Tenant)
+/** A bare result for a wildcard host. */
+function bareTenant(id: string, primary: TenantAddress): Readonly<Tenant> {
+  return deepFreeze({ id, public: {}, private: {}, primary } as Tenant)
 }
 
 /** The part of a tenant that is safe to send to the browser. */
