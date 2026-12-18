@@ -154,16 +154,13 @@ async function shells(name: string) {
         await gate.promise
         await route.continue()
       }, { times: 1 })
-      const loading = go('/account/' + name)
-      try {
-        await expect.poll(() => requests.length).toBe(1)
+      // Start listening before navigation. Loading the dev bundle can take
+      // longer than the default poll timeout, even before bootstrap starts.
+      const waiting = page.waitForRequest('**' + bootstrap).then(async () => {
         await page.waitForSelector('body[data-waiting]', { state: 'attached' })
         expect(await setups()).toEqual([])
-      }
-      finally {
-        gate.resolve(true)
-      }
-      const response = await loading
+      }).finally(() => gate.resolve(true))
+      const [response] = await Promise.all([go('/account/' + name), waiting])
       expect(response!.status()).toBe(200)
       expect(await response!.text()).not.toContain('id="page"')
       expect(requests).toHaveLength(1)
@@ -306,8 +303,7 @@ async function sharedPage(dev: boolean) {
         await gate.promise
         await route.continue()
       })
-      await go('/shared')
-      await expect.poll(() => requests.length).toBe(1)
+      await Promise.all([page.waitForRequest('**' + bootstrap), go('/shared')])
       expect(await page.textContent('#initial')).toBe('public|empty')
       await page.evaluate(() => {
         delete document.body.dataset.waiting
