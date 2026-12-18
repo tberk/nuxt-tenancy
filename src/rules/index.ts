@@ -17,6 +17,11 @@ interface Options {
   prerenderHandler: string
 }
 
+// Nitro v2's config types don't include the v3 cache defaults.
+function checkDefaults(config: object) {
+  checkCacheDefaults((config as { cache?: { defaults?: unknown } }).cache?.defaults)
+}
+
 export function setupRules(nuxt: Nuxt, options: Options) {
   const logger = useLogger('nuxt-tenancy')
   const headers = getCacheHeaders(options.resolved)
@@ -27,6 +32,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     files: [],
     prerender: [],
     cache: { nitroVersion: options.nitroVersion, headers },
+    sensitive: nuxt.options.router.options.sensitive,
   }
   let variedHeaders: string[] | null = null
   let built = false
@@ -73,6 +79,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
   })
 
   nuxt.hook('nitro:init', async (nitro) => {
+    checkDefaults(nitro.options)
     inputs.files = publicFiles(nuxt, nitro.options.publicAssets)
     inputs.prerender = nitro.options.prerender.routes ?? []
     // Earlier nitro:init hooks may already have replaced the table. Reconcile
@@ -91,6 +98,8 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     // Nuxt 4.7.1 updates the full table after extracting page rules. Never
     // hot-apply one half of a page/payload pair after payload generation.
     nitro.updateConfig = async (config) => {
+      checkDefaults(nitro.options)
+      checkDefaults(config)
       if (!config.routeRules)
         return update(config)
       if (built) {
@@ -111,7 +120,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
         config.devStorage ||= {}
         config.devStorage.cache = { driver: 'memory' }
       }
-      checkCacheDefaults((config as { cache?: { defaults?: unknown } }).cache?.defaults)
+      checkDefaults(config)
       inputs.prerender = Array.from(config.prerender?.routes ?? []).filter((route): route is string => !!route)
       config.routeRules = apply(config.routeRules as Rules ?? {}) as typeof config.routeRules
     })
@@ -119,6 +128,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
       // Both builders register their own build:before hook during nitro:init.
       // Wait until ready to inspect the generated table after those hooks.
       nuxt.hook('ready', () => {
+        checkDefaults(nitro.options)
         // Nuxt prerenders before building the main Nitro instance.
         nitro.hooks.hook('prerender:routes', (routes) => {
           inputs.prerender = [...routes]
@@ -132,6 +142,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
           }
         })
         nitro.hooks.hook('build:before', () => {
+          checkDefaults(nitro.options)
           built = true
           apply(nitro.options.routeRules as Rules, true)
         })
@@ -140,6 +151,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
       // The separate prerender server does not inherit scanned middleware.
       // It can emit SPA shells without ever entering Vue.
       nitro.hooks.hook('prerender:config', (config) => {
+        checkDefaults(config)
         // Nitro creates this instance from its original config, before updates.
         config.routeRules = nitro.options.routeRules
         config.handlers = [{ middleware: true, handler: options.prerenderHandler }, ...config.handlers ?? []] as typeof config.handlers

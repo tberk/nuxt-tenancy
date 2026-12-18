@@ -11,6 +11,7 @@ export interface RuleInputs {
   prerender: string[]
   pages: Map<string, unknown>
   cache: Omit<CacheRuleOptions, 'inheritedVary'>
+  sensitive?: boolean
 }
 
 const PAYLOAD_SUFFIX = '/_payload.json'
@@ -39,16 +40,17 @@ export function publicPages(pages: RuleInputs['pages']) {
   return paths
 }
 
-function normalize(path: string) {
+function normalize(path: string, sensitive = false) {
   // Nitro v3 also accepts method-specific rules. They can still intercept
   // a scoped page even though tenancy itself must cover every method.
-  return decodeUnicode(path).replace(/^[a-z]+\s+(?=\/)/i, '').toLowerCase().replace(/\/+$/, '') || '/'
+  const value = decodeUnicode(path).replace(/^[a-z]+\s+(?=\/)/i, '').replace(/\/+$/, '') || '/'
+  return sensitive ? value : value.toLowerCase()
 }
 
 // Check segment boundaries. Bound unverified patterns (including Vue route
 // parameters) by their static prefix, so an uncertain overlap fails closed.
-function pattern(path: string) {
-  const value = normalize(path)
+function pattern(path: string, sensitive = false) {
+  const value = normalize(path, sensitive)
   const parts = value.split('/')
   const index = parts.findIndex(part => DYNAMIC.test(part))
   return { path: index < 0 ? value : parts.slice(0, index).join('/') || '/', subtree: index >= 0 }
@@ -127,6 +129,46 @@ function overlaps(a: Pattern, b: Pattern) {
   return contains(a, b) || contains(b, a)
 }
 
+// A header-only rule shares the nearest enclosing cache. If that cache is
+// disabled, its headers still apply to descendants that re-enable caching.
+function cacheVariants(rules: Rules, sensitive = false) {
+  const boundaries: { match: Pattern, cached: boolean }[] = []
+  const variants: [Pattern, string[]][] = []
+  for (const [path, rule] of Object.entries(rules)) {
+    const cached = isCached(rule)
+    if (!cached && rule.cache !== false && rule.swr !== false)
+      continue
+    // Only a proven match can cut off inheritance from a broader cache.
+    if (!path.startsWith('/') || DYNAMIC.test(decodeUnicode(path).replace(/\/\*\*$/, ''))) {
+      if (cached)
+        throw new TenancyConfigError(`Use a literal path or a final "/**" for the cache rule at "${path}".`)
+      continue
+    }
+    const match = pattern(path, sensitive)
+    boundaries.push({ match, cached })
+    if (rule.cache && Array.isArray(rule.cache.varies))
+      variants.push([match, rule.cache.varies.filter(name => typeof name === 'string').map(name => name.toLowerCase())])
+  }
+  for (const [path, rule] of Object.entries(rules)) {
+    const names = getVaryNames(rule)
+    if (!names.length)
+      continue
+    const match = pattern(path, sensitive)
+    let nearest: typeof boundaries[number] | undefined
+    for (const boundary of boundaries) {
+      if (contains(boundary.match, match) && (!nearest || contains(nearest.match, boundary.match)))
+        nearest = boundary
+    }
+    variants.push([nearest?.cached ? nearest.match : match, names])
+  }
+  // V3 replaces a parent's varies list on a nested cache. Carry variants
+  // down explicitly, without copying a child's list back into its parent.
+  return (path: string) => {
+    const match = pattern(path, sensitive)
+    return variants.filter(([other]) => contains(other, match)).flatMap(([, names]) => names)
+  }
+}
+
 /**
  * Work on a fresh rule set. Nuxt passes the previous projection back through
  * updateConfig, then fills in cache and SSR fields at Nitro build:before.
@@ -193,26 +235,9 @@ export function transformRules(input: Rules, options: RuleInputs, previous: Rule
     }
   }
   const rules = { ...projected, ...payloads }
-  const vary: [Pattern, string[]][] = []
-  for (const [path, rule] of Object.entries(rules)) {
-    // The key holds the whole path. Other patterns remain unverified.
-    if (isCached(rule) && (!path.startsWith('/') || DYNAMIC.test(decodeUnicode(path).replace(/\/\*\*$/, ''))))
-      throw new TenancyConfigError(`Use a literal path or a final "/**" for the cache rule at "${path}".`)
-    // On Nitro v3 the `varies` written below replaces the list a cached
-    // parent rule would otherwise pass down.
-    const varies = rule.cache && Array.isArray(rule.cache.varies) ? rule.cache.varies : []
-    const names = [...getVaryNames(rule), ...varies.filter(name => typeof name === 'string').map(name => name.toLowerCase())]
-    if (names.length)
-      vary.push([pattern(path), names])
-  }
   const varied = prepareCacheRules(rules, {
     ...options.cache,
-    // Nitro merges headers from every matching rule. Key each variant even
-    // where only part of a cached subtree declares it.
-    inheritedVary(path) {
-      const match = pattern(path)
-      return vary.filter(([other]) => overlaps(other, match)).flatMap(([, names]) => names)
-    },
+    inheritedVary: cacheVariants(rules, options.sensitive),
   })
   return { rules, payloads, varied }
 }

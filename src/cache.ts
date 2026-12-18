@@ -23,7 +23,7 @@ export interface CacheRuleOptions {
    * render keeps only the headers in `cache.varies`.
    */
   headers: string[]
-  /** Other rules whose `Vary` response header also reaches this route. */
+  /** Variants inherited from other rules that apply to this cache. */
   inheritedVary?: (path: string) => string[]
 }
 
@@ -65,12 +65,16 @@ function checkVariant(path: string, name: unknown, source: string): string {
   return header
 }
 
+function hasBlockingLifetime(cache: CacheableRouteRule['cache']): boolean {
+  return !!cache && cache.swr === false && Number.isInteger(cache.maxAge) && Number(cache.maxAge) > 0
+}
+
 /**
  * Check one rule against the cache modes verified for the builder: an
  * explicit blocking cache on both, and numeric `swr` on Nitro v2. Returns
  * whether the rule caches.
  */
-function checkCacheRule(path: string, rule: CacheableRouteRule, options: CacheRuleOptions): boolean {
+function checkCacheRule(path: string, rule: CacheableRouteRule, options: CacheRuleOptions, root: CacheableRouteRule | undefined): boolean {
   if (rule.isr !== undefined && rule.isr !== false)
     throw new TenancyConfigError(`Remove "isr" from the route rule at "${path}". A platform cache answers before tenancy can check the host. Use Nitro's "cache" on a Node server instead.`)
   const { swr } = rule
@@ -98,10 +102,18 @@ function checkCacheRule(path: string, rule: CacheableRouteRule, options: CacheRu
   for (const name of cache?.varies ?? [])
     checkVariant(path, name, 'cache variant')
 
-  // Nitro's defaults differ between builders and turn on SWR. Numeric
-  // `swr` supplies both settings on v2.
-  const inherited = options.nitroVersion === 3 && path === ISLAND_ROUTE && cache?.maxAge === undefined && cache?.swr === undefined
-  if (!swr && !inherited && (!Number.isInteger(cache?.maxAge) || Number(cache?.maxAge) <= 0 || typeof cache?.swr !== 'boolean'))
+  if (swr) {
+    // V2 writes both fields when normalizing numeric SWR. Accept that exact
+    // result on later passes, but don't let Nitro overwrite a conflict.
+    if ((cache?.maxAge !== undefined || cache?.swr !== undefined) && (cache.maxAge !== swr || cache.swr !== true))
+      throw new TenancyConfigError(`Conflicting cache settings at "${path}". Use numeric "swr" without "cache.maxAge" or "cache.swr".`)
+    return true
+  }
+  // Only /** can supply the lifetime of Nuxt's generated island rule.
+  // Nuxt adds allowQuery even to an otherwise empty user-authored cache.
+  const inherited = options.nitroVersion === 3 && path === ISLAND_ROUTE && cache?.allowQuery === true
+    && cache.maxAge === undefined && cache.swr === undefined && hasBlockingLifetime(root?.cache)
+  if (!inherited && !hasBlockingLifetime(cache))
     throw new TenancyConfigError(`Set a "maxAge" above zero and "swr: false" in the cache rule at "${path}".${options.nitroVersion === 2 ? ' Or use a numeric "swr".' : ''}`)
   return true
 }
@@ -117,7 +129,7 @@ export function prepareCacheRules(routeRules: Record<string, CacheableRouteRule 
   for (const [path, rule] of Object.entries(routeRules)) {
     if (!rule)
       continue
-    if (!checkCacheRule(path, rule, options))
+    if (!checkCacheRule(path, rule, options, routeRules['/**']))
       continue
 
     const cache = typeof rule.cache === 'object' ? rule.cache : {}

@@ -33,6 +33,14 @@ const runtime: NitroRuntime = {
   setCacheKey(_event, cache, getKey) {
     (cache as { getKey?: unknown }).getKey = getKey
   },
+  stageVary(event) {
+    // With no staged headers h3 passes immutable fetch and redirect responses
+    // straight to the response hook. Host always varies, so stage it on both
+    // response paths and merge the remaining fields in the hook.
+    const res = event.res as { headers: Headers, errHeaders: Headers }
+    res.headers.append('vary', 'host')
+    res.errHeaders.append('vary', 'host')
+  },
   isRenderingError: event => event.context.nuxt?.['~rendering-error'] === true,
   fetch: (path, init) => serverFetch(path, init, {}),
   setRequestHeader(event, name, value) {

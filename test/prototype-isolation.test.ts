@@ -94,8 +94,10 @@ function target(route: string, phase: string, variant: Variant = {}) {
       expect(res.headers['cache-control']).toContain(route.includes('stale') ? 's-maxage=2, stale-while-revalidate' : 'max-age=2')
     expect(res.headers.vary?.toLowerCase().split(/, */).sort()).toEqual([
       'accept', 'accept-language', ...(dev ? ['cookie'] : []), 'host',
-      ...(route === 'api/cached' ? ['origin'] : []), ...(variant.direct ? [] : ['x-forwarded-host', 'x-forwarded-proto']),
-      // The exact rule's header reaches every route its pattern can overlap.
+      ...(route === 'api/cached' ? ['origin'] : []), ...(route === 'zone/pricing-api' ? ['x-currency'] : []),
+      ...(variant.direct ? [] : ['x-forwarded-host', 'x-forwarded-proto']),
+      ...(route === 'zone/pricing-api' ? ['x-region'] : []),
+      // The header-only rule shares the enclosing wildcard cache.
       ...(route.startsWith('zone/') ? ['x-theme'] : []),
     ])
     if (method === 'HEAD')
@@ -229,9 +231,49 @@ async function race(route: string, phase: string, stale?: HostResponse) {
   await b.read(current)
 }
 
+async function nestedCaches(phase: string, major: number) {
+  await control('reset')
+  for (const owner of ['acme', 'globex']) {
+    if (owner === 'globex')
+      await control('move')
+    const variant = { owner, query: phase + '-nested' }
+    const parent = target('zone/api', phase, variant)
+    const child = target('zone/pricing-api', phase, variant)
+    const first = await parent.read()
+    await child.read()
+    for (const [name, value] of [['x-currency', 'EUR'], ['x-region', 'EU']] as const) {
+      const headers = { [name]: value }
+      await parent.read(first, headers)
+      const varied = await child.read(undefined, headers)
+      await child.read(varied, headers)
+    }
+
+    if (major !== 3)
+      continue
+    // Neither response reaches the route cache. Unstaged Fetch responses
+    // have immutable headers and used to trigger Nitro's error hook.
+    for (const path of ['redirect', 'upstream']) {
+      const res = await fetchWithHost('/app/zone/' + path, shop)
+      if (path === 'redirect') {
+        expect(res.status).toBe(308)
+        expect(res.headers.location).toBe(`https://${owner}.localhost/app/`)
+      }
+      else {
+        expect(res.status).toBe(200)
+        expect(res.body).toBe(owner)
+      }
+      expect(await control('trace')).toEqual(['lookup', 'resolved', 'middleware'])
+      expect(res.headers.vary?.toLowerCase().split(/, */).sort()).toEqual([
+        'accept', 'accept-language', ...(phase === 'build' ? [] : ['cookie']), 'host', 'x-forwarded-host', 'x-forwarded-proto', 'x-theme',
+      ])
+    }
+  }
+}
+
 async function probe(phase: string) {
   const { major } = await control('instance')
   const routes = major === 2 ? [...blocking, ...stale] : blocking
+  await nestedCaches(phase, major)
   await control('reset')
   const echo = await fetchWithHost('/app/api/cached?echo=1&q=' + phase, shop, { headers: { ...spoof, 'accept-language': 'fr' } })
   expect(echo.status).toBe(200)
@@ -378,11 +420,15 @@ describe('unsupported response caches', () => {
     }
     const major = await configure({ cache: false })
     if (major === 3) {
+      await expect(configure({ cache: {} }, '/__nuxt_island/**')).rejects.toThrow('Set a "maxAge"')
+      await expect(configure({ cache: { allowQuery: true } }, '/__nuxt_island/**')).rejects.toThrow('Set a "maxAge"')
       await expect(configure({ swr: 30 })).rejects.toThrow('Unsupported "swr" at "/unsafe". Nitro v3')
       await expect(configure({ cache: { maxAge: 30, swr: true } })).rejects.toThrow('Unsupported "swr" at "/unsafe". Nitro v3')
       await expect(configure({ swr: 30 }, '/**')).rejects.toThrow('Unsupported "swr" at "/**". Nitro v3')
     }
     else {
+      await expect(configure({ swr: 30, cache: { maxAge: 10, swr: false } })).rejects.toThrow('Conflicting cache settings')
+      await expect(configure({ cache: { maxAge: 30, swr: true } })).rejects.toThrow('Set a "maxAge"')
       await expect(configure({ swr: 30 })).resolves.toBe(2)
       await expect(configure({ swr: 30 }, '/**')).resolves.toBe(2)
     }
@@ -401,6 +447,31 @@ describe('unsupported response caches', () => {
     await expect(configure({ cache: { maxAge: 30, swr: false } }, '/unsafe/*/list')).rejects.toThrow('Use a literal path or a final "/**" for the cache rule')
     await expect(configure({ cache: false }, '/unsafe', { nitro: { cache: { defaults: { swr: true } } } as NuxtConfig['nitro'] })).rejects.toThrow('Unsupported Nitro option "cache.defaults.swr"')
     await expect(configure({ cache: false }, '/unsafe', { tenancy: { cache: { varyByHost: false } } as NuxtConfig['tenancy'] })).rejects.toThrow('Remove "cache". Route caches are always partitioned by tenant.')
+  })
+
+  it.each([false, true])('rejects late cache defaults (dev %s)', async (dev) => {
+    const config = { cache: { defaults: { allowQuery: false } } }
+    const message = 'Unsupported Nitro option "cache.defaults.allowQuery"'
+    const early = await loadNuxt({ cwd: rootDir, ready: false, dev, overrides: {
+      hooks: { 'nitro:init': (nitro) => { Object.assign(nitro.options, config) } },
+    } })
+    try {
+      await expect(early.ready()).rejects.toThrow(message)
+    }
+    finally {
+      await early.close()
+    }
+    const nuxt = await loadNuxt({ cwd: rootDir, dev })
+    try {
+      const nitro = nuxt.runWithContext(useNitro)
+      await expect(nitro.updateConfig(config as Parameters<typeof nitro.updateConfig>[0])).rejects.toThrow(message)
+      Object.assign(nitro.options, config)
+      await expect(nitro.updateConfig({ routeRules: nitro.options.routeRules })).rejects.toThrow(message)
+      await expect(nitro.hooks.callHook('build:before', nitro)).rejects.toThrow(message)
+    }
+    finally {
+      await nuxt.close()
+    }
   })
 
   it.each([false, true])('rejects platform ISR wherever a rule comes from (dev %s)', async (dev) => {
