@@ -1,4 +1,3 @@
-import { createError } from 'nuxt/server'
 import { hash } from 'ohash'
 // Nitro's storage and cached functions, per Nitro version.
 import nitro from '#nuxt-tenancy/nitro'
@@ -6,7 +5,7 @@ import { toKeySegment } from '../shared/keys'
 import type { Tenant } from '../shared/types'
 import type { TenancyEvent } from './context'
 import type { TenantCachedFunctionOptions, TenantStorage, TenantStorageValue } from './types'
-import { getContextTenant } from './tenant-context'
+import { getTenant, requireTenant } from './context'
 
 /** Whether a value is a request event rather than an argument of the app's own. */
 function isEvent(value: unknown): value is TenancyEvent {
@@ -21,13 +20,9 @@ function isEvent(value: unknown): value is TenancyEvent {
  * code that has neither a request nor `runWithTenant()`.
  */
 function requireStorageTenant(event: TenancyEvent | undefined, caller: string): Readonly<Tenant> {
-  if (event) {
-    const tenant = (event.context.tenant as Tenant | null | undefined) ?? null
-    if (!tenant)
-      throw createError({ status: 404, statusText: 'Tenant Not Found' })
-    return tenant
-  }
-  const tenant = getContextTenant()
+  if (event)
+    return requireTenant(event)
+  const tenant = getTenant()
   if (!tenant)
     throw new Error(`[nuxt-tenancy] ${caller} needs a tenant: call it with the request event, or inside runWithTenant().`)
   return tenant
@@ -36,8 +31,8 @@ function requireStorageTenant(event: TenancyEvent | undefined, caller: string): 
 /**
  * Nitro's storage at `base`, below a prefix of the tenant's own: keys become
  * `<base>:<tenant id>:<key>`, so tenants never read or write each other's
- * keys, and `getKeys()` and `clear()` stay within the tenant. Tenant ids that
- * are not lowercase letters, digits, `.`, `_` and `-` are encoded in the key.
+ * keys, and `getKeys()` and `clear()` stay within the tenant. Choose a fixed
+ * base. The module encodes the case-sensitive ID as one segment.
  *
  * Takes the request event, or inside `runWithTenant()` the base alone. Throws
  * when there is no tenant.
@@ -52,21 +47,55 @@ export function useTenantStorage<T extends TenantStorageValue = TenantStorageVal
 export function useTenantStorage<T extends TenantStorageValue = TenantStorageValue>(base: string): TenantStorage<T>
 export function useTenantStorage(...args: [TenancyEvent, string] | [string]): TenantStorage {
   const [event, base] = args.length === 2 ? args : [undefined, args[0]]
-  const storage = nitro.useStorage(getTenantBase(event, base, 'useTenantStorage()')) as unknown as TenantStorage
-  return { ...storage, clear: base => clearKeys(storage, base) }
+  const storage = nitro.useStorage(getTenantBase(event, base, 'useTenantStorage()'))
+  const getKeys = async (prefix?: string) => storage.getKeys(prefix === undefined ? undefined : relativeKey(prefix))
+  const removeItem = async (key: string) => storage.removeItem(relativeKey(key), { removeMeta: true })
+
+  // Only expose scoped operations. A prefixed Nitro store also has methods
+  // for managing mounts and observing the entire underlying store.
+  return {
+    hasItem: async key => storage.hasItem(relativeKey(key)),
+    getItem: async key => storage.getItem(relativeKey(key)),
+    setItem: async (key, value, options) => storage.setItem(relativeKey(key), value, options),
+    getMeta: async key => storage.getMeta(relativeKey(key)),
+    removeItem,
+    getKeys,
+    async clear(prefix) {
+      // Nitro clears whole mounts. A tenant prefix is only part of a mount.
+      const keys = await getKeys(prefix)
+      await Promise.all(keys.map(removeItem))
+    },
+  }
 }
 
 /** The storage base of the tenant's keys below `base`: `<base>:<tenant id>`. */
 function getTenantBase(event: TenancyEvent | undefined, base: unknown, caller: string): string {
-  if (typeof base !== 'string' || !base.replace(/[:/\\]/g, ''))
-    throw new TypeError(`[nuxt-tenancy] ${caller} needs a storage base, such as "data" or "cache".`)
   const tenant = requireStorageTenant(event, caller)
-  return `${base}:${toKeySegment(tenant.id)}`
+  return `${storageBase(base, caller)}:${toKeySegment(tenant.id)}`
+}
+
+function storageBase(base: unknown, caller: string): string {
+  // A query would truncate the key before the tenant segment.
+  const normalized = typeof base === 'string' && !base.includes('?') ? normalizeKey(base) : ''
+  if (!normalized.trim())
+    throw new TypeError(`[nuxt-tenancy] ${caller} needs a storage base without a query, such as "data" or "cache".`)
+  return normalized
 }
 
 /** A storage key as Nitro's storage (unstorage) writes it: `:` between its parts, and no query. */
 function normalizeKey(key: string): string {
-  return (key.split('?')[0] ?? '').replace(/[/\\]/g, ':').replace(/:+/g, ':').replace(/^:|:$/g, '')
+  const normalized = (key.split('?')[0] ?? '').replace(/[/\\]/g, ':').replace(/:+/g, ':').replace(/^:|:$/g, '')
+  if (normalized.split(':').some(part => part === '.' || part === '..'))
+    throw new TypeError('[nuxt-tenancy] Storage keys cannot contain "." or ".." segments.')
+  return normalized
+}
+
+function relativeKey(key: string): string {
+  const relative = typeof key === 'string' ? normalizeKey(key) : ''
+  // unstorage hides keys ending in $ from listings and uses them for metadata.
+  if (!relative || relative.endsWith('$'))
+    throw new TypeError('[nuxt-tenancy] Tenant storage needs a nonempty key that does not end in "$".')
+  return relative
 }
 
 /**
@@ -89,20 +118,7 @@ export function tenantStorageKey(base: string, key: string): string
 export function tenantStorageKey(...args: [TenancyEvent, string, string] | [string, string]): string {
   const [event, base, key] = args.length === 3 ? args : [undefined, args[0], args[1]]
   const prefix = getTenantBase(event, base, 'tenantStorageKey()')
-  const rest = typeof key === 'string' ? normalizeKey(key) : ''
-  if (!rest)
-    throw new TypeError('[nuxt-tenancy] tenantStorageKey() needs a key, such as "settings".')
-  return normalizeKey(`${prefix}:${rest}`)
-}
-
-/**
- * Remove the tenant's keys, or those below `base`. Storage below a prefix passes
- * `clear()` to the mounts that start below the prefix, and a tenant's prefix
- * is never a mount, so its keys are listed and removed one by one instead.
- */
-async function clearKeys(storage: TenantStorage, base?: string): Promise<void> {
-  const keys = await storage.getKeys(base)
-  await Promise.all(keys.map(key => storage.removeItem(key)))
+  return `${prefix}:${relativeKey(key)}`
 }
 
 /**
@@ -121,18 +137,29 @@ async function clearKeys(storage: TenantStorage, base?: string): Promise<void> {
  * ```
  */
 export function defineTenantCachedFunction<T, A extends unknown[]>(fn: (...args: A) => T | Promise<T>, options: TenantCachedFunctionOptions<A> = {}): (...args: A) => Promise<T> {
-  const { getKey, ...rest } = options
+  const { getKey, shouldBypassCache, ...rest } = options
+  for (const part of [rest.base, rest.group, rest.name]) {
+    if (part !== undefined)
+      storageBase(part, 'defineTenantCachedFunction()')
+  }
+
+  const tenantFor = (first: unknown) => requireStorageTenant(isEvent(first) ? first : undefined, 'A tenant cached function')
   return nitro.defineCachedFunction(fn, {
     ...rest,
+    // Both builders can run the body before getKey when bypassing the cache.
+    shouldBypassCache: (...args: A) => {
+      tenantFor(args[0])
+      return shouldBypassCache?.(...args) ?? false
+    },
     getKey: async (...args: A) => {
-      const tenant = requireStorageTenant(isEvent(args[0]) ? args[0] : undefined, 'A tenant cached function')
-      const key = getKey ? await getKey(...args) : getDefaultKey(args)
-      return `${toKeySegment(tenant.id)}:${key || '_'}`
+      const tenant = tenantFor(args[0])
+      const key = getKey ? toKeySegment(await getKey(...args)) : getDefaultKey(args)
+      return `${toKeySegment(tenant.id)}:${key}`
     },
   })
 }
 
 function getDefaultKey(args: unknown[]): string {
   const rest = isEvent(args[0]) ? args.slice(1) : args
-  return rest.length ? hash(rest) : ''
+  return rest.length ? hash(rest) : '_'
 }

@@ -21,7 +21,7 @@ describe('toKeySegment', () => {
   })
 
   it('never gives two values the same segment', () => {
-    const values = ['acme', 'Acme', 'ACME', 'acme:', 'acme/', '~61636d65', 'a:b', 'a:b:', '[::1]', '[:1]']
+    const values = ['acme', 'Acme', 'ACME', 'acme:', 'acme/', '~61636d65', 'a:b', 'a:b:', '[::1]', '[:1]', '\uD800', '\uDC00', '\uFFFD', '😀', '~eda080']
     expect(new Set(values.map(toKeySegment)).size).toBe(values.length)
   })
 })

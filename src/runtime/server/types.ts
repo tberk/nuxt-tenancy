@@ -2,8 +2,8 @@
 export type TenantStorageValue = null | string | number | boolean | object
 
 /**
- * Nitro's storage below one tenant's prefix: the methods of `useStorage()`
- * that apps use most, with keys relative to the tenant.
+ * Storage bound to one tenant. Use relative item keys and optional subtree
+ * prefixes for listing and clearing.
  */
 export interface TenantStorage<T extends TenantStorageValue = TenantStorageValue> {
   hasItem: (key: string) => Promise<boolean>
@@ -13,11 +13,12 @@ export interface TenantStorage<T extends TenantStorageValue = TenantStorageValue
   getKeys: (base?: string) => Promise<string[]>
   clear: (base?: string) => Promise<void>
   getMeta: (key: string) => Promise<Record<string, unknown>>
-  [key: string]: unknown
 }
 
 /** Options of a tenant cached function: those of Nitro's `defineCachedFunction()`. */
 export interface TenantCachedFunctionOptions<A extends unknown[]> {
+  /** Fixed storage base for this cache. @default '/cache' */
+  base?: string
   /** The name of the function in its cache keys. Defaults to the function's name. */
   name?: string
   /** The group of its cache keys. @default 'nitro/functions' */
@@ -29,7 +30,8 @@ export interface TenantCachedFunctionOptions<A extends unknown[]> {
   /** How long a stale value may be served, in seconds. */
   staleMaxAge?: number
   /**
-   * The key of a call within the tenant, from its arguments. Defaults to a
+   * A key within the tenant. The module encodes the result as a single
+   * segment after the tenant ID, even for an async key. Defaults to a
    * hash of the arguments, without the event when it is the first.
    */
   getKey?: (...args: A) => string | Promise<string>

@@ -5,6 +5,8 @@ interface Row { id: string, public: { name: string }, site?: { url: string } }
 export const rows: Record<string, Row | null> = {
   // Tenants on subdomains, looked up by slug.
   'acme': { id: 'acme', public: { name: 'Acme' }, site: { url: 'http://acme.test' } },
+  'upper': { id: 'Acme', public: { name: 'Upper' } },
+  'nested': { id: 'acme:note', public: { name: 'Nested' } },
   'globex': { id: 'globex', public: { name: 'Globex' } },
   'initech': { id: 'initech', public: { name: 'Initech' } },
   // An SEO URL can name another tenant without changing the owner.

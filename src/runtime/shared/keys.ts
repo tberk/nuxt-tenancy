@@ -6,13 +6,19 @@ const SAFE_SEGMENT_RE = /^[a-z0-9][a-z0-9._-]{0,99}$/
 
 /**
  * A tenant id or host as one segment of a storage or cache key. Safe values
- * are kept, so keys stay readable; any other value is written as `~` and its
- * UTF-8 bytes in hex. No safe value starts with `~`, so two different values
- * never give the same segment.
+ * stay readable. Use `~` followed by UTF-8 hex for other Unicode strings.
  */
 export function toKeySegment(value: string): string {
   if (SAFE_SEGMENT_RE.test(value) && !value.includes('..'))
     return value
+  // TextEncoder replaces lone surrogates with U+FFFD. Preserve their exact
+  // UTF-16 code units in a separate namespace, leaving all Unicode IDs intact.
+  if (!value.isWellFormed()) {
+    let units = '~~'
+    for (let i = 0; i < value.length; i++)
+      units += value.charCodeAt(i).toString(16).padStart(4, '0')
+    return units
+  }
   let hex = '~'
   for (const byte of new TextEncoder().encode(value))
     hex += byte.toString(16).padStart(2, '0')

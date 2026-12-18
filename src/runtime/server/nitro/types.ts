@@ -1,9 +1,10 @@
 import type { RequestEvent } from 'nuxt/server'
+import type { TenantStorage } from '../types'
 
-/** The part of a Nitro storage (unstorage) that is typed here. */
-export interface NitroStorage {
-  getItem: (key: string) => Promise<unknown>
-  setItem(key: string, value: unknown): Promise<void>
+/** Both pinned unstorage versions can delete the item's metadata too. */
+export interface NitroStorage extends Omit<TenantStorage, 'getMeta'> {
+  getMeta: (key: string) => Record<string, unknown> | Promise<Record<string, unknown>>
+  removeItem: (key: string, options?: { removeMeta: boolean }) => Promise<void>
 }
 
 /** The options of Nitro's `defineCachedFunction()` that are used here. */
