@@ -3,6 +3,7 @@ import { matchRouteRules, useRuntimeConfig } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import nitro from '#nuxt-tenancy/nitro'
 import targets, { baseURL } from '#nuxt-tenancy/targets'
+import { isPlainObject } from '../shared/directory'
 import { isIgnoredPath } from '../shared/paths'
 import type { Protocol } from '../shared/host'
 import type { TenancyEvent } from './context'
@@ -65,14 +66,18 @@ export function consumeBinding(event: RequestEvent): Resolved | null | false {
   // The web Request still includes the base on both builders.
   const url = URL.parse(event.req.url)
   const { trustForwardedProto } = getOptions()
-  if (!url || url.hash || url.pathname + url.search !== target || nitro.requestMethod(event) !== 'GET'
+  if (!url || url.protocol !== snapshot.scheme + ':' || url.hash || url.pathname + url.search !== target || nitro.requestMethod(event) !== 'GET'
     || headers.get('host') !== snapshot.authority || headers.has('x-forwarded-host')
     || headers.get('x-forwarded-proto') !== (trustForwardedProto ? snapshot.scheme : null))
     return false
-  if (!trustForwardedProto && url.protocol !== snapshot.scheme + ':')
-    return false
   binding.used = true
   return snapshot.result
+}
+
+function validateInit(init: TenantFetchOptions) {
+  if (!isPlainObject(init) || Reflect.ownKeys(init).some(key => key !== 'headers' && key !== 'forwardHeaders')
+    || (init.forwardHeaders !== undefined && typeof init.forwardHeaders !== 'boolean'))
+    throw new TypeError('[nuxt-tenancy] tenantFetch() accepts only headers and a boolean forwardHeaders.')
 }
 
 /**
@@ -85,7 +90,7 @@ export async function tenantFetch(event: TenancyEvent, path: string, init: Tenan
   if (!snapshot)
     throw new TypeError('[nuxt-tenancy] tenantFetch() requires an admitted tenant, apex or reserved request.')
   const base = useRuntimeConfig().app.baseURL
-  if (typeof path !== 'string' || base !== baseURL || !/^\/(?:[\w-]+\/)*$/.test(base))
+  if (typeof path !== 'string' || base !== baseURL || !/^\/(?:[\w-]+\/)*[\w-]*$/.test(base))
     throw new TypeError('[nuxt-tenancy] tenantFetch() needs an app-relative path and a fixed app base.')
   const [pathname, query, extra] = path.split('?')
   if (!pathname || !targets.has(pathname) || extra !== undefined
@@ -95,8 +100,7 @@ export async function tenantFetch(event: TenancyEvent, path: string, init: Tenan
   const rule = matchRouteRules(pathname, 'GET')
   if (isIgnoredPath(pathname, options.ignorePaths) || rule.proxy || rule.redirect || rule.prerender)
     throw new TypeError('[nuxt-tenancy] tenantFetch() requires a participating API GET handler.')
-  if ('method' in init || 'body' in init || (init.forwardHeaders !== undefined && typeof init.forwardHeaders !== 'boolean'))
-    throw new TypeError('[nuxt-tenancy] tenantFetch() accepts only headers and a boolean forwardHeaders.')
+  validateInit(init)
 
   // Mirror Nuxt's credential defaults on both web and h3 v1 events. Read
   // only headers available to this caller, including inside cached handlers.
@@ -118,10 +122,11 @@ export async function tenantFetch(event: TenancyEvent, path: string, init: Tenan
     headers.set('x-forwarded-proto', snapshot.scheme)
   headers.set(marker, '1')
 
-  const target = base.slice(0, -1) + path
+  const target = base.replace(/\/$/, '') + path
   const binding = { proof: {}, snapshot, target, used: false }
+  const { scheme, authority } = snapshot
   const response = await withoutTenant(() => pending.run(binding, () =>
-    nitro.fetch(target, { method: 'GET', headers, redirect: 'manual' }, { [token]: binding.proof })))
+    nitro.fetch(target, { method: 'GET', headers, redirect: 'manual' }, { [token]: binding.proof }, { scheme, authority })))
   // Never expose an earlier response if dispatch missed admission entirely.
   if (!binding.used)
     return new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })

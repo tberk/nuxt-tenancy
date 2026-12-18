@@ -42,7 +42,10 @@ const runtime: NitroRuntime = {
     res.errHeaders.append('vary', 'host')
   },
   isRenderingError: event => event.context.nuxt?.['~rendering-error'] === true,
-  fetch: (path, init, context) => serverFetch(path, init, context),
+  // Nitro's serverFetch dispatches the Request in-process. A relative string
+  // would give h3 an HTTP URL even when the admitted origin uses HTTPS.
+  fetch: (path, init, context, { scheme, authority }) =>
+    serverFetch(new Request(`${scheme}://${authority}${path}`, init), undefined, context),
   carrier: event => event.context,
   setRequestHeader(event, name, value) {
     if (value === null)
