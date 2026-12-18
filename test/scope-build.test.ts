@@ -15,15 +15,11 @@ describe('the tenancy page meta at build time', () => {
     vi.restoreAllMocks()
   })
 
-  it('has Nuxt read the scope from the page at build time', async () => {
-    nuxt = await loadNuxt({ cwd: rootDir, overrides: { experimental: { extraPageMetaExtractionKeys: ['auth'] } } })
-    expect(nuxt.options.experimental.extraPageMetaExtractionKeys).toEqual(['auth', 'tenancy'])
-  })
-
-  it('reconciles an earlier nitro:init update', async () => {
+  it('extracts tenancy meta, reconciles early nitro:init rules and validates pages:resolved', async () => {
     nuxt = await loadNuxt({
       cwd: rootDir,
       overrides: {
+        experimental: { extraPageMetaExtractionKeys: ['auth'] },
         hooks: {
           'nitro:init': async (nitro) => {
             await nitro.updateConfig({
@@ -37,24 +33,20 @@ describe('the tenancy page meta at build time', () => {
         },
       },
     })
+
+    expect(nuxt.options.experimental.extraPageMetaExtractionKeys).toEqual(['auth', 'tenancy'])
+
     const nitro = nuxt.runWithContext(useNitro)
     const rules = nitro.options.routeRules
     const appMiddleware = { 'nuxt-tenancy-scope-tenant': true, 'nuxt-tenancy-scope-apex': false }
     expect(rules['/early']).toMatchObject({ appMiddleware, cache: { varies: ['host'] } })
     expect(rules['/early/_payload.json']).toMatchObject({ appMiddleware, tenancy: 'tenant' })
-    // No rule caches the bootstrap or the development endpoints below it.
     expect(rules['/__tenancy']?.cache).toBe(false)
     expect(rules['/__tenancy/**']?.cache).toBe(false)
-  })
 
-  it('accepts the three scopes', async () => {
-    nuxt = await loadNuxt({ cwd: rootDir })
     for (const scope of ['tenant', 'apex', 'any', undefined])
       await expect(nuxt.callHook('pages:resolved', pages(scope))).resolves.toBeUndefined()
-  })
 
-  it('rejects scopes on ignored pages and inherited scopes on aliases', async () => {
-    nuxt = await loadNuxt({ cwd: rootDir })
     for (const page of [
       { path: '/ignored', meta: { tenancy: 'tenant' } },
       { path: '/parent', meta: { tenancy: 'apex' }, children: [{ path: 'child', alias: '/ignored' }] },
@@ -66,14 +58,11 @@ describe('the tenancy page meta at build time', () => {
       meta: { tenancy: 'tenant' },
       children: [{ path: '/ignored', meta: { tenancy: 'any' } }],
     }])).resolves.toBeUndefined()
-  })
 
-  it('fails the build on a value that is not a scope', async () => {
-    nuxt = await loadNuxt({ cwd: rootDir })
     await expect(nuxt.callHook('pages:resolved', pages('tenants'))).rejects.toThrow('[nuxt-tenancy] The page meta "tenancy" of "/pricing" (pages/pricing.vue) must be one of "tenant", "apex", "any". Got "tenants".')
   })
 
-  it('reports the value in development, and keeps the server up', async () => {
+  it('reports an invalid scope in development, and keeps the server up', async () => {
     nuxt = await loadNuxt({ cwd: rootDir, dev: true })
     const output: string[] = []
     for (const stream of [process.stdout, process.stderr])

@@ -21,6 +21,9 @@ jobs:
       # Publish to npm with trusted publishing, which also attaches provenance.
       id-token: write
 
+    env:
+      NUXT_TELEMETRY_DISABLED: '1'
+
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,9 +57,9 @@ jobs:
         run: pnpm lint
 
       - name: Install Chromium for browser tests
-        run: pnpm exec playwright-core install --with-deps chromium
+        run: pnpm exec playwright-core install --only-shell chromium
 
-      - name: Test the DevTools inspector separately from the remaining suites
+      - name: Test
         run: pnpm test:release
 
       - name: Build module

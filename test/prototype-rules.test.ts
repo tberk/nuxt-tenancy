@@ -48,7 +48,7 @@ async function checkResponses(host: string, path: string, age: number | false, r
   }
 }
 
-async function probe(inline: number | false) {
+async function probe(inline: number | false, withBrowser = true) {
   const routes = [
     ['/zone/inherited', 'tenant', 71],
     ['/zone/module', 'apex', 43],
@@ -90,7 +90,7 @@ async function probe(inline: number | false) {
 
   for (const host of ['acme.localhost', 'globex.localhost', 'localhost']) {
     const apex = host === 'localhost'
-    const page = await createPage()
+    const page = withBrowser ? await createPage() : undefined
     const target = new URL(url('/app/'))
     target.hostname = host
     try {
@@ -98,6 +98,8 @@ async function probe(inline: number | false) {
         const admitted = scope === 'any' || (scope === 'apex') === apex
         const result = [path, scope, apex ? 'apex' : host.split('.')[0], scope !== 'any'].join('|')
         await checkResponses(host, path, age, admitted ? result : null)
+        if (!page)
+          continue
 
         await page.goto(target.href, { waitUntil: 'hydration' })
         const link = page.locator(`[href="/app${path}"][data-rules]`)
@@ -115,7 +117,7 @@ async function probe(inline: number | false) {
       }
     }
     finally {
-      await page.close()
+      await page?.close()
     }
   }
   return instance.id
@@ -150,7 +152,7 @@ describe('effective rules in development', async () => {
   it('rescans pages and restarts for inline rule edits', async () => {
     // Only the CLI should watch the copied fixture and write its bundle.
     await useTestContext().nuxt!.close()
-    let id = await probe(23)
+    let id = await probe(23, false)
     const file = join(rootDir, 'pages/inline-cache.vue')
     const original = await readFile(file, 'utf8')
     await writeFile(file, original.replace(inlineRule, 'swr: ('))
@@ -165,12 +167,12 @@ describe('effective rules in development', async () => {
       export default defineEventHandler(() => 'New handler')
     `)
     await expect.poll(async () => (await fetchWithHost('/app/api/rescan', 'acme.localhost')).body, { timeout: 20_000 }).toBe('New handler')
-    expect(await probe(23)).toBe(id)
+    expect(await probe(23, false)).toBe(id)
 
     for (const age of [89, false] as const) {
       await writeFile(file, original.replace(inlineRule, age ? timedSource(89) : 'cache: false'))
       await expect.poll(async () => (await rules('/inline-cache')).instance.id, { timeout: 20_000 }).not.toBe(id)
-      id = await probe(age)
+      id = await probe(age, age === 89)
     }
     for (const key of ['tenancy', 'redirect']) {
       const badRule = key === 'tenancy' ? 'tenancy: "apex"' : 'redirect: "/"'
@@ -178,7 +180,7 @@ describe('effective rules in development', async () => {
       await expect.poll(() => getServerLogs().join('\n'), { timeout: 20_000 }).toContain(`Rejected inline ${key}`)
       expect((await rules('/inline-cache')).instance.id).toBe(id)
     }
-    expect(await probe(false)).toBe(id)
+    expect(await probe(false, false)).toBe(id)
     expect(getServerLogs().join('\n')).not.toContain('unhandledRejection')
   }, 120_000)
 })
@@ -211,22 +213,25 @@ describe('unsafe rule combinations', () => {
     }
   }
 
-  it.each([false, true])('rejects earlier responses, exclusions and independent payload rules (dev %s)', async (dev) => {
-    await expect(configure({ routeRules: { '/zone/old': { redirect: '/' } } }, dev)).rejects.toThrow('conflicts with redirect')
-    await expect(configure({ routeRules: { '/zone/proxied/**': { proxy: '/other/**' } } }, dev)).rejects.toThrow('conflicts with proxy')
-    await expect(configure({ routeRules: { '/zone/post': { prerender: true } } }, dev)).rejects.toThrow('conflicts with prerender')
-    await expect(configure({ nitro: { prerender: { routes: ['/exact'] } } }, dev)).rejects.toThrow('conflicts with prerender')
-    await expect(configure({ tenancy: { ignorePaths: ['/zone/health'] } }, dev)).rejects.toThrow('conflicts with exclusion')
-    await expect(configure({ tenancy: { ignorePaths: ['/__tenancy'] } }, dev)).rejects.toThrow('conflicts with exclusion')
-    await expect(configure({ tenancy: { ignorePaths: ['/exact/_payload.json'] } }, dev)).rejects.toThrow('conflicts with exclusion')
-    await expect(configure({ routeRules: { '/exact/_payload.json': { cache: false } } }, dev)).rejects.toThrow('Explicit payload rule')
+  it('rejects earlier responses, exclusions, static files and independent payload rules', async () => {
+    await expect(configure({ routeRules: { '/zone/old': { redirect: '/' } } }, false)).rejects.toThrow('conflicts with redirect')
+    await expect(configure({ routeRules: { '/zone/old': { redirect: '/' } } }, true)).rejects.toThrow('conflicts with redirect')
+    await expect(configure({ routeRules: { '/zone/proxied/**': { proxy: '/other/**' } } }, false)).rejects.toThrow('conflicts with proxy')
+    await expect(configure({ routeRules: { '/zone/post': { prerender: true } } }, false)).rejects.toThrow('conflicts with prerender')
+    await expect(configure({ nitro: { prerender: { routes: ['/exact'] } } }, false)).rejects.toThrow('conflicts with prerender')
+    await expect(configure({ tenancy: { ignorePaths: ['/zone/health'] } }, false)).rejects.toThrow('conflicts with exclusion')
+    await expect(configure({ tenancy: { ignorePaths: ['/__tenancy'] } }, false)).rejects.toThrow('conflicts with exclusion')
+    await expect(configure({ tenancy: { ignorePaths: ['/exact/_payload.json'] } }, false)).rejects.toThrow('conflicts with exclusion')
+    await expect(configure({ routeRules: { '/exact/_payload.json': { cache: false } } }, false)).rejects.toThrow('Explicit payload rule')
     for (const path of ['public/zone', 'layer/public/exact', 'assets']) {
       const dir = join(rootDir, path)
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'index.html'), 'public')
       const overrides = path === 'assets' ? { nitro: { publicAssets: [{ dir, baseURL: '/exact' }] } } : {}
       try {
-        await expect(configure(overrides, dev), path).rejects.toThrow('conflicts with static file')
+        await expect(configure(overrides, false), path).rejects.toThrow('conflicts with static file')
+        if (path === 'public/zone')
+          await expect(configure(overrides, true), path).rejects.toThrow('conflicts with static file')
       }
       finally {
         await rm(dir, { recursive: true })

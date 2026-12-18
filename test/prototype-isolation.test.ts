@@ -370,6 +370,24 @@ async function direct(phase: string) {
   }
 }
 
+async function checkRescanIsolation(major: number) {
+  const sample = major === 2 ? ['cached', 'cached/_payload.json', 'api/cached', 'api/stale'] : ['cached', 'cached/_payload.json', 'api/cached']
+  for (const route of sample) {
+    await control('reset')
+    const acme = target(route, 'rescan')
+    const first = await acme.read()
+    expect(first.headers['x-rescan'], route).toBe('yes')
+    const hit = await acme.read(first)
+    expect(hit.headers['x-rescan'], route).toBe('yes')
+    await control('move')
+    const globex = target(route, 'rescan', { owner: 'globex' })
+    const moved = await globex.read()
+    expect(moved.headers['x-rescan'], route).toBe('yes')
+    expect(moved.headers['x-fill']).not.toBe(first.headers['x-fill'])
+    await globex.read(moved)
+  }
+}
+
 for (const trusted of [true, false]) {
   const nuxtConfig = { tenancy: { trustForwardedHost: trusted, trustForwardedProto: trusted } }
   const run = trusted ? probe : direct
@@ -380,35 +398,35 @@ for (const trusted of [true, false]) {
       await run('build')
     }, 60_000)
   })
-
-  describe(`response isolation in development (proxy trust ${trusted})`, async () => {
-    const rootDir = copyFixture()
-    await setup({ rootDir, dev: true, nuxtConfig })
-    it('keeps the partition through a middleware rescan', async () => {
-      await useTestContext().nuxt!.close()
-      const instance = await control('instance')
-      expect(instance.id).toBeTruthy()
-      if (process.env.EXPECTED_NITRO_VERSION)
-        expect(instance.major).toBe(Number(process.env.EXPECTED_NITRO_VERSION.split('.')[0]))
-      await run('dev')
-      await writeFile(join(rootDir, 'server/middleware/00-rescan.ts'), `
-        import { defineEventHandler } from 'nuxt/server'
-        export default defineEventHandler((event) => {
-          event.res.headers.set('x-rescan', 'yes')
-        })
-      `)
-      await expect.poll(async () => (await fetchWithHost('/app/api/live', shop)).headers['x-rescan'], { timeout: 20_000 }).toBe('yes')
-      expect(await control('instance')).toEqual(instance)
-      await run('rescan')
-    }, 120_000)
-  })
 }
+
+describe('response isolation in development', async () => {
+  const rootDir = copyFixture()
+  await setup({ rootDir, dev: true, nuxtConfig: { tenancy: { trustForwardedHost: true, trustForwardedProto: true } } })
+  it('keeps the partition through a middleware rescan', async () => {
+    await useTestContext().nuxt!.close()
+    const instance = await control('instance')
+    expect(instance.id).toBeTruthy()
+    if (process.env.EXPECTED_NITRO_VERSION)
+      expect(instance.major).toBe(Number(process.env.EXPECTED_NITRO_VERSION.split('.')[0]))
+    await probe('dev')
+    await writeFile(join(rootDir, 'server/middleware/00-rescan.ts'), `
+      import { defineEventHandler } from 'nuxt/server'
+      export default defineEventHandler((event) => {
+        event.res.headers.set('x-rescan', 'yes')
+      })
+    `)
+    await expect.poll(async () => (await fetchWithHost('/app/api/live', shop)).headers['x-rescan'], { timeout: 20_000 }).toBe('yes')
+    expect(await control('instance')).toEqual(instance)
+    await checkRescanIsolation(instance.major)
+  }, 120_000)
+})
 
 describe('unsupported response caches', () => {
   const rootDir = copyFixture()
 
-  it.each([false, true])('rejects unsafe rules during configuration (dev %s)', async (dev) => {
-    async function configure(rule: Record<string, unknown>, path = '/unsafe', overrides: NuxtConfig = {}) {
+  it('rejects unsafe rules during configuration', async () => {
+    async function configure(rule: Record<string, unknown>, path = '/unsafe', overrides: NuxtConfig = {}, dev = false) {
       const nuxt = await loadNuxt({ cwd: rootDir, ready: false, dev, overrides: { routeRules: { [path]: rule }, ...overrides } })
       try {
         await nuxt.ready()
@@ -435,6 +453,7 @@ describe('unsupported response caches', () => {
     // A wildcard also covers server components and the bootstrap endpoint.
     await expect(configure({ cache: { maxAge: 30, swr: false } }, '/**')).resolves.toBe(major)
     await expect(configure({ swr: true })).rejects.toThrow('Unsupported "swr"')
+    await expect(configure({ swr: true }, '/unsafe', {}, true)).rejects.toThrow('Unsupported "swr"')
     await expect(configure({ cache: {} })).rejects.toThrow('Set a "maxAge" above zero and "swr: false"')
     await expect(configure({ cache: { maxAge: 30 } })).rejects.toThrow('Set a "maxAge" above zero and "swr: false"')
     await expect(configure({ cache: { maxAge: 30, swr: false }, headers: { Vary: 'Cookie' } })).rejects.toThrow('Unsupported Vary "cookie"')
@@ -449,10 +468,10 @@ describe('unsupported response caches', () => {
     await expect(configure({ cache: false }, '/unsafe', { tenancy: { cache: { varyByHost: false } } as NuxtConfig['tenancy'] })).rejects.toThrow('Remove "cache". Route caches are always partitioned by tenant.')
   })
 
-  it.each([false, true])('rejects late cache defaults (dev %s)', async (dev) => {
+  it('rejects late cache defaults', async () => {
     const config = { cache: { defaults: { allowQuery: false } } }
     const message = 'Unsupported Nitro option "cache.defaults.allowQuery"'
-    const early = await loadNuxt({ cwd: rootDir, ready: false, dev, overrides: {
+    const early = await loadNuxt({ cwd: rootDir, ready: false, dev: false, overrides: {
       hooks: { 'nitro:init': (nitro) => { Object.assign(nitro.options, config) } },
     } })
     try {
@@ -461,22 +480,24 @@ describe('unsupported response caches', () => {
     finally {
       await early.close()
     }
-    const nuxt = await loadNuxt({ cwd: rootDir, dev })
-    try {
-      const nitro = nuxt.runWithContext(useNitro)
-      await expect(nitro.updateConfig(config as Parameters<typeof nitro.updateConfig>[0])).rejects.toThrow(message)
-      Object.assign(nitro.options, config)
-      await expect(nitro.updateConfig({ routeRules: nitro.options.routeRules })).rejects.toThrow(message)
-      await expect(nitro.hooks.callHook('build:before', nitro)).rejects.toThrow(message)
-    }
-    finally {
-      await nuxt.close()
+    for (const dev of [false, true]) {
+      const nuxt = await loadNuxt({ cwd: rootDir, dev })
+      try {
+        const nitro = nuxt.runWithContext(useNitro)
+        await expect(nitro.updateConfig(config as Parameters<typeof nitro.updateConfig>[0])).rejects.toThrow(message)
+        Object.assign(nitro.options, config)
+        await expect(nitro.updateConfig({ routeRules: nitro.options.routeRules })).rejects.toThrow(message)
+        await expect(nitro.hooks.callHook('build:before', nitro)).rejects.toThrow(message)
+      }
+      finally {
+        await nuxt.close()
+      }
     }
   })
 
-  it.each([false, true])('rejects platform ISR wherever a rule comes from (dev %s)', async (dev) => {
+  it('rejects platform ISR wherever a rule comes from', async () => {
     const message = (path: string) => `Remove "isr" from the route rule at "${path}"`
-    async function configure(overrides: NuxtConfig, late?: (nitro: ReturnType<typeof useNitro>) => unknown) {
+    async function configure(overrides: NuxtConfig, late?: (nitro: ReturnType<typeof useNitro>) => unknown, dev = false) {
       const nuxt = await loadNuxt({ cwd: rootDir, ready: false, dev, overrides })
       try {
         await nuxt.ready()
@@ -486,11 +507,9 @@ describe('unsupported response caches', () => {
         await nuxt.close()
       }
     }
-    for (const isr of [true, 60]) {
-      // Explicit, on the bootstrap endpoint and inherited from a wildcard.
-      for (const path of ['/unsafe', '/__tenancy', '/**', '/api/control/health'])
-        await expect(configure({ routeRules: { [path]: { isr } } }), path).rejects.toThrow(message(path))
-    }
+    for (const path of ['/unsafe', '/__tenancy', '/**', '/api/control/health'])
+      await expect(configure({ routeRules: { [path]: { isr: path === '/unsafe' ? true : 60 } } }), path).rejects.toThrow(message(path))
+    await expect(configure({ routeRules: { '/unsafe': { isr: true } } }, undefined, true)).rejects.toThrow(message('/unsafe'))
     await expect(configure({ routeRules: { '/unsafe': { isr: false } } })).resolves.toBeUndefined()
     await expect(configure({ routeRules: { '/cached': { isr: 60 } } })).rejects.toThrow(message('/cached'))
     await expect(configure({ nitro: { routeRules: { '/nitro': { isr: true } } } })).rejects.toThrow(message('/nitro'))

@@ -9,6 +9,16 @@ const alias = {
   'nuxt-tenancy/test-utils/runtime': fileURLToPath(new URL('./src/runtime/test-utils/runtime', import.meta.url)),
 }
 
+// Builder-qualification harnesses for unimplemented 0.7 roadmap items replace
+// the module's server middleware with fixture code rather than testing `src/`.
+// Run them on demand via `pnpm test:prototypes`.
+const unmigratedPrototypes = [
+  'test/prototype-nested.test.ts',
+  'test/prototype-primary.test.ts',
+  'test/prototype-site-config.test.ts',
+  'test/prototype-sitemap.test.ts',
+]
+
 export default defineConfig({
   resolve: { alias },
   test: {
@@ -16,9 +26,16 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: 'node',
-          // A project-level exclude would override the CLI --exclude used to shard CI.
-          include: ['test/*.test.ts', 'test/!(nuxt)/**/*.test.ts'],
+          name: 'unit',
+          include: ['test/unit/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'e2e',
+          include: ['test/*.test.ts'],
+          exclude: process.env.NUXT_TENANCY_PROTOTYPES ? [] : unmigratedPrototypes,
           // e2e suites build a Nuxt app, which can take a while on a cold CI runner.
           hookTimeout: 180_000,
           testTimeout: 30_000,

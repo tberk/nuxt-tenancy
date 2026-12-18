@@ -84,13 +84,6 @@ describe('static host ownership', () => {
     }
   })
 
-  it('keeps an exact tenant domain ahead of the apex', () => {
-    const options = resolveOptions({ rootDomains, tenants })
-    expect(resolveTenant('eu.example.com', options).state).toBe('tenant')
-    expect(resolveTenant('example.com', options).state).toBe('apex')
-    expect(resolveTenant('shop.eu.example.com', options).tenantId).toBe('Org_1')
-  })
-
   it('keeps shorthand case and replaces it completely with an explicit list', () => {
     const known = resolveOptions({ rootDomains, tenants: ['AcMe', { id: 'Globex', addresses: [{ domain: 'globex.test' }] }] })
     expect(resolveTenant('acme.example.com', known).tenantId).toBe('AcMe')

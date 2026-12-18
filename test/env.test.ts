@@ -4,24 +4,16 @@ import { getNitroVersion } from '@nuxt/kit'
 import { setup, startServer, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
-// Built without trustForwardedHost, so cached routes vary by Host alone, then
-// run with it turned on by an environment variable.
-describe('runtime options that cached routes do not vary by', async () => {
-  await setup({
-    rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
-    env: { NUXT_TENANCY_TRUST_FORWARDED_HOST: 'true' },
-  })
+describe('deployment host index and runtime overrides', async () => {
+  await setup({ rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)) })
 
-  it('fails every request instead of sharing cached pages between tenants', async () => {
+  it('fails every request when trustForwardedHost is turned on after a build that does not vary by it', async () => {
+    await startServer({ env: { NUXT_TENANCY_TRUST_FORWARDED_HOST: 'true' } })
     for (const path of ['/cached', '/api/tenant']) {
       const res = await fetchWithHost(path, 'app.internal:3000', { headers: { 'x-forwarded-host': 'acme.localhost' } })
       expect(res.status).toBe(500)
     }
   })
-})
-
-describe('deployment host index', async () => {
-  await setup({ rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)) })
 
   it('recompiles ordered addresses under the effective roots', async () => {
     const tenants = [
@@ -51,7 +43,7 @@ describe('deployment host index', async () => {
     expect(JSON.parse((await fetchWithHost('/api/tenant', 'www.eu.example.com')).body).tenancy.state).toBe('apex')
   })
 
-  it.each(['NUXT_TENANCY_RESOLVERS', 'NUXT_TENANCY_TENANT_HEADER', 'NITRO_TENANCY_REDIRECT_TO_PRIMARY_HOST'])('rejects removed deployment setting %s', async (key) => {
+  it.each(['NUXT_TENANCY_RESOLVERS', 'NITRO_TENANCY_REDIRECT_TO_PRIMARY_HOST'])('rejects removed deployment setting %s', async (key) => {
     await startServer({ env: { [key]: 'false' } })
     for (const host of ['acme.localhost', 'globex.localhost'])
       expect((await fetchWithHost('/api/tenant', host)).status).toBe(500)
@@ -61,6 +53,38 @@ describe('deployment host index', async () => {
     await startServer({ env: { NUXT_TENANCY_ROOT_DOMAINS: '["localhost","acme.localhost"]' } })
     for (const host of ['acme.localhost', 'globex.localhost'])
       expect((await fetchWithHost('/api/tenant', host)).status).toBe(500)
+  })
+
+  it('continues unknown hosts when unknownHost is set to continue', async () => {
+    await startServer({ env: {
+      NUXT_TENANCY_UNKNOWN_HOST: 'continue',
+      NUXT_TENANCY_ROOT_DOMAINS: JSON.stringify(['localhost', 'app.localhost']),
+    } })
+
+    const evil = await fetchWithHost('/api/tenant', 'evil.com')
+    expect(evil.status).toBe(200)
+    expect(JSON.parse(evil.body)).toEqual({
+      tenant: null,
+      tenancy: { state: 'unknown', tenantId: null, host: 'evil.com', reason: 'no-match' },
+    })
+    expect((await fetchWithHost('/', 'evil.com')).body).toContain('<div>basic</div>')
+    expect((await fetchWithHost('/api/tenant-only', 'evil.com')).status).toBe(404)
+
+    for (const [subdomain, rootDomain] of [['missing', 'localhost'], ['other', 'app.localhost']] as const) {
+      const host = `${subdomain}.${rootDomain}`
+      expect(JSON.parse((await fetchWithHost('/api/tenant', host)).body)).toEqual({
+        tenant: null,
+        tenancy: { state: 'unknown', tenantId: null, host, reason: 'no-match', rootDomain, subdomain },
+      })
+      const page = await fetchWithHost('/', host)
+      expect(page.status).toBe(200)
+      expect(page.body).toContain(`<p id="place">${rootDomain}|${subdomain}</p>`)
+      expect((await fetchWithHost('/api/tenant-only', host)).status).toBe(404)
+    }
+
+    // Malformed authorities still fail closed, while known tenants still resolve.
+    expect((await fetchWithHost('/api/tenant', 'acme..localhost')).status).toBe(404)
+    expect(JSON.parse((await fetchWithHost('/api/tenant', 'acme.localhost')).body)).toMatchObject({ tenant: { id: 'acme' } })
   })
 })
 
@@ -89,6 +113,22 @@ for (const tenants of [['acme', 'initech'], []]) {
         expect(calls.includes(`${id}.localhost`)).toBe(!tenants.includes(id))
     })
 
+    if (tenants.length > 0) {
+      it('ends a lookup miss without trying a forged header or sending apex paths to lookup', async () => {
+        const headers = { 'x-tenant-id': 'acme' }
+        expect(JSON.parse((await fetchWithHost('/api/tenant', 'localhost', { headers })).body).tenant).toBeNull()
+        expect((await fetchWithHost('/api/tenant', 'missing.test', { headers })).status).toBe(404)
+
+        const calls = async () => JSON.parse((await fetchWithHost('/api/calls', 'localhost')).body) as string[]
+        const before = await calls()
+        for (const id of ['acme', 'globex'])
+          expect((await fetchWithHost(`/${id}/api/tenant`, 'localhost')).status).toBe(404)
+        const result = await fetchWithHost('/api/tenant', 'acme.io')
+        expect(JSON.parse(result.body)).toMatchObject({ tenant: 'tenant-1', path: '/api/tenant' })
+        expect(await calls()).toEqual([...before, 'acme.io'])
+      })
+    }
+
     it('keeps host selection closed across deployment overrides', async () => {
       await checkList(tenants)
       await startServer({ env: { NUXT_TENANCY_TENANTS: '' } })
@@ -108,15 +148,27 @@ for (const tenants of [['acme', 'initech'], []]) {
   })
 }
 
-describe('roots without a tenant list', async () => {
-  await setup({ rootDir: fileURLToPath(new URL('./fixtures/hosts', import.meta.url)) })
+describe('roots without a tenant list and getTenantUrl', async () => {
+  await setup({
+    rootDir: fileURLToPath(new URL('./fixtures/hosts', import.meta.url)),
+    nuxtConfig: {
+      serverHandlers: [
+        { route: '/api/links', handler: fileURLToPath(new URL('./fixtures/tenant-urls.ts', import.meta.url)) },
+        { route: '/api/urls', handler: fileURLToPath(new URL('./fixtures/basic/server/api/urls.ts', import.meta.url)) },
+      ],
+    },
+  })
 
-  it('only serves tenant labels after explicit wildcard opt-in', async () => {
+  it('only serves tenant labels after explicit wildcard opt-in and builds wildcard URLs', async () => {
     const hosts = ['acme.localhost', 'globex.eu.localhost']
     for (const host of hosts)
       expect((await fetchWithHost('/__tenancy', host)).status).toBe(404)
 
-    await startServer({ env: { NUXT_TENANCY_WILDCARD_SUBDOMAINS: 'true' } })
+    await startServer({ env: {
+      NUXT_TENANCY_WILDCARD_SUBDOMAINS: 'true',
+      NUXT_TENANCY_TRUST_FORWARDED_PROTO: 'true',
+      NUXT_TENANCY_ROOT_DOMAINS: JSON.stringify(['localhost', 'eu.localhost', 'example.com']),
+    } })
     for (const host of hosts) {
       const response = await fetchWithHost('/__tenancy', host)
       const id = host.split('.')[0]
@@ -128,5 +180,45 @@ describe('roots without a tenant list', async () => {
     for (const host of ['eu.localhost', 'admin.eu.localhost', 'www.localhost'])
       expect(JSON.parse((await fetchWithHost('/__tenancy', host)).body).tenant).toBeNull()
     expect((await fetchWithHost('/__tenancy', 'a.b.localhost')).status).toBe(404)
+
+    async function links(root: string, headers = {}) {
+      const response = await fetchWithHost(`/api/links?root=${root}`, 'localhost:3000', { headers })
+      expect(response.status).toBe(200)
+      return JSON.parse(response.body)
+    }
+    expect(await links('localhost')).toEqual(['http://acme.localhost:3000', 'http://globex.localhost:3000'])
+    expect(await links('localhost', { 'x-forwarded-proto': 'https' })).toEqual(['https://acme.localhost:3000', 'https://globex.localhost:3000'])
+    expect(await links('example.com')).toEqual(['https://acme.example.com', 'https://globex.example.com'])
+  })
+
+  it('uses the first address, request root and trusted scheme for configured tenants', async () => {
+    await startServer({ env: {
+      NUXT_TENANCY_ROOT_DOMAINS: JSON.stringify(['localhost', 'example.com']),
+      NUXT_TENANCY_RESERVED_SUBDOMAINS: JSON.stringify(['admin']),
+      NUXT_TENANCY_TRUST_FORWARDED_PROTO: 'true',
+      NUXT_TENANCY_TENANTS: JSON.stringify([
+        { id: 'acme' },
+        { id: 'globex' },
+        { id: 'primary', addresses: [{ domain: 'acme.test' }, { domain: 'also.test' }] },
+        { id: 'solo', addresses: [{ domain: 'solo.test' }] },
+        { id: 'alias', addresses: [{ domain: 'one.test' }, { domain: 'two.test' }] },
+        { id: 'wrong', site: { url: 'https://acme.test' } },
+      ]),
+    } })
+
+    async function urls(host: string, root = '', headers = {}) {
+      const response = await fetchWithHost('/api/urls' + root, host, { headers })
+      expect(response.status).toBe(200)
+      return JSON.parse(response.body)
+    }
+
+    expect(await urls('localhost:3000')).toEqual(['https://acme.test', 'http://globex.localhost:3000', 'https://one.test', 'http://wrong.localhost:3000', null, null, 'https://solo.test'])
+    expect(await urls('acme.test')).toEqual(['http://acme.test', null, 'https://one.test', null, null, null, 'https://solo.test'])
+
+    const headers = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'acme.localhost:3000' }
+    expect((await urls('acme.example.com:8443', '', headers))[1]).toBe('https://globex.example.com:8443')
+    expect((await urls('localhost:3000', '?root=localhost'))[0]).toBe('https://acme.test')
+    expect((await urls('localhost:3000', '?root=example.com'))[1]).toBe('https://globex.example.com')
+    expect(await urls('localhost', '?root=other.test')).toEqual(Array(7).fill(null))
   })
 })

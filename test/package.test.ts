@@ -19,6 +19,8 @@ async function runInApp(code: string): Promise<string> {
 }
 
 describe('the built package', () => {
+  let packedFiles: string[] = []
+
   beforeAll(async () => {
     await Promise.all([app, pkg].map(dir => rm(dir, { recursive: true, force: true })))
     await mkdir(`${app}/node_modules`, { recursive: true })
@@ -28,6 +30,8 @@ describe('the built package', () => {
     await exec(process.execPath, [fileURLToPath(new URL('./dist/cli.mjs', import.meta.resolve('@nuxt/module-builder/package.json'))), 'build'], { cwd: pkg })
     // The client of the DevTools tab, as `prepack` builds it after the module.
     await exec(process.execPath, [fileURLToPath(new URL('./bin/vite.js', import.meta.resolve('vite/package.json'))), 'build', 'client', '--logLevel', 'warn'], { cwd: pkg })
+    const { stdout } = await exec('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: pkg })
+    packedFiles = (JSON.parse(stdout) as { files: { path: string }[] }[])[0]!.files.map(file => file.path)
     await symlink('../../package', `${app}/node_modules/nuxt-tenancy`, 'dir')
     await writeFile(`${app}/package.json`, JSON.stringify({ private: true, type: 'module' }))
   }, 120_000)
@@ -47,11 +51,9 @@ describe('the built package', () => {
     expect(stdout).toBe('')
   }, 120_000)
 
-  it('publishes the test helpers', async () => {
-    const { stdout } = await exec('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: pkg })
-    const files = (JSON.parse(stdout) as { files: { path: string }[] }[])[0]!.files.map(file => file.path)
+  it('publishes the test helpers', () => {
     for (const entry of ['e2e', 'runtime', 'state'])
-      expect(files).toEqual(expect.arrayContaining([`dist/runtime/test-utils/${entry}.js`, `dist/runtime/test-utils/${entry}.d.ts`]))
+      expect(packedFiles).toEqual(expect.arrayContaining([`dist/runtime/test-utils/${entry}.js`, `dist/runtime/test-utils/${entry}.d.ts`]))
   })
 
   it('resolves nuxt-tenancy/test-utils/e2e and loads it in Node', async () => {
@@ -74,12 +76,10 @@ describe('the built package', () => {
   })
 
   it('publishes the client of the DevTools tab', async () => {
-    const { stdout } = await exec('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: pkg })
-    const files = (JSON.parse(stdout) as { files: { path: string }[] }[])[0]!.files.map(file => file.path)
-    expect(files).toEqual(expect.arrayContaining(['dist/client/index.html', 'dist/client/icon.svg']))
-    expect(files.some(file => /^dist\/client\/assets\/.+\.js$/.test(file))).toBe(true)
+    expect(packedFiles).toEqual(expect.arrayContaining(['dist/client/index.html', 'dist/client/icon.svg']))
+    expect(packedFiles.some(file => /^dist\/client\/assets\/.+\.js$/.test(file))).toBe(true)
     // Its source stays out of the package.
-    expect(files.filter(file => file.startsWith('client/'))).toEqual([])
+    expect(packedFiles.filter(file => file.startsWith('client/'))).toEqual([])
     // The page loads its assets relative to the URL it is served at.
     const page = await readFile(`${pkg}/dist/client/index.html`, 'utf8')
     expect(page).toMatch(/src="\.\/assets\//)

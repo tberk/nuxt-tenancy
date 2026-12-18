@@ -33,13 +33,9 @@ describe('lookup resolver', async () => {
     const initech = JSON.parse((await fetchWithHost('/api/tenant', 'initech.localhost')).body).tenancy
     expect(initech).toMatchObject({ rootDomain: 'localhost', subdomain: 'initech' })
     // A custom domain, found by the same resolver, is below no root domain.
-    const hooli = JSON.parse((await fetchWithHost('/api/tenant', 'hooli.test')).body).tenancy
-    expect(hooli).toEqual({ state: 'tenant', tenantId: 'hooli', host: 'hooli.test', source: 'lookup', address: { domain: 'hooli.test' }, isPrimary: true })
-  })
-
-  it('resolves a tenant id', async () => {
-    const res = await fetchWithHost('/api/tenant', 'hooli.test')
-    expect(JSON.parse(res.body)).toMatchObject({ tenant: { id: 'hooli', public: {} }, tenancy: { source: 'lookup' } })
+    const hooli = JSON.parse((await fetchWithHost('/api/tenant', 'hooli.test')).body)
+    expect(hooli.tenant).toMatchObject({ id: 'hooli', public: {} })
+    expect(hooli.tenancy).toEqual({ state: 'tenant', tenantId: 'hooli', host: 'hooli.test', source: 'lookup', address: { domain: 'hooli.test' }, isPrimary: true })
   })
 
   it('runs only after a directory miss', async () => {
@@ -88,30 +84,22 @@ describe('lookup resolver', async () => {
     await fetchWithHost('/api/tenant', 'later.test')
     await fetchWithHost('/api/tenant', 'later.test')
     expect((await calls())['later.test']).toBe(1)
-    await new Promise(resolve => setTimeout(resolve, 600))
+    await new Promise(resolve => setTimeout(resolve, 200))
     await fetchWithHost('/api/tenant', 'later.test')
     expect((await calls())['later.test']).toBe(2)
   })
 
   it('keeps the cache within maxEntries under a flood of unknown hosts', async () => {
     await fetchWithHost('/api/tenant', 'first.test')
-    await Promise.all(Array.from({ length: 50 }, (_, i) => fetchWithHost('/api/tenant', `flood-${i}.test`)))
+    await Promise.all(Array.from({ length: 12 }, (_, i) => fetchWithHost('/api/tenant', `flood-${i}.test`)))
     // The cache holds 5 hosts, so the first host was dropped and is looked up
     // again, well within its unknownMaxAge.
     await fetchWithHost('/api/tenant', 'first.test')
     expect((await calls())['first.test']).toBe(2)
   })
 
-  it('responds 500 when the resolver fails, and does not cache the failure', async () => {
-    const first = await fetchWithHost('/api/tenant', 'broken.test')
-    expect(first.status).toBe(500)
-    const second = await fetchWithHost('/api/tenant', 'broken.test')
-    expect(second.status).toBe(500)
-    expect((await calls())['broken.test']).toBe(2)
-  })
-
   it('stops failures before error rendering or response caching and retries each time', async () => {
-    for (const host of ['broken.test', 'implicit.test', 'static-id.test', 'static-row.test', 'static-host.test', 'expanded.test']) {
+    await Promise.all(['broken.test', 'implicit.test', 'static-id.test', 'static-row.test', 'static-host.test', 'expanded.test'].map(async (host) => {
       const before = (await calls())[host] ?? 0
       for (const path of ['/?token=private', '/api/cached', '/api/cached']) {
         const res = await fetchWithHost(path, host, { headers: { accept: 'text/html' } })
@@ -121,7 +109,7 @@ describe('lookup resolver', async () => {
         expect(res.body).toBe('Tenant Resolution Failed')
       }
       expect((await calls())[host]).toBe(before + 3)
-    }
+    }))
   })
 
   it('never calls the resolver for an excluded route, even on a broken host', async () => {
@@ -187,7 +175,7 @@ describe('lookup resolver', async () => {
     // A host of its own: a call of the resolver, then an answer from memory.
     await fetchWithHost('/api/tenant', 'stats.hooli.test')
     const before = await stats()
-    expect(before).toMatchObject({ maxEntries: 5, maxAge: 60, unknownMaxAge: 0.5 })
+    expect(before).toMatchObject({ maxEntries: 5, maxAge: 60, unknownMaxAge: 0.15 })
     expect(Object.keys(before).sort()).toEqual(['entries', 'lookups', 'maxAge', 'maxEntries', 'maxPending', 'pending', 'unknownMaxAge'])
     expect(Object.keys(before.lookups).sort()).toEqual(['failed', 'memory', 'rejected', 'resolver', 'shared'])
     // The suite before this one filled the cache and made the resolver fail.

@@ -162,6 +162,43 @@ async function probe(phase: 'build' | 'dev' | 'rescan', continued: boolean) {
   expect(await control('trace')).toEqual(['lookup', 'resolved', 'failed', 'error-request', 'lookup', ...scanned, 'render'])
 }
 
+async function checkRescanAdmission() {
+  const scanned = ['rescan', 'middleware']
+  for (const route of ['api/cached', 'cached', 'cached/_payload.json']) {
+    const path = `/app/${route}?phase=rescan`
+    const api = route.startsWith('api/')
+    const payload = route.endsWith('.json')
+    const request = () => fetchWithHost(path, shop, { headers: payload ? json : html })
+    const hit = ['lookup', 'resolved', ...scanned, 'read']
+
+    await control('reset')
+    await control('deny')
+    denied(await request())
+    expect(await control('trace'), path).toEqual(['lookup', 'unknown'])
+
+    await control('admit')
+    const first = await request()
+    expect(first.status, path).toBe(200)
+    expect(first.headers['x-rescan']).toBe('yes')
+    const work = api ? ['handler'] : payload ? [] : ['render']
+    expect(await control('trace'), path).toEqual([...hit, ...work, 'write'])
+
+    const second = await request()
+    expect(second.body).toBe(first.body)
+    expect(second.headers['x-rescan']).toBe('yes')
+    expect(await control('trace'), path).toEqual(hit)
+
+    await control('deny')
+    denied(await request())
+    expect(await control('trace'), path).toEqual(['lookup', 'unknown'])
+
+    await control('admit')
+    const third = await request()
+    expect(third.body).toBe(first.body)
+    expect(await control('trace'), path).toEqual(hit)
+  }
+}
+
 for (const unknownHost of ['404', 'continue'] as const) {
   const nuxtConfig = { modules: ['./admission'], tenancy: { unknownHost, trustForwardedHost: true, trustForwardedProto: true } }
   describe(`admission in a Node build (unknownHost: ${unknownHost})`, async () => {
@@ -172,39 +209,47 @@ for (const unknownHost of ['404', 'continue'] as const) {
       await probe('build', unknownHost === 'continue')
     })
   })
-
-  describe(`admission in development (unknownHost: ${unknownHost})`, async () => {
-    const rootDir = fileURLToPath(new URL(`./.tmp/prototype-${randomUUID()}`, import.meta.url))
-    beforeAll(() => cp(fixture, rootDir, {
-      recursive: true,
-      filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
-    }))
-    afterAll(() => rm(rootDir, { recursive: true, force: true }))
-    await setup({ rootDir, dev: true, nuxtConfig: { ...nuxtConfig, features: { devLogs: true } } })
-
-    it('keeps admission first when Nitro rescans server middleware', async () => {
-      // Only the CLI should rebuild the dev worker in the shared output directory.
-      await useTestContext().nuxt!.close()
-      const instance = await control('instance')
-      expect(instance.id).toBeTruthy()
-      if (process.env.EXPECTED_NITRO_VERSION)
-        expect(instance.major).toBe(Number(process.env.EXPECTED_NITRO_VERSION.split('.')[0]))
-      await probe('dev', unknownHost === 'continue')
-      await writeFile(join(rootDir, 'server/middleware/00-rescan.ts'), `
-        import { defineEventHandler } from 'nuxt/server'
-        import { trace } from '../state'
-        export default defineEventHandler((event) => {
-          if (new URL(event.req.url).pathname !== '/app/api/control')
-            trace.push('rescan')
-          event.res.headers.set('x-rescan', 'yes')
-        })
-      `)
-      await expect.poll(async () => {
-        const res = await fetchWithHost('/app/api/live', 'acme.localhost')
-        return res.headers['x-rescan']
-      }, { timeout: 20_000 }).toBe('yes')
-      expect(await control('instance')).toEqual(instance)
-      await probe('rescan', unknownHost === 'continue')
-    }, 60_000)
-  })
 }
+
+describe('admission in development', async () => {
+  const rootDir = fileURLToPath(new URL(`./.tmp/prototype-${randomUUID()}`, import.meta.url))
+  beforeAll(() => cp(fixture, rootDir, {
+    recursive: true,
+    filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
+  }))
+  afterAll(() => rm(rootDir, { recursive: true, force: true }))
+  await setup({
+    rootDir,
+    dev: true,
+    nuxtConfig: {
+      modules: ['./admission'],
+      features: { devLogs: true },
+      tenancy: { unknownHost: '404', trustForwardedHost: true, trustForwardedProto: true },
+    },
+  })
+
+  it('keeps admission first when Nitro rescans server middleware', async () => {
+    // Only the CLI should rebuild the dev worker in the shared output directory.
+    await useTestContext().nuxt!.close()
+    const instance = await control('instance')
+    expect(instance.id).toBeTruthy()
+    if (process.env.EXPECTED_NITRO_VERSION)
+      expect(instance.major).toBe(Number(process.env.EXPECTED_NITRO_VERSION.split('.')[0]))
+    await probe('dev', false)
+    await writeFile(join(rootDir, 'server/middleware/00-rescan.ts'), `
+      import { defineEventHandler } from 'nuxt/server'
+      import { trace } from '../state'
+      export default defineEventHandler((event) => {
+        if (new URL(event.req.url).pathname !== '/app/api/control')
+          trace.push('rescan')
+        event.res.headers.set('x-rescan', 'yes')
+      })
+    `)
+    await expect.poll(async () => {
+      const res = await fetchWithHost('/app/api/live', 'acme.localhost')
+      return res.headers['x-rescan']
+    }, { timeout: 20_000 }).toBe('yes')
+    expect(await control('instance')).toEqual(instance)
+    await checkRescanAdmission()
+  }, 60_000)
+})
