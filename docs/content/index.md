@@ -16,11 +16,11 @@ orientation: horizontal
   :::u-button
   ---
   size: sm
-  to: https://github.com/tberk/nuxt-tenancy/releases
+  to: https://github.com/tberk/nuxt-tenancy/releases/tag/v0.7.0
   variant: outline
   trailing-icon: i-lucide-arrow-right
   ---
-  0.7 preview for Nuxt 4
+  0.7 is out for Nuxt 4
   :::
 
 #title
