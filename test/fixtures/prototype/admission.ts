@@ -3,11 +3,9 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { addServerPlugin, addServerTemplate, createResolver, defineNuxtModule, getNitroVersion } from '@nuxt/kit'
 
-// Observe the installed middleware. Only the other qualification suites
-// supply a replacement to experiment with later roadmap steps.
+// Observe the installed middleware and Nitro cache.
 export default defineNuxtModule({
-  defaults: { handler: '' },
-  setup({ handler }, nuxt) {
+  setup(_, nuxt) {
     const { resolve } = createResolver(import.meta.url)
     nuxt.hook('modules:done', () => {
       nuxt.hook('nitro:init', (nitro) => {
@@ -16,8 +14,6 @@ export default defineNuxtModule({
         const first = nitro.scannedHandlers[0]
         if (!first?.middleware || first.handler !== resolve('../../../src/runtime/server/middleware'))
           throw new Error('Expected tenancy first in scannedHandlers')
-        if (handler)
-          first.handler = resolve(handler)
       })
     })
 

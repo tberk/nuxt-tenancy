@@ -212,3 +212,53 @@ describe('route rule transformation', () => {
     expect(() => transformRules({ [path]: { tenancy: 'tenant' } }, options)).toThrow('literal path')
   })
 })
+
+describe('Sitemap routes', () => {
+  const sitemap = { redirect: '/app/sitemap_index.xml' }
+  const input = { ...options, sitemap }
+  const cache = { maxAge: 60, swr: false }
+
+  it.each([
+    ['/**', { cache }],
+    ['GET /SITEMAP.XML', { headers: { 'Cache-Control': 'public' } }],
+    ['/sitemap_index.xml/', { isr: 60 }],
+    ['/__sitemap__/new-5.xml', { proxy: 'https://other.example' }],
+    ['/__sitemap__/:name', { prerender: true }],
+    ['/sitemap.xml', { redirect: '/other.xml' }],
+    ['/sitemap.xml', { headers: { 'X-Sitemap-Prerendered': 'today' } }],
+  ] as const)('rejects a conflicting rule on %s', (path, rule) => {
+    expect(() => transformRules({ [path]: rule }, input)).toThrow('Unsafe sitemap')
+  })
+
+  it('limits feeds to scanned uncached GETs without static or earlier responses', () => {
+    const handlers = ['/api/feeds/:owner', '/api/cached', '/api/public', '/api/static/:id', '/api/**', '/api/moved', '/docs'].map(route => ({ route }))
+    const rules = {
+      '/api/cached': { cache },
+      '/api/public': { headers: { 'cache-control': 'public' } },
+      '/api/moved': { redirect: '/api/cached' },
+    }
+    expect(fetchTargets(handlers, rules, ['/api/static/acme'], [], 'sitemap')).toEqual(['/api/feeds/:owner'])
+    expect(fetchTargets(handlers, rules, [], ['/api/feeds/globex', '/api/static/first'], 'sitemap')).toEqual([])
+  })
+
+  it('only accepts the fixed multi-sitemap redirect', () => {
+    const rules = { '/sitemap.xml': { redirect: { to: sitemap.redirect }, prerender: false } }
+    expect(() => transformRules(rules, input)).not.toThrow()
+    expect(() => transformRules(rules, { ...options, sitemap: {} })).toThrow('Unsafe sitemap redirect')
+  })
+
+  it('checks exclusions, static variants, generated rules and late prerender targets', () => {
+    expect(() => transformRules({}, { ...input, ignorePaths: ['/__sitemap__'] })).toThrow('Unsafe sitemap exclusion')
+    expect(() => transformRules({}, { ...input, files: ['/sitemap.xml.gz'] })).toThrow('Unsafe sitemap public asset')
+    expect(() => transformRules({}, { ...input, files: ['/sitemap_index.xml/index.html.br'] })).toThrow('Unsafe sitemap public asset')
+    expect(() => transformRules({}, { ...input, prerender: ['/__sitemap__/products-0.xml?x'] })).toThrow('Unsafe sitemap prerender')
+    expect(() => transformRules({ '/sitemap.xml': { cache } }, input, {}, true)).toThrow('Unsafe sitemap cache')
+  })
+
+  it('leaves other routes alone and only reserves Sitemap paths when enabled', () => {
+    expect(() => transformRules({ '/sitemap.xml': { cache } }, options)).not.toThrow()
+    expect(() => transformRules({ '/sitemap.xml': { cache: false }, '/news/**': { cache } }, {
+      ...input, files: ['/sitemap.svg'], prerender: ['/about'], ignorePaths: ['/health'],
+    })).not.toThrow()
+  })
+})

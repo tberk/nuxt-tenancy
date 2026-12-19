@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { getVaryNames, isCached, prepareCacheRules } from '../cache'
 import type { CacheableRouteRule, CacheRuleOptions } from '../cache'
 import { checkScopeRules, getScopePath, isIgnoredPath, TENANCY_ENDPOINT, TenancyConfigError, withScopeMiddleware } from '../runtime/shared'
+import { sitemapRoutes } from '../runtime/shared/sitemap'
 
 export type Rules = Record<string, CacheableRouteRule>
 export interface RuleInputs {
@@ -12,6 +13,7 @@ export interface RuleInputs {
   pages: Map<string, unknown>
   cache: Omit<CacheRuleOptions, 'inheritedVary'>
   sensitive?: boolean
+  sitemap?: { redirect?: string }
 }
 
 const PAYLOAD_SUFFIX = '/_payload.json'
@@ -78,30 +80,63 @@ function* staticPaths(files: string[]) {
   }
 }
 
-// Admission cannot intercept earlier responses. Only dispatch to a literal,
-// scanned GET, and conservatively exclude any possible bypass. A prefix by
-// itself cannot distinguish an API handler from a fallback or static file.
-export function fetchTargets(handlers: { route?: string, method?: string, middleware?: boolean }[], rules: Rules, files: string[], prerender: string[]) {
+// Admission cannot intercept earlier responses. Only allow scanned GETs
+// without a possible bypass. Pinned requests require literal routes.
+// Sitemap independently fetches feeds, which can include a tenant parameter.
+export function fetchTargets(handlers: { route?: string, method?: string, middleware?: boolean }[], rules: Rules, files: string[], prerender: string[], kind: 'pinned' | 'sitemap' = 'pinned') {
   const blocked = [
     ...staticPaths(files),
     ...prerender.map(route => route.split(/[?#]/)[0]!),
     ...Object.keys(rules).filter((path) => {
       const rule = rules[path]!
       return rule.proxy || rule.redirect || rule.prerender
+        || (kind === 'sitemap' && (isCached(rule) || Object.keys(rule.headers ?? {}).some(key => key.toLowerCase() === 'cache-control')))
     }),
   ].map(path => pattern(path))
+  const allowed = kind === 'sitemap' ? /^\/api(?:\/:?[\w-]+)+$/ : /^\/api(?:\/[\w-]+)+$/
   const targets: string[] = []
   for (const { route, method, middleware } of handlers) {
-    if (!route || middleware || (method && method.toLowerCase() !== 'get') || !/^\/api(?:\/[\w-]+)+$/.test(route))
+    if (!route || middleware || (method && method.toLowerCase() !== 'get') || !allowed.test(route))
       continue
-    const literal = pattern(route)
-    if (!blocked.some(match => contains(match, literal)))
+    const target = pattern(route)
+    if (!blocked.some(match => overlaps(match, target)))
       targets.push(route)
   }
   return targets
 }
 
+// A broad rule can affect entry XML, an index or any future child. Check
+// every projection, including updates and Nitro's final generated rules.
+function checkSitemap(rules: Rules, inputs: RuleInputs, redirect?: string) {
+  const routes = sitemapRoutes.map(route => pattern(route))
+  function conflict(path: string, reason: string) {
+    if (routes.some(route => overlaps(route, pattern(path))))
+      throw new TenancyConfigError(`Unsafe sitemap ${reason} at "${path}". Keep Sitemap routes dynamic, uncached and outside ignorePaths.`)
+  }
+  for (const [path, rule] of Object.entries(rules)) {
+    for (const key of ['cache', 'swr', 'isr', 'prerender', 'proxy']) {
+      if (rule[key] !== undefined && rule[key] !== false)
+        conflict(path, key)
+    }
+    // Sitemap consumes explicit prerender targets during setup, leaving
+    // X-Sitemap-Prerendered in the generated route rules.
+    if (Object.keys(rule.headers ?? {}).some(key => /^(?:cache-control|x-sitemap-prerendered)$/i.test(key)))
+      conflict(path, 'headers')
+    const target = rule.redirect as string | { to?: string } | undefined
+    if (target && !(redirect && path === '/sitemap.xml' && (typeof target === 'string' ? target : target.to) === redirect))
+      conflict(path, 'redirect')
+  }
+  for (const path of inputs.ignorePaths)
+    conflict(path.replace(/\/+$/, '') + '/**', 'exclusion')
+  for (const path of inputs.prerender)
+    conflict(path.split(/[?#]/)[0]!, 'prerender')
+  for (const path of staticPaths(inputs.files))
+    conflict(path, 'public asset')
+}
+
 export function checkConflicts(rules: Rules, inputs: RuleInputs) {
+  if (inputs.sitemap)
+    checkSitemap(rules, inputs, inputs.sitemap.redirect)
   const scopes = new Map<string, Pattern>()
   const resets: Pattern[] = []
   const pages = [...inputs.pages].filter(([, scope]) => scope !== 'any').map(([route]) => ({ route, match: pattern(route) }))

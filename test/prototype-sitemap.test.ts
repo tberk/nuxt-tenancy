@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { loadNuxt } from '@nuxt/kit'
 import type { NuxtConfig } from '@nuxt/schema'
 import { setup, startServer, useTestContext } from '@nuxt/test-utils/e2e'
@@ -9,7 +11,6 @@ import type { ModuleOptions } from '@nuxtjs/sitemap'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import { assertBuild } from './assert-build'
-import { nitroMajor } from './cache-rule'
 import { control, fixture } from './prototype'
 
 const single = '/app/sitemap.xml'
@@ -30,7 +31,6 @@ function copyFixture(first: boolean, mode: Mode) {
         filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
       })
     }
-    await cp(join(fixture, '../isolation/server/partition.ts'), join(rootDir, 'server/partition.ts'))
     for (const dir of ['public', 'server/public', 'layer/server/public'])
       await mkdir(join(rootDir, dir), { recursive: true })
     await writeFile(join(rootDir, 'settings.json'), JSON.stringify({ first, mode, scenario: 'safe' }))
@@ -49,7 +49,7 @@ async function rejected(path: string, host: string, headers: Headers, status: nu
   expect(res.headers['cache-control']).toBe('no-store')
   expect(res.headers.location).toBeUndefined()
   expect(res.body).not.toMatch(/anvils|engines|rockets|<loc>/)
-  expect((await control('trace')).filter((item: string) => /^(?:read|write|sources:|feed:|output:)/.test(item))).toEqual([])
+  expect((await control('trace')).filter((item: string) => /^(?:read|write|register:|sources:|feed:|output:)/.test(item))).toEqual([])
 }
 
 function routes(mode: Mode) {
@@ -71,6 +71,22 @@ async function probe(mode: Mode, phase: Phase) {
   await rejected('/app/api/feeds/acme', globex, {}, 404)
   await rejected('/app/api/feeds/globex', acme, {}, 404)
 
+  // The same server can still cache unrelated routes. A hook cannot use
+  // one of them as a feed, or replace the source request's Host header.
+  for (const host of [acme, globex]) {
+    const cached = '/app/api/cached?phase=' + phase
+    const first = await fetchWithHost(cached, host)
+    expect(JSON.parse(first.body).tenant).toBe(host.split('.')[0])
+    expect((await fetchWithHost(cached, host)).body).toBe(first.body)
+    for (const query of ['cached', 'headers']) {
+      await control('trace')
+      const unsafe = await fetchWithHost(routes(mode)[0] + '?' + query, host)
+      expect(unsafe.status).toBe(503)
+      expect(unsafe.headers['cache-control']).toContain('no-store')
+      expect((await control('trace')).filter((item: string) => /^(?:read|write|feed:|output:|handler)/.test(item))).toEqual([])
+    }
+  }
+
   async function xml(path: string, host: string, id: string, headers: Headers = {}) {
     const res = await fetchWithHost(path, host, { headers })
     expect(res.status, res.body.slice(0, 500)).toBe(200)
@@ -78,7 +94,6 @@ async function probe(mode: Mode, phase: Phase) {
     expect(res.headers['cache-control']).toBe('no-cache, no-store')
     expect(res.headers['x-sitemap-cache-duration']).toBeUndefined()
     expect(res.headers['x-sitemap-prerendered']).toBeUndefined()
-    expect(res.headers['x-cache-settings']).toBe(dev ? '[0,0,0]' : '[false,false,false]')
     expect(res.headers['x-site']).toBe(off ? 'Directory' : id)
     if (phase === 'rescan')
       expect(res.headers['x-rescan']).toBe(id)
@@ -113,8 +128,8 @@ async function probe(mode: Mode, phase: Phase) {
         await control('trace')
         await xml(path + suffix, host, id)
         const trace = await control('trace')
-        expect(trace.filter((s: string) => /^(?:lookup:|sources:|feed:|output:|read|write|key)/.test(s))).toEqual([
-          'lookup:' + host, 'sources:' + id, 'lookup:' + host, `feed:${id}:${id}:${host}`, 'output:' + id,
+        expect(trace.filter((s: string) => /^(?:lookup:|register:|sources:|feed:|output:|read|write|key)/.test(s))).toEqual([
+          'lookup:' + host, 'register:' + id, 'sources:' + id, 'lookup:' + host, `feed:${id}:${id}:${host}`, 'output:' + id,
         ])
       }
     }
@@ -220,6 +235,7 @@ for (const first of [true, false]) {
           // Only v2 applies a positive numeric override in production.
           const v3 = (await control('instance')).major === 3
           const settings = async () => JSON.parse((await fetchWithHost('/app/api/settings', acme)).body)
+          expect(await settings()).toEqual(dev ? [0, 0, 0] : [false, false, false])
           await startServer({ env: { NUXT_SITEMAP_CACHE_MAX_AGE_SECONDS: '90' } })
           if (!dev && v3) {
             expect(await settings()).toEqual([false, false, false])
@@ -234,6 +250,9 @@ for (const first of [true, false]) {
             expect(await settings()).toEqual([false, true, true])
             await rejectGeneration(mode)
             if (mode === 'off') {
+              await startServer({ env: { TEST_SITEMAP_BUILD_CACHE: '1' } })
+              expect(await settings()).toEqual([90, false, false])
+              await rejectGeneration(mode)
               await startServer({ env: { NUXT_SITE_URL: 'https://other.test' } })
               await rejectGeneration(mode)
             }
@@ -264,6 +283,14 @@ describe('unsafe sitemap configuration', () => {
         await expect(configure(scenario), scenario).rejects.toThrow('Require sitemap.cacheMaxAgeSeconds: false')
       for (const scenario of ['missing', 'late'])
         await expect(configure(scenario), scenario).rejects.toThrow('Unsafe generated Sitemap cache')
+      await expect(configure('version')).rejects.toThrow('Unverified Sitemap registration')
+      await expect(configure('site-version')).rejects.toThrow('Sitemap requires a verified')
+      await expect(configure('safe', { sitemap: { enabled: false } })).resolves.toBeUndefined()
+      await expect(configure('safe', { sitemap: { sources: ['/api/feeds/acme'] } }, 'single')).rejects.toThrow('Unverified Sitemap sources')
+      await expect(configure('safe', { sitemap: { sitemapName: 'custom.xml' } })).rejects.toThrow('Unverified Sitemap generation')
+      await expect(configure('safe', { sitemap: { experimentalWarmUp: true } })).rejects.toThrow('Unverified Sitemap generation')
+      await expect(configure('update')).rejects.toThrow('Unsafe sitemap cache')
+      await expect(configure('nitro')).rejects.toThrow('Unsafe generated Sitemap cache')
       await expect(configure('unverified')).rejects.toThrow('Unverified Sitemap build config')
       const catalog = { chunks: 1, sources: ['/api/feeds/acme'] }
       await expect(configure('safe', { sitemap: { sitemaps: { catalog } } })).rejects.toThrow('Unverified Sitemap sources')
@@ -272,7 +299,7 @@ describe('unsafe sitemap configuration', () => {
       await expect(configure('safe', { nitro: { prerender: { routes: ['/__sitemap__/catalog-0.xml'] } } })).rejects.toThrow('Unsafe sitemap prerender')
       await expect(configure('safe', { routeRules: { '/sitemap.xml': { cache: { maxAge: 60, swr: false } } } }, 'single')).rejects.toThrow('Unsafe sitemap cache')
       await expect(configure('safe', { routeRules: { '/sitemap_index.xml': { cache: { maxAge: 60, swr: false } } } })).rejects.toThrow('Unsafe sitemap cache')
-      await expect(configure('safe', { routeRules: { '/__sitemap__/**': { swr: 80 } } })).rejects.toThrow(nitroMajor === 3 ? 'Unsupported "swr"' : 'Unsafe sitemap')
+      await expect(configure('safe', { routeRules: { '/__sitemap__/**': { swr: 80 } } })).rejects.toThrow('Unsafe sitemap swr')
       await expect(configure('safe', { routeRules: { '/api/feeds/**': { isr: 60 } } })).rejects.toThrow('Remove "isr"')
       await expect(configure('safe', { routeRules: { '/__sitemap__/**': { prerender: true } } })).rejects.toThrow('Unsafe sitemap prerender')
       await expect(configure('safe', { routeRules: { '/sitemap_index.xml': { headers: { 'cache-control': 'public' } } } })).rejects.toThrow('Unsafe sitemap headers')
@@ -286,4 +313,35 @@ describe('unsafe sitemap configuration', () => {
       }
     }, 60_000)
   }
+})
+
+const publicFixture = join(fixture, '../sitemap-public')
+
+it('stops sitemap prerendering discovered while rendering a public page', async () => {
+  const cli = fileURLToPath(new URL('../node_modules/nuxt/bin/nuxt.mjs', import.meta.url))
+  const build = promisify(execFile)(process.execPath, [cli, 'build', publicFixture], {
+    env: { ...process.env, TEST_DISCOVER_SITEMAP: '1', NO_COLOR: '1', NUXT_TELEMETRY_DISABLED: '1' },
+  })
+  await expect(build).rejects.toThrow('Cannot prerender scoped or unverified page "/sitemap.xml"')
+})
+
+describe('public page discovery', async () => {
+  await setup({ rootDir: publicFixture })
+
+  it('keeps the page shared and builds its sitemap separately on each host', async () => {
+    const dir = useTestContext().nuxt!.options.nitro.output!.dir!
+    const files = await readdir(join(dir, 'public'), { recursive: true })
+    expect(files).toContain('public-info/index.html')
+    expect(files).not.toContain('sitemap.xml')
+    for (const host of [acme, globex, acme]) {
+      const result = await fetchWithHost('/sitemap.xml', host)
+      expect(result.status).toBe(200)
+      expect(result.headers['cache-control']).toBe('no-cache, no-store')
+      expect(result.body).toContain(`<loc>http://${host}/public-info</loc>`)
+      expect(result.body).not.toContain(host === acme ? globex : acme)
+    }
+    const unknown = await fetchWithHost('/sitemap.xml', 'unknown.localhost')
+    expect(unknown.status).toBe(404)
+    expect(unknown.headers['cache-control']).toBe('no-store')
+  })
 })
