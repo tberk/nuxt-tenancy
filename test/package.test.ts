@@ -8,6 +8,7 @@ import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import { assertBuild } from './assert-build'
 
 const exec = promisify(execFile)
+const nuxtEnv = { ...process.env, NUXT_TELEMETRY_DISABLED: '1' }
 const root = fileURLToPath(new URL('..', import.meta.url))
 const tmp = fileURLToPath(new URL('./.tmp/', import.meta.url))
 // The module builder treats files below a node_modules directory as external,
@@ -49,7 +50,7 @@ describe('the built package', () => {
   it('checks tenant data across Nuxt projects and the published helpers', async () => {
     const nuxt = fileURLToPath(new URL('./bin/nuxt.mjs', import.meta.resolve('nuxt/package.json')))
     const tsc = fileURLToPath(new URL('./bin/tsc', import.meta.resolve('typescript/package.json')))
-    await exec(process.execPath, [nuxt, 'prepare'], { cwd: app, env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' } })
+    await exec(process.execPath, [nuxt, 'prepare'], { cwd: app, env: nuxtEnv })
     const { stdout } = await exec(process.execPath, [tsc, '--build'], { cwd: app }).catch((error) => {
       throw new Error(error.stdout || error.message)
     })
@@ -72,7 +73,7 @@ describe('the built package', () => {
       export default defineVitestConfig({ test: { environment: 'nuxt' } })
     `)
     const vitest = fileURLToPath(new URL('./vitest.mjs', import.meta.resolve('vitest/package.json')))
-    await exec(process.execPath, [vitest, 'run', 'test/nuxt/mock-tenant.test.ts'], { cwd })
+    await exec(process.execPath, [vitest, 'run', 'test/nuxt/mock-tenant.test.ts'], { cwd, env: nuxtEnv })
   }, 120_000)
 
   it('publishes the test helpers', () => {
