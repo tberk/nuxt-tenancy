@@ -96,6 +96,9 @@ export default defineEventHandler(async (event) => {
   const cache = openRouteCache(event, url, options)
   // A request URL that does not parse is not one of the ignored paths.
   const path = nitro.appPath(url?.pathname ?? '', useRuntimeConfig().app.baseURL)
+  // Both routers accept one trailing slash on the module's endpoints.
+  const endpoint = path.endsWith('/') ? path.slice(0, -1) : path
+  const method = nitro.requestMethod(event)
 
   const xml = sitemap?.matches(path) ? sitemap : null
   if (xml) {
@@ -105,12 +108,10 @@ export default defineEventHandler(async (event) => {
   }
 
   if (import.meta.dev) {
-    // Both routers accept one trailing slash. Protect these handlers even
-    // under ignorePaths so a public route header cannot cache a simulation.
-    const endpoint = path.endsWith('/') ? path.slice(0, -1) : path
+    // Protect these handlers even under ignorePaths so a public route
+    // header cannot cache a simulation.
     if (devOverride?.isEndpoint(endpoint) || recorder?.isEndpoint(endpoint)) {
       // Other methods could fall through to Vue without admission.
-      const method = nitro.requestMethod(event)
       if (method !== 'GET' && method !== 'HEAD')
         return stop(event, 404)
       nitro.markNoStore(event)
@@ -133,7 +134,7 @@ export default defineEventHandler(async (event) => {
   const host = import.meta.dev ? normalizeHost(rawHost) : null
   const simulatedHost = import.meta.dev && host && !pinned ? devOverride?.read(event)?.host : undefined
   const recording = import.meta.dev && !isErrorPage
-    ? recorder?.start({ method: nitro.requestMethod(event), path, host, pinned: !!pinned, simulatedHost })
+    ? recorder?.start({ method, path, host, pinned: !!pinned, simulatedHost })
     : undefined
 
   let result: Resolved
@@ -167,10 +168,10 @@ export default defineEventHandler(async (event) => {
 
   // Nuxt renders a page error in a separate event. Give it a snapshot
   // without repeating admission or retrying a failed application hook.
-  const bootstrap = path === TENANCY_ENDPOINT
+  const bootstrap = endpoint === TENANCY_ENDPOINT && (method === 'GET' || (method === 'HEAD' && nitro.headUsesGet))
   if (bootstrap)
     nitro.markNoStore(event)
-  const rule = matchRouteRules(getScopePath(path), nitro.requestMethod(event))
+  const rule = matchRouteRules(getScopePath(path), method)
   if (!isErrorPage) {
     if (tenancy.state === 'unknown' && (xml || options.unknownHost === '404' || tenancy.reason === 'malformed-host')) {
       if (import.meta.dev)

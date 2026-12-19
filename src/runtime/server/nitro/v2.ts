@@ -69,6 +69,7 @@ const runtime: NitroRuntime = {
     return !!match && (match.methods.has('all') || match.methods.has(method.toLowerCase()))
   },
   requestMethod: event => nodeEvent(event).method,
+  headUsesGet: false,
   // Nitro reads the rules it stored on the event. They can be frozen.
   cacheRule: event => (getRouteRules as (event: unknown) => { cache?: NitroCacheRule | false })(nodeEvent(event)).cache || undefined,
   setCacheKey(event, cache, getKey) {

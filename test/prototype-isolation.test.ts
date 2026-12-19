@@ -346,8 +346,8 @@ async function independent(phase: string) {
   for (const owner of ['acme', 'globex']) {
     if (owner === 'globex')
       await control('move')
-    for (let i = 0; i < 2; i++) {
-      const res = await fetchWithHost('/app/__tenancy', shop)
+    for (const path of ['/app/__tenancy', '/app/__tenancy/', '/app/__tenancy']) {
+      const res = await fetchWithHost(path, shop)
       expect(res.status).toBe(200)
       expect(res.headers['cache-control']).toBe('no-store')
       expect(JSON.parse(res.body).tenant.id).toBe(owner)

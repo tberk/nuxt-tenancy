@@ -28,6 +28,7 @@ const runtime: NitroRuntime = {
     return !!route && route !== '/**'
   },
   requestMethod: event => event.req.method,
+  headUsesGet: true,
   // h3 stores the memoized match when it selects the route. Its cache
   // options are the object the rule handler later reads.
   cacheRule: event => (event.context.routeRules as { cache?: NitroCacheRule } | undefined)?.cache || undefined,

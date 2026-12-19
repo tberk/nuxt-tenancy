@@ -25,6 +25,8 @@ export interface NitroRuntime {
   appPath: (pathname: string, base: string) => string
   /** Read the method without constructing a URL from a malformed Host. */
   requestMethod: (event: RequestEvent) => string
+  /** Whether the router dispatches HEAD to a GET handler. */
+  headUsesGet: boolean
   /** Whether Nuxt dispatched this request to render another request's error. */
   isRenderingError: (event: RequestEvent) => boolean
   /** Interpret the effective SSR flag as Nuxt's renderer does. */
