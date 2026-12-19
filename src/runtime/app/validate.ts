@@ -14,7 +14,10 @@ export function validResponse(value: unknown, hostname: string | null, developme
   if (!isPlainObject(value) || !only(value, ['tenant', 'tenancy', 'site']))
     return false
   const { tenant, tenancy, site } = value
-  if (!isPlainObject(tenancy) || (site !== undefined && (!isPlainObject(site) || tenancy.state !== 'tenant')))
+  if (!isPlainObject(tenancy))
+    return false
+  // Server bootstrap strips Site Config's internal priority and context keys.
+  if (site !== undefined && (tenancy.state !== 'tenant' || !isPlainObject(site) || Object.keys(site).some(key => key.startsWith('_'))))
     return false
 
   const { host, rootDomain, subdomain, overridden, state, tenantId } = tenancy

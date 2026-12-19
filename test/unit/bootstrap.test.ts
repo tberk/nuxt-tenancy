@@ -17,6 +17,11 @@ describe('public bootstrap', () => {
     expect(validResponse({ tenant, tenancy: alias }, domain, false)).toBe(true)
   })
 
+  it('rejects Site Config stack controls on the wire', () => {
+    for (const site of [{ _priority: 99 }, { _context: 'spoofed' }, { _internal: true }])
+      expect(validResponse({ tenant, tenancy, site }, host, false)).toBe(false)
+  })
+
   it('accepts wildcard, apex, reserved and continued unknown outcomes', () => {
     const wildcard = { ...tenancy, source: 'wildcard', address: { subdomain: 'acme' }, tenantId: 'acme', isPrimary: true }
     expect(validResponse({ tenant: { id: 'acme', public: {} }, tenancy: wildcard }, host, false)).toBe(true)

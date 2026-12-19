@@ -3,7 +3,6 @@ import build from '#sitemap-virtual/static-config.mjs'
 import { normalizeHost } from '../../../../src/runtime/shared/host'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { admitted, nested } from './nested'
-import { inject } from './entry'
 
 function deny(status: number) {
   return new Response('Unavailable', { status, headers: { 'cache-control': 'no-store' } })
@@ -37,7 +36,7 @@ export default defineEventHandler(async (event) => {
     || getRouteRules(event).cache || import.meta.prerender)
     return deny(503)
 
-  const denied = await nested(event, inject)
+  const denied = await nested(event)
   if (denied)
     return denied
   const snapshot = admitted.get(event.context)

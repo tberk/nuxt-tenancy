@@ -13,7 +13,7 @@ import { admitCaller } from './admission'
 import { openRouteCache } from './cache'
 import { consumeBinding } from './fetch'
 import { reportServerError } from './diagnostics'
-import { applyFallbackSiteConfig, applyTenantSiteConfig } from './site-config'
+import { applySiteConfig } from './site-config'
 import { getOptions } from './options'
 import { callTenancyHook, readRequestHost, resolveRequest } from './resolver'
 import type { Resolved } from './resolver'
@@ -131,7 +131,7 @@ export default defineEventHandler(async (event) => {
 
   // The only binding for this event. Non-enumerable properties stay out of
   // shallow context copies and neither property can be reassigned.
-  const { tenancy, tenant, rawHost } = result
+  const { tenancy, tenant } = result
   Object.defineProperties(context, {
     tenant: { value: tenant },
     tenancy: { value: tenancy },
@@ -161,25 +161,18 @@ export default defineEventHandler(async (event) => {
   // Admission is complete. Only now can Nitro find an entry for this owner.
   cache?.partition(tenancy)
   recording?.attach(context)
+  const scheme = url && requestProtocol(event.req.headers, options, url.protocol === 'https:' ? 'https' : 'http')
   // An SSR rule also covers server endpoints. Keep tenant metadata out
   // of generic shells, including error renders, even on a reassignment.
-  if (options.siteConfig && context.siteConfig) {
+  if (scheme && options.siteConfig && context.siteConfig) {
     const shell = !bootstrap && (spa || nitro.isSpaRule(rule.ssr))
       && (path === NUXT_ERROR_PATH || !nitro.isServerRoute(event))
-    if (!shell) {
-      if (tenant && tenancy.state === 'tenant')
-        applyTenantSiteConfig(event, tenant, tenancy, rawHost)
-      else if (tenancy.state === 'apex' || tenancy.state === 'reserved')
-        applyFallbackSiteConfig(event, tenancy, rawHost)
-    }
+    applySiteConfig(event, result, scheme, options.rootDomains, shell)
   }
 
   if (!isErrorPage) {
-    if (url) {
-      const scheme = requestProtocol(event.req.headers, options, url.protocol === 'https:' ? 'https' : 'http')
-      if (scheme)
-        admitCaller(event, result, scheme)
-    }
+    if (scheme)
+      admitCaller(event, result, scheme)
     await callTenancyHook(event, tenancy, tenant)
   }
 })

@@ -1,9 +1,8 @@
 import { owners, trace } from './state'
 
-export type Address = { domain: string } | { subdomain: string }
 owners.set('outside.test', 'globex')
 
-export function resolve({ host }: { host: string }) {
+function resolve({ host }: { host: string }) {
   trace.push('lookup:' + host)
   const id = owners.get(host)
   if (!id)
@@ -15,8 +14,8 @@ export function resolve({ host }: { host: string }) {
     // Deliberately point Acme's canonical at a DIFFERENT owner. Neither
     // resolution nor a verified redirect may follow this metadata.
     site: id === 'acme'
-      ? { name: 'Acme', url: 'https://globex.localhost', indexable: false, color: 'crimson' }
-      : { name: 'Globex', indexable: true, env: 'production', _priority: 99, _context: 'spoofed' },
+      ? { name: 'Acme', url: 'https://globex.localhost/app/?query=ignored#hash', indexable: false, color: 'crimson' }
+      : { name: 'Globex', indexable: true, env: 'production', _priority: 99, _context: 'spoofed', unexpected: 'spoofed' },
   }
 }
 

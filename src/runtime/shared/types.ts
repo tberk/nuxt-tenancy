@@ -86,11 +86,9 @@ interface CommonOptions {
   unknownHost?: UnknownHostMode
 
   /**
-   * Set the site config of `nuxt-site-config` (part of Nuxt SEO) per request
-   * from the tenant: its `url` becomes the origin the tenant was requested on,
-   * and the tenant's `site` field is applied on top. On the apex, its aliases
-   * and reserved subdomains, the resolved host supplies the fallback URL.
-   * Does nothing when `nuxt-site-config` is not installed.
+   * Apply tenant SEO metadata with a supported Nuxt Site Config installation.
+   * Tenant URLs default to the primary origin. A configured apex URL wins
+   * over the fallback request origin. Routing is independent of this option.
    *
    * @default true
    */
@@ -143,18 +141,11 @@ export interface TenantPublicData {}
 export interface TenantPrivateData {}
 
 /**
- * Site config of a tenant, in its `site` field. With `nuxt-site-config`
- * installed, it is applied to every request of the tenant, so Nuxt SEO
- * modules (sitemap, robots, schema.org, OG images) work per tenant. Takes any
- * site config key, also your own.
- *
- * Site config is sent to the browser, so keep secrets out of it.
+ * Public tenant metadata for Nuxt Site Config. Keep secrets out of these
+ * values. They can reach HTML, payloads and the public bootstrap response.
  */
 export interface TenantSiteConfig {
-  /**
-   * The canonical origin of the tenant, such as `https://acme.io`. Defaults to
-   * the origin the tenant was requested on. Set it when a tenant is served on several hosts.
-   */
+  /** HTTP(S) canonical origin for SEO only. Defaults to the primary origin. */
   url?: string
   /** The name of the tenant's site. */
   name?: string
@@ -170,7 +161,9 @@ export interface TenantSiteConfig {
   indexable?: boolean
   /** Whether the tenant's URLs end with a slash. */
   trailingSlash?: boolean
-  [key: string]: unknown
+  /** Public presentation values for the site. */
+  color?: string
+  theme?: string
 }
 
 /** An exact hostname or one label relative to the configured roots. */

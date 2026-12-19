@@ -24,7 +24,7 @@ Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request a
 - 🪝 &nbsp;**[Tenant lifecycle](https://nuxt-tenancy.tberk.com/guide/tenant-context)**: `tenancy:resolved` hooks to set up services per tenant, and `runWithTenant()` for tasks and queue workers
 - 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches partitioned by owner and host, plus tenant-scoped storage and cached functions
 - 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` pins an in-process API GET to the caller’s immutable tenant snapshot
-- 🔍 &nbsp;**[Nuxt SEO per tenant](https://nuxt-tenancy.tberk.com/guide/site-config)**: with `nuxt-site-config` installed, each tenant gets its own site URL and site config, so sitemaps and `robots.txt` are per tenant
+- 🔍 &nbsp;**[Optional Nuxt Site Config](https://nuxt-tenancy.tberk.com/guide/site-config)** for per-tenant canonical URLs, public metadata and indexing opt-outs
 - 💻 &nbsp;**[Local development](https://nuxt-tenancy.tberk.com/guide/local-development)**: in `nuxt dev`, open a custom domain or a looked-up tenant on `localhost`, with no hosts-file edits
 - 🧭 &nbsp;**[Nuxt DevTools](https://nuxt-tenancy.tberk.com/guide/devtools)**: a Tenancy tab in DevTools v4 shows how the page and each recent request resolved, which scope let them through, and switches tenant in one click
 - 🧪 &nbsp;**[Test helpers](https://nuxt-tenancy.tberk.com/guide/testing)**: request the test server under a tenant's host, open a tenant's pages in a browser test, and give components a tenant with `mockTenant()`

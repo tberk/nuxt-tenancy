@@ -1,4 +1,3 @@
-import { createResolver, defineNuxtModule, getNitroVersion } from '@nuxt/kit'
 import NuxtTenancy from '../../../src/module'
 import admission from './admission'
 import { first, mode } from './settings'
@@ -6,22 +5,10 @@ import { first, mode } from './settings'
 const trust = mode === 'forwarded'
 const configured = mode !== 'forwarded'
 
-const isolate = defineNuxtModule({
-  setup(_, nuxt) {
-    if (getNitroVersion(nuxt) !== 3)
-      return
-    const { resolve } = createResolver(import.meta.url)
-    nuxt.hook('nitro:config', (config) => {
-      // Site Config prepends its own plugin during module setup.
-      config.plugins = [resolve('./server/isolate'), ...config.plugins ?? []]
-    })
-  },
-})
-
 export default defineNuxtConfig({
   modules: [
     ...first ? ['nuxt-site-config', NuxtTenancy] : [NuxtTenancy, 'nuxt-site-config'],
-    [admission, { handler: './server/entry' }], isolate,
+    admission,
   ],
   app: { baseURL: '/app/' },
   site: {
