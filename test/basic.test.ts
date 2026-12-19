@@ -87,10 +87,10 @@ describe('basic fixture', async () => {
     })
 
     it('skips resolution on ignored paths, whatever the host', async () => {
-      for (const host of ['evil.com', '10.0.0.5:3000', 'acme.localhost']) {
+      for (const host of ['evil.com', '10.0.0.5:3000', 'acme.localhost:3000']) {
         const res = await fetchWithHost('/healthz', host)
         expect(res.status).toBe(200)
-        expect(JSON.parse(res.body)).toEqual({ ok: true, tenancy: null })
+        expect(JSON.parse(res.body)).toEqual({ ok: true, tenancy: null, link: 'https://globex.localhost/' })
       }
     })
 

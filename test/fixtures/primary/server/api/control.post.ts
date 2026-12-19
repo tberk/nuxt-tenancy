@@ -10,6 +10,8 @@ export default defineEventHandler(async (event) => {
     return trace.splice(0)
   if (action === 'waiting')
     return [...waiting.keys()].sort()
+  if (action === 'stats')
+    return getTenantLookupCacheStats()
 
   const change = await readBody(event)
   if (change.clear)

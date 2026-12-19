@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ alias: '/featured' })
+definePageMeta({ alias: ['/featured', '/offers'] })
 const owner = useTenant().value?.id ?? 'none'
 const { data } = await useAsyncData('catalog', async () => owner + '-' + crypto.randomUUID())
 if (import.meta.server)

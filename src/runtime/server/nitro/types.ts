@@ -39,6 +39,8 @@ export interface NitroRuntime {
   stageVary?: (event: RequestEvent) => void
   /** Preserve no-store when route headers are applied after middleware. */
   markNoStore: (event: Pick<RequestEvent, 'context'>) => void
+  /** Protect a redirect to this verified URL from a later route header. */
+  protectPrimaryRedirect?: (event: Pick<RequestEvent, 'context'>, url: string) => void
   /** A fresh dispatch context and its receiving side, before app middleware. */
   fetch: (path: string, init: RequestInit, context: Record<symbol, object>, origin: { scheme: Protocol, authority: string }) => Promise<Response>
   carrier: (event: RequestEvent) => object | undefined

@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
   const { method, url } = event.req
   const { pathname, searchParams } = new URL(url)
   if (!policy.enabled || !['GET', 'HEAD'].includes(method)
-    || !['/app/catalog', '/app/featured'].includes(pathname) || searchParams.has('ticket'))
+    || !['/app/catalog', '/app/featured', '/app/offers'].includes(pathname) || searchParams.has('ticket'))
     return
 
   trace.push('verify')

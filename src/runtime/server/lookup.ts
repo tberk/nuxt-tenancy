@@ -221,7 +221,7 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     entries.set(key, { value, expires: now() + maxAge * 1000 })
   }
 
-  function lookup(address: HostMatch, report?: (source: TenantLookupSource) => void, reuse = enabled): Promise<LookedUpTenant | null> {
+  function run(address: HostMatch, reuse: boolean, report?: (source: TenantLookupSource) => void): Promise<LookedUpTenant | null> {
     const key = address.host
     if (reuse) {
       const entry = read(key)
@@ -296,8 +296,8 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
   }
 
   return {
-    lookup,
-    fresh: address => lookup(address, undefined, false),
+    lookup: (address, report) => run(address, enabled, report),
+    fresh: address => run(address, false),
     invalidate,
     clear,
     get size() {

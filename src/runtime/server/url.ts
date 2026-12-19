@@ -113,5 +113,6 @@ export async function getVerifiedPrimaryUrl(event: TenancyEvent, options: { path
     if (owner?.id !== tenancy.tenantId || !owner.primary || primaryHost(owner.primary, roots, root) !== target)
       throw failure()
   }
+  nitro.protectPrimaryRedirect?.(event, url)
   return url
 }

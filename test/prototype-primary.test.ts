@@ -3,7 +3,7 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { setup, useTestContext } from '@nuxt/test-utils/e2e'
+import { setup, startServer, useTestContext } from '@nuxt/test-utils/e2e'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
@@ -188,7 +188,37 @@ async function unsafeDestinations(admitted: string[]) {
     const error = await request(shop, '/api/verify', 'GET', { accept })
     stayed(error, 503)
     expect(error.body).not.toContain('private resolver diagnostic')
-    expect(error.headers['cache-control']).toContain('no-store')
+    expect(error.headers['cache-control']).toBe('no-store')
+  }
+}
+
+async function verificationResponses() {
+  // Options are only relevant to a move. An unsupported key must stop an
+  // alias even if the caller bypassed the TypeScript excess property check.
+  for (const host of ['north.localhost', 'localhost']) {
+    const res = await request(host, '/api/verify?extra=1')
+    stayed(res)
+    expect(JSON.parse(res.body)).toEqual({ target: null })
+  }
+  const alias = 'old.localhost'
+  const invalid = await request(alias, '/api/verify?extra=1')
+  stayed(invalid, 503)
+  expect(invalid.headers['cache-control']).toBe('no-store')
+
+  // Verifying a destination alone must not change the app's cache policy.
+  const link = await request(alias, '/api/verify')
+  stayed(link)
+  expect(JSON.parse(link.body)).toEqual({ target: 'http://north.localhost/app/catalog' })
+  expect(link.headers['cache-control']).toBe('public, max-age=60')
+  const other = await request(alias, '/api/verify?unrelated=1')
+  expect(other.status).toBe(302)
+  expect(other.headers.location).toBe('/elsewhere')
+  expect(other.headers['cache-control']).toBe('public, max-age=60')
+
+  if ((await control('instance')).major === 2) {
+    const late = await request(alias, '/api/late')
+    stayed(late)
+    expect(late.body).toBe('Primary Verification Failed')
   }
 }
 
@@ -200,7 +230,10 @@ async function warmCache(phase: string, admitted: string[]) {
   const { major } = await control('instance')
   // Warm the exact alias URL while the app serves aliases. Changing policy
   // must beat the same cache entry and leave it intact for each owner.
-  for (const route of major === 2 ? ['/catalog', '/featured'] : ['/catalog']) {
+  const routes = ['/catalog', '/offers']
+  if (major === 2)
+    routes.push('/featured')
+  for (const route of routes) {
     for (const method of ['GET', 'HEAD']) {
       const fetch = () => request(shop, route + '?phase=' + phase, method)
       for (const [owner, target, other] of [['acme', acme, 'globex'], ['globex', globex, 'acme']] as const) {
@@ -325,6 +358,7 @@ async function probe(phase: string) {
   await freshVerification(admitted)
   await pendingVerification(admitted)
   await unsafeDestinations(admitted)
+  await verificationResponses()
 }
 
 for (const dev of [false, true]) {
@@ -370,5 +404,19 @@ for (const dev of [false, true]) {
       expect(await control('instance')).toEqual(instance)
       await probe('rescan')
     }, 60_000)
+
+    if (!dev) {
+      it('verifies both owners sequentially with one resolver slot', async () => {
+        await startServer({ env: { PRIMARY_SINGLE_SLOT: '1' } })
+        expect((await control('stats')).maxPending).toBe(1)
+        for (const [id, target] of [['acme', acme], ['globex', globex]] as const) {
+          await configure({ clear: true, rows: { [shop]: { id, primary: { domain: target } }, [target]: { id } } })
+          await control('trace')
+          moved(await request(), 'http://' + target + '/app/catalog')
+          await check('lookup:' + shop, 'resolved', 'middleware', 'verify', 'lookup:' + shop, 'lookup:' + target)
+        }
+        expect((await control('stats')).lookups.rejected).toBe(0)
+      })
+    }
   })
 }

@@ -21,6 +21,8 @@ export default defineNuxtConfig({
   routeRules: {
     '/featured': { tenancy: 'tenant' },
     '/catalog': { cache: { maxAge: 60, swr: false } },
+    '/offers': { cache: { maxAge: 60, swr: false }, headers: { 'cache-control': 'public, max-age=60' } },
+    '/api/verify': { headers: { 'cache-control': 'public, max-age=60' } },
   },
   experimental: { payloadExtraction: true },
   compatibilityDate: 'latest',
