@@ -65,4 +65,5 @@ export function setupSiteConfig(nuxt: Nuxt, major: 2 | 3, reset: string) {
       nitro.hooks.hook('build:before', checkOrder)
     })
   })
+  return () => enabled
 }

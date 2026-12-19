@@ -12,6 +12,7 @@ import type { ResolvedTenancyOptions } from '../runtime/shared'
 import { PRERENDER_DENIED } from '../runtime/shared/scope'
 
 interface Options {
+  sitemap: () => RuleInputs['sitemap']
   resolved: Omit<ResolvedTenancyOptions, 'index'>
   nitroVersion: 2 | 3
   prerenderHandler: string
@@ -35,7 +36,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     sensitive: nuxt.options.router.options.sensitive,
   }
   let variedHeaders: string[] | null = null
-  let targets = (): string[] => []
+  let targets = (_kind: 'pinned' | 'sitemap'): string[] => []
   let built = false
   let payloads: Rules = {}
   let current: Rules = {}
@@ -49,6 +50,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     keys.push('tenancy')
 
   function apply(rules: Rules, generated = false) {
+    inputs.sitemap = options.sitemap()
     const result = transformRules(rules, inputs, payloads, generated)
     if (generated && !isDeepStrictEqual(result.rules, rules))
       throw new TenancyConfigError('Generated route rules changed tenancy or cache settings. Configure rules before Nitro builds.')
@@ -84,7 +86,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
     inputs.files = publicFiles(nuxt, nitro.options.publicAssets)
     // Read the current scan when Nitro evaluates the virtual module, including
     // on dev rebuilds. Include the output of prerendering in the final build.
-    targets = () => {
+    targets = (kind) => {
       if (!nuxt.options.dev && nitro.options.preset !== 'node-server')
         return []
       const assets: { dir: string, baseURL?: string }[] = [...nitro.options.publicAssets]
@@ -95,7 +97,7 @@ export function setupRules(nuxt: Nuxt, options: Options) {
         if (asset.baseURL && asset.baseURL !== '/' && !asset.fallthrough)
           files.push(asset.baseURL.replace(/\/+$/, '') + '/**')
       }
-      return fetchTargets(nitro.scannedHandlers, current, files, inputs.prerender)
+      return fetchTargets(nitro.scannedHandlers, current, files, inputs.prerender, kind)
     }
     inputs.prerender = nitro.options.prerender.routes ?? []
     // Earlier nitro:init hooks may already have replaced the table. Reconcile
@@ -159,6 +161,8 @@ export function setupRules(nuxt: Nuxt, options: Options) {
         })
         nitro.hooks.hook('build:before', () => {
           checkDefaults(nitro.options)
+          if (inputs.sitemap)
+            inputs.files = publicFiles(nuxt, [...nitro.options.publicAssets, { dir: nitro.options.output.publicDir }])
           built = true
           apply(nitro.options.routeRules as Rules, true)
         })
@@ -174,11 +178,12 @@ export function setupRules(nuxt: Nuxt, options: Options) {
         config.runtimeConfig = {
           ...config.runtimeConfig,
           tenancyPublicPages: publicPages(inputs.pages),
+          tenancySitemap: !!inputs.sitemap,
         } as typeof config.runtimeConfig
       })
     })
   })
-  return { variedHeaders: () => variedHeaders, fetchTargets: () => targets() }
+  return { variedHeaders: () => variedHeaders, fetchTargets: () => targets('pinned'), sitemapFeeds: () => targets('sitemap') }
 }
 
 // Nitro v2 and v3 expose different fields. Leave unrelated errors, including

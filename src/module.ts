@@ -1,6 +1,6 @@
 import type { Nuxt } from '@nuxt/schema'
-import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
-import { disableSitemapStaticCache, SITEMAP_STATIC_CONFIG } from './cache'
+import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, useLogger } from '@nuxt/kit'
+import { setupSitemap, SITEMAP_STATIC_CONFIG } from './sitemap'
 import { setupSiteConfig } from './site-config'
 import { setupRules } from './rules'
 import { setupDevtools } from './devtools'
@@ -131,10 +131,21 @@ export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitr
       nodeTsConfig.include = [...new Set([...(nodeTsConfig.include ?? []), ...sharedDeclarations])]
     })
 
+    const site = setupSiteConfig(nuxt, nitroVersion, resolver.resolve('./runtime/server/nitro/site-config-v3'))
+    const sitemap = setupSitemap(nuxt, site)
     const rules = setupRules(nuxt, {
+      sitemap,
       resolved,
       nitroVersion,
       prerenderHandler: resolver.resolve('./runtime/server/prerender'),
+    })
+    addServerTemplate({
+      filename: '#nuxt-tenancy/sitemap',
+      getContents: () => sitemap()
+        ? `import createGuard from ${JSON.stringify(resolver.resolve('./runtime/server/sitemap'))}
+import build from "${SITEMAP_STATIC_CONFIG}"
+export default createGuard(build, ${JSON.stringify(rules.sitemapFeeds())})`
+        : 'export default null',
     })
     const capabilities: BuildCapabilities = {
       lookup: !!resolverFile,
@@ -151,36 +162,6 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
       filename: TARGETS_TEMPLATE,
       getContents: () => `export const baseURL = ${JSON.stringify(nuxt.options.app.baseURL)}
 export default new Set(${JSON.stringify(rules.fetchTargets())})`,
-    })
-
-    setupSiteConfig(nuxt, nitroVersion, resolver.resolve('./runtime/server/nitro/site-config-v3'))
-
-    // @nuxtjs/sitemap keeps its own cache of sitemaps, keyed by the first
-    // `X-Forwarded-Host` value or else the `Host` header. Any client can send
-    // the first, and the second can be the same upstream for all tenants, so one tenant's sitemap could be served to another.
-    nuxt.hook('modules:done', () => {
-      if (!hasNuxtModule('@nuxtjs/sitemap') || nuxt.options.dev)
-        return
-      // The part of its config that environment variables can override.
-      // Leave a cache the app already disabled as it is.
-      const runtime = nuxt.options.runtimeConfig.sitemap as { cacheMaxAgeSeconds?: unknown } | undefined
-      let changed = false
-      if (runtime && typeof runtime === 'object' && runtime.cacheMaxAgeSeconds !== false) {
-        runtime.cacheMaxAgeSeconds = 0
-        changed = true
-      }
-      // Registered now, so it runs after the hook where the module writes
-      // the build-time part of its config.
-      nuxt.hook('nitro:config', (nitroConfig) => {
-        const source = nitroConfig.virtual?.[SITEMAP_STATIC_CONFIG]
-        const disabled = disableSitemapStaticCache(source)
-        if (disabled === null)
-          logger.warn('Could not turn off the sitemap cache of @nuxtjs/sitemap, which can serve one tenant\'s sitemap to another. Set `sitemap.cacheMaxAgeSeconds` to false in nuxt.config.')
-        else if (disabled !== source || changed)
-          logger.info('The sitemap cache of @nuxtjs/sitemap is turned off, as it is not kept apart per tenant.')
-        if (disabled)
-          nitroConfig.virtual![SITEMAP_STATIC_CONFIG] = disabled
-      })
     })
 
     prependAdmission(nuxt, resolver.resolve('./runtime/server/middleware'))
@@ -343,6 +324,11 @@ export {}
       getContents: () => `declare module '${RESOLVER_TEMPLATE}' {
   const resolver: import(${JSON.stringify(resolver.resolve('./runtime/server/lookup'))}).TenantResolverDefinition | ((...args: any[]) => unknown) | null
   export default resolver
+}
+
+declare module '#nuxt-tenancy/sitemap' {
+  const guard: ReturnType<typeof import(${JSON.stringify(resolver.resolve('./runtime/server/sitemap'))}).default> | null
+  export default guard
 }
 
 declare module '#nuxt-tenancy/site-config' {

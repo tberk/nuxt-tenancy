@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkCacheDefaults, disableSitemapStaticCache, getVaryNames, isCached, prepareCacheRules } from '../../src/cache'
+import { checkCacheDefaults, getVaryNames, isCached, prepareCacheRules } from '../../src/cache'
 import type { CacheableRouteRule } from '../../src/cache'
 import { mergeVary, serializeCacheIdentity } from '../../src/runtime/shared/cache'
 import type { CacheIdentity } from '../../src/runtime/shared/cache'
@@ -232,26 +232,5 @@ describe('serializeCacheIdentity', () => {
 describe('the removed cache option', () => {
   it.each([{ cache: { varyByHost: false } }, { cache: {} }, { cache: undefined }])('rejects %j', (options) => {
     expect(() => resolveOptions(options as never)).toThrow('Remove "cache". Route caches are always partitioned by tenant.')
-  })
-})
-
-describe('disableSitemapStaticCache', () => {
-  it('sets the cache age to 0 and keeps the rest', () => {
-    expect(disableSitemapStaticCache('export default {"cacheMaxAgeSeconds":600,"sitemapName":"sitemap.xml"}'))
-      .toBe('export default {"cacheMaxAgeSeconds":0,"sitemapName":"sitemap.xml"}')
-  })
-
-  it('keeps a cache the app already turned off', () => {
-    const source = 'export default {"cacheMaxAgeSeconds":false,"sitemapName":"sitemap.xml"}'
-    expect(disableSitemapStaticCache(source)).toBe(source)
-  })
-
-  it.each([
-    ['a missing module', undefined],
-    ['another kind of source', 'export const config = {}'],
-    ['a source that is not JSON', 'export default { cacheMaxAgeSeconds: 600 }'],
-    ['a value that is not an object', 'export default 600'],
-  ])('returns null for %s', (_, source) => {
-    expect(disableSitemapStaticCache(source)).toBeNull()
   })
 })

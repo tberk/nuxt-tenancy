@@ -153,30 +153,3 @@ export function checkCacheDefaults(defaults: unknown): void {
       throw new TenancyConfigError(`Unsupported Nitro option "cache.defaults.${name}". Set cache options on each route rule.`)
   }
 }
-
-/** The virtual module that holds the build-time config of `@nuxtjs/sitemap`. */
-export const SITEMAP_STATIC_CONFIG = '#sitemap-virtual/static-config.mjs'
-const SITEMAP_STATIC_PREFIX = 'export default '
-
-/**
- * Turn off the cache in the build-time config of `@nuxtjs/sitemap`, given the
- * source of its virtual module. Returns `null` when the source is not what
- * the module is known to write, so the caller can warn instead, and the
- * source itself when the app already turned the cache off.
- */
-export function disableSitemapStaticCache(source: unknown): string | null {
-  if (typeof source !== 'string' || !source.startsWith(SITEMAP_STATIC_PREFIX))
-    return null
-  try {
-    const config = JSON.parse(source.slice(SITEMAP_STATIC_PREFIX.length))
-    if (typeof config !== 'object' || config === null || Array.isArray(config))
-      return null
-    // Already off. Sitemap treats only false as disabled in every mode.
-    if (config.cacheMaxAgeSeconds === false)
-      return source
-    return SITEMAP_STATIC_PREFIX + JSON.stringify({ ...config, cacheMaxAgeSeconds: 0 })
-  }
-  catch {
-    return null
-  }
-}

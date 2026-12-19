@@ -1,12 +1,26 @@
 import { createError, useServerHooks } from 'nuxt/server'
+import build from '#sitemap-virtual/static-config.mjs'
 import { gate, trace } from '../state'
 
 export default () => {
+  // Damage only the build object used for source caching.
+  if (process.env.TEST_SITEMAP_BUILD_CACHE)
+    build.cacheMaxAgeSeconds = 90
+
   const hooks = useServerHooks()
+  hooks.hook('sitemap:sitemaps-resolved', ({ event }) => {
+    trace.push('register:' + requireTenant(event).id)
+  })
   hooks.hook('sitemap:sources', async ({ event, sources }) => {
     const id = requireTenant(event).id
     trace.push('sources:' + id)
-    if (new URL(event.req.url).searchParams.has('pause')) {
+    event.res.headers.set('x-site', getSiteConfig(event).name)
+    const query = new URL(event.req.url).searchParams
+    if (query.has('cached') || query.has('headers')) {
+      sources.push({ fetch: query.has('cached') ? '/api/cached' : ['/api/feeds/' + id, { headers: { host: 'shop.localhost' } }] })
+      return
+    }
+    if (query.has('pause')) {
       await new Promise<void>((resolve) => {
         gate.release = resolve
       })

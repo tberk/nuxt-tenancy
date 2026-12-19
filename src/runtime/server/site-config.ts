@@ -53,6 +53,7 @@ export function applySiteConfig(event: RequestEvent, { rawHost, tenancy, tenant 
   if (site?.indexable === false)
     entry.indexable = false
   api.updateSiteConfig(event, entry)
+  return url
 }
 
 /** Mirror the resolved public values sent by Site Config during SSR. */

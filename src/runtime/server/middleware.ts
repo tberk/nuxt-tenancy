@@ -6,6 +6,7 @@ import devOverride from '#nuxt-tenancy/override'
 // The recording of the Requests view of the DevTools tab in `nuxt dev`, or
 // `null` in any other build.
 import recorder from '#nuxt-tenancy/recorder'
+import sitemap from '#nuxt-tenancy/sitemap'
 import { normalizeHost, requestProtocol } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
 import { getScopePath, isInScope } from '../shared/scope'
@@ -96,6 +97,12 @@ export default defineEventHandler(async (event) => {
   // A request URL that does not parse is not one of the ignored paths.
   const path = nitro.appPath(url?.pathname ?? '', useRuntimeConfig().app.baseURL)
 
+  const xml = sitemap?.matches(path) ? sitemap : null
+  if (xml) {
+    const failure = xml.check(event, options, url?.protocol === 'https:' ? 'https' : 'http')
+    if (failure)
+      return failure
+  }
   if (isIgnoredPath(path, options.ignorePaths))
     return cache?.exclude()
 
@@ -145,7 +152,7 @@ export default defineEventHandler(async (event) => {
     nitro.markNoStore(event)
   const rule = matchRouteRules(getScopePath(path), nitro.requestMethod(event))
   if (!isErrorPage) {
-    if (tenancy.state === 'unknown' && (options.unknownHost === '404' || tenancy.reason === 'malformed-host')) {
+    if (tenancy.state === 'unknown' && (xml || options.unknownHost === '404' || tenancy.reason === 'malformed-host')) {
       recording?.outcome('unknown-host')
       return deny(event, result)
     }
@@ -164,10 +171,17 @@ export default defineEventHandler(async (event) => {
   const scheme = url && requestProtocol(event.req.headers, options, url.protocol === 'https:' ? 'https' : 'http')
   // An SSR rule also covers server endpoints. Keep tenant metadata out
   // of generic shells, including error renders, even on a reassignment.
+  let injected: string | undefined
   if (scheme && options.siteConfig && context.siteConfig) {
     const shell = !bootstrap && (spa || nitro.isSpaRule(rule.ssr))
       && (path === NUXT_ERROR_PATH || !nitro.isServerRoute(event))
-    applySiteConfig(event, result, scheme, options.rootDomains, shell)
+    injected = applySiteConfig(event, result, scheme, options.rootDomains, shell)
+  }
+
+  if (xml) {
+    const failure = xml.checkOrigin(event, result, scheme, injected)
+    if (failure)
+      return failure
   }
 
   if (!isErrorPage) {
