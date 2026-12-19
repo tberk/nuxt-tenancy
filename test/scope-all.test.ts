@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { setup } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
+import { nitroMajor } from './cache-rule'
 
 function text(res: HostResponse, id: string): string | undefined {
   return res.body.match(new RegExp(`<p id="${id}">\\s*([^<]*?)\\s*</p>`))?.[1]
@@ -18,6 +19,7 @@ describe('a tenancy route rule on every path', async () => {
       // The module types the rule in the app, where its type template is.
       routeRules: {
         '/**': { tenancy: 'tenant' },
+        '/__tenancy': { headers: { 'cache-control': 'public, max-age=60' } },
         '/meta-tenant': { tenancy: 'any' },
         '/api/both': { tenancy: 'any' },
         '/healthz/**': { tenancy: 'any' },
@@ -59,10 +61,40 @@ describe('a tenancy route rule on every path', async () => {
     expect(text(res, 'tenant')).toBe('none')
   })
 
-  it('answers the tenancy endpoint and ignored paths on every host', async () => {
-    const res = await fetchWithHost('/__tenancy', 'localhost')
-    expect(res.status).toBe(200)
-    expect(JSON.parse(res.body)).toMatchObject({ tenancy: { state: 'apex' } })
+  it.each(['/__tenancy', '/__tenancy/'])('keeps %s uncached and subject to host policy under a broad scope', async (path) => {
+    for (const id of ['acme', 'globex']) {
+      const res = await fetchWithHost(path, `${id}.localhost`)
+      expect(res.status).toBe(200)
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect(JSON.parse(res.body).tenant.id).toBe(id)
+      // Only Nitro v3 dispatches HEAD to the registered GET handler.
+      if (nitroMajor === 3) {
+        const head = await fetchWithHost(path, `${id}.localhost`, { method: 'HEAD' })
+        expect(head.status).toBe(200)
+        expect(head.headers['cache-control']).toBe('no-store')
+      }
+    }
+
+    const apex = await fetchWithHost(path, 'localhost')
+    expect(apex.status).toBe(200)
+    expect(apex.headers['cache-control']).toBe('no-store')
+    expect(JSON.parse(apex.body).tenancy.state).toBe('apex')
+
+    const head = await fetchWithHost(path, 'localhost', { method: 'HEAD' })
+    expect(head.status).toBe(nitroMajor === 3 ? 200 : 404)
+    expect(head.headers['cache-control']).toBe('no-store')
+
+    const unknown = await fetchWithHost(path, 'missing.localhost')
+    expect(unknown.status).toBe(404)
+    expect(unknown.headers['cache-control']).toBe('no-store')
+
+    const post = await fetchWithHost(path, 'localhost', { method: 'POST' })
+    expect(post.status).toBe(404)
+    expect(post.body).toBe('Not Found')
+    expect(post.headers['x-stamp']).toBeUndefined()
+  })
+
+  it('leaves ignored paths outside the broad scope', async () => {
     expect((await fetchWithHost('/healthz', 'localhost')).status).toBe(200)
   })
 
