@@ -19,7 +19,7 @@ export function deepFreeze<T>(value: T): T {
 }
 
 /** Omit undefined object fields before compiling snapshots. Array positions must survive JSON unchanged. */
-function normalizeData(value: unknown, invalid: (problem: string) => never, parents = new Set<object>()): unknown {
+export function normalizeData(value: unknown, invalid: (problem: string) => never, parents = new Set<object>()): unknown {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
     return value
   if ((!Array.isArray(value) && !isPlainObject(value)) || parents.has(value))

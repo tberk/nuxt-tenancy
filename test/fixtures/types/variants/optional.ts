@@ -1,4 +1,5 @@
 import type { ModuleOptions, Tenant, TenantDefinition, TenantLookupResult } from 'nuxt-tenancy'
+import type { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import { mockTenant } from 'nuxt-tenancy/test-utils/runtime'
 
 declare module '#tenancy' {
@@ -23,3 +24,7 @@ tenant.public.name?.toUpperCase()
 tenant.private.plan?.toUpperCase()
 // @ts-expect-error optional data still has a type
 void ({ id: 'acme', private: { plan: 'trial' } } satisfies TenantDefinition)
+
+declare const response: Awaited<ReturnType<typeof fetchWithHost>>
+response.bytes satisfies Buffer
+response.body satisfies string

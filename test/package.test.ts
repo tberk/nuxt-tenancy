@@ -1,18 +1,20 @@
 import { execFile } from 'node:child_process'
-import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { setup } from '@nuxt/test-utils/e2e'
+import { setup, url, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import { assertBuild } from './assert-build'
 
 const exec = promisify(execFile)
 const root = fileURLToPath(new URL('..', import.meta.url))
 const tmp = fileURLToPath(new URL('./.tmp/', import.meta.url))
 // The module builder treats files below a node_modules directory as external,
-// so the package is built apart and linked into an app.
+// so build outside the app and unpack the tarball into its node_modules.
 const pkg = `${tmp}package`
 const app = `${tmp}app`
+const installed = `${app}/node_modules/nuxt-tenancy`
 
 /** Runs a module script in the app, as an app's own code would run. */
 async function runInApp(code: string): Promise<string> {
@@ -25,16 +27,18 @@ describe('the built package', () => {
 
   beforeAll(async () => {
     await Promise.all([app, pkg].map(dir => rm(dir, { recursive: true, force: true })))
-    await mkdir(`${app}/node_modules`, { recursive: true })
+    await mkdir(installed, { recursive: true })
     for (const file of ['src', 'client', 'build.config.ts', 'package.json', 'README.md', 'LICENSE'])
       await cp(`${root}${file}`, `${pkg}/${file}`, { recursive: true })
     // Fails on an export that the build does not produce.
     await exec(process.execPath, [fileURLToPath(new URL('./dist/cli.mjs', import.meta.resolve('@nuxt/module-builder/package.json'))), 'build'], { cwd: pkg })
     // The client of the DevTools tab, as `prepack` builds it after the module.
     await exec(process.execPath, [fileURLToPath(new URL('./bin/vite.js', import.meta.resolve('vite/package.json'))), 'build', 'client', '--logLevel', 'warn'], { cwd: pkg })
-    const { stdout } = await exec('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: pkg })
-    packedFiles = (JSON.parse(stdout) as { files: { path: string }[] }[])[0]!.files.map(file => file.path)
-    await symlink('../../package', `${app}/node_modules/nuxt-tenancy`, 'dir')
+    const { stdout } = await exec('npm', ['pack', '--json', '--ignore-scripts'], { cwd: pkg })
+    const pack = (JSON.parse(stdout) as { filename: string, files: { path: string }[] }[])[0]!
+    packedFiles = pack.files.map(file => file.path)
+    await exec('tar', ['-xzf', pack.filename, '--strip-components=1', '-C', installed], { cwd: pkg })
+    await cp(`${root}test/fixtures/types`, app, { recursive: true })
     await writeFile(`${app}/package.json`, JSON.stringify({ private: true, type: 'module' }))
   }, 120_000)
 
@@ -43,7 +47,6 @@ describe('the built package', () => {
   })
 
   it('checks tenant data across Nuxt projects and the published helpers', async () => {
-    await cp(`${root}test/fixtures/types`, app, { recursive: true })
     const nuxt = fileURLToPath(new URL('./bin/nuxt.mjs', import.meta.resolve('nuxt/package.json')))
     const tsc = fileURLToPath(new URL('./bin/tsc', import.meta.resolve('typescript/package.json')))
     await exec(process.execPath, [nuxt, 'prepare'], { cwd: app, env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' } })
@@ -51,6 +54,25 @@ describe('the built package', () => {
       throw new Error(error.stdout || error.message)
     })
     expect(stdout).toBe('')
+  }, 120_000)
+
+  it('runs the component suite against the installed runtime entry without source aliases', async () => {
+    const cwd = `${app}/runtime`
+    await cp(`${root}test/fixtures/runtime/components`, `${cwd}/test/fixtures/runtime/components`, { recursive: true })
+    await cp(`${root}test/nuxt/mock-tenant.test.ts`, `${cwd}/test/nuxt/mock-tenant.test.ts`)
+    await writeFile(`${cwd}/nuxt.config.ts`, `
+      export default defineNuxtConfig({
+        modules: ['nuxt-tenancy'],
+        tenancy: { rootDomains: ['localhost'], tenants: ['acme', 'globex'] },
+        compatibilityDate: 'latest',
+      })
+    `)
+    await writeFile(`${cwd}/vitest.config.ts`, `
+      import { defineVitestConfig } from '@nuxt/test-utils/config'
+      export default defineVitestConfig({ test: { environment: 'nuxt' } })
+    `)
+    const vitest = fileURLToPath(new URL('./vitest.mjs', import.meta.resolve('vitest/package.json')))
+    await exec(process.execPath, [vitest, 'run', 'test/nuxt/mock-tenant.test.ts'], { cwd })
   }, 120_000)
 
   it('publishes the test helpers', () => {
@@ -65,13 +87,13 @@ describe('the built package', () => {
       console.log(JSON.stringify({ url, exports: Object.keys(helpers).sort() }))
     `)
     const { url, exports } = JSON.parse(out)
-    expect(url).toMatch(/\/\.tmp\/package\/dist\/runtime\/test-utils\/e2e\.js$/)
+    expect(url).toMatch(/\/node_modules\/nuxt-tenancy\/dist\/runtime\/test-utils\/e2e\.js$/)
     expect(exports).toEqual(['fetchWithHost', 'urlWithHost'])
   })
 
   it('resolves nuxt-tenancy/test-utils/runtime with its types', async () => {
     const url = await runInApp(`console.log(import.meta.resolve('nuxt-tenancy/test-utils/runtime'))`)
-    expect(url).toMatch(/\/\.tmp\/package\/dist\/runtime\/test-utils\/runtime\.js$/)
+    expect(url).toMatch(/\/node_modules\/nuxt-tenancy\/dist\/runtime\/test-utils\/runtime\.js$/)
     const types = await readFile(fileURLToPath(url).replace(/\.js$/, '.d.ts'), 'utf8')
     expect(types).toContain('export declare function mockTenant(')
     expect(types).toMatch(/export type \{ MockTenancyOptions, MockTenantInput \}/)
@@ -96,9 +118,16 @@ describe('the built package', () => {
     const switches = [['globex', 'acme'], ['acme', 'globex']] as const
     beforeAll(async () => {
       await rm(rootDir, { recursive: true, force: true })
-      const installed = `${rootDir}/node_modules/nuxt-tenancy`
-      await cp(`${pkg}/dist`, `${installed}/dist`, { recursive: true })
-      await cp(`${pkg}/package.json`, `${installed}/package.json`)
+      await cp(installed, `${rootDir}/node_modules/nuxt-tenancy`, { recursive: true })
+      if (!dev) {
+        await mkdir(`${rootDir}/server/api`, { recursive: true })
+        await writeFile(`${rootDir}/server/api/icon.get.ts`, `
+          export default defineEventHandler(event => {
+            const id = requireTenant(event).id
+            return new Response(new Uint8Array([0, id === 'acme' ? 254 : 255, 0]))
+          })
+        `)
+      }
       // Importing the module function bypasses Nuxt's automatic inlining
       // for a module registered by package name.
       await writeFile(`${rootDir}/nuxt.config.ts`, `
@@ -126,6 +155,23 @@ describe('the built package', () => {
     await setup({ rootDir, dev, env: dev ? { TEST: '', VITEST: '', NODE_ENV: 'development' } : {} })
 
     if (!dev) {
+      it('reads distinct binary responses with the installed Node entry', async () => {
+        await assertBuild(useTestContext().nuxt!.options.nitro.output!.dir!)
+        const out = await runInApp(`
+          import { setTestContext } from '@nuxt/test-utils/e2e'
+          import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
+          setTestContext({ url: ${JSON.stringify(url('/'))}, options: {}, serverLogs: [] })
+          for (const host of ['acme.localhost', 'globex.localhost']) {
+            const { status, bytes, body } = await fetchWithHost('/app/api/icon', host)
+            console.log(JSON.stringify([status, bytes.toString('hex'), body]))
+          }
+        `)
+        expect(out.split('\n').map(line => JSON.parse(line))).toEqual([
+          [200, '00fe00', '\0�\0'],
+          [200, '00ff00', '\0�\0'],
+        ])
+      })
+
       it('bundles server aliases in production and ignores forged simulation cookies', async () => {
         for (const [real, simulated] of switches) {
           const host = real + '.localhost'

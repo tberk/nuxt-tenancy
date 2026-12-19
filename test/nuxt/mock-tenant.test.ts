@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { mockTenant } from 'nuxt-tenancy/test-utils/runtime'
-import { useRequiredTenant, useTenancy, useTenant } from '#imports'
+import { useNuxtApp, useRequiredTenant, useTenancy, useTenant } from '#imports'
 import TenantBadge from '../fixtures/runtime/components/TenantBadge.vue'
 import TenantRequired from '../fixtures/runtime/components/TenantRequired.vue'
 
@@ -64,6 +64,39 @@ describe('mockTenant', () => {
     expect(badge.find('p').attributes('data-host')).toBe('localhost')
   })
 
+  it('updates and restores the public outcome without running resolution hooks', async () => {
+    const seen: string[] = []
+    const unhook = useNuxtApp().hook('tenancy:resolved', ({ tenancy }) => {
+      seen.push(tenancy.state)
+    })
+    try {
+      restore = mockTenant('Org_1', { source: 'lookup', host: 'shop.test', isPrimary: false, overridden: { host: 'localhost' } })
+      const badge = await mountSuspended(TenantBadge)
+      const current = useTenancy()
+      expect(current.value).toEqual({
+        state: 'tenant', tenantId: 'Org_1', host: 'shop.test', source: 'lookup',
+        address: { domain: 'shop.test' }, isPrimary: false, overridden: { host: 'localhost' },
+      })
+      expect(Object.isFrozen(current.value?.overridden)).toBe(true)
+      for (const [state, host] of [['reserved', 'admin.localhost'], ['unknown', 'missing.localhost']] as const) {
+        const undo = mockTenant(null, { state })
+        await badge.vm.$nextTick()
+        expect(badge.find('p').attributes('data-state')).toBe(state)
+        expect(badge.find('p').attributes('data-host')).toBe(host)
+        expect(useTenant().value).toBeNull()
+        expect(() => useRequiredTenant()).toThrow(expect.objectContaining({ status: 404 }))
+        undo()
+        expect(current.value?.tenantId).toBe('Org_1')
+      }
+      mockTenant('globex', { source: 'wildcard' })
+      expect(current.value).toMatchObject({ source: 'wildcard', address: { subdomain: 'globex' }, isPrimary: true })
+      expect(seen).toEqual([])
+    }
+    finally {
+      unhook()
+    }
+  })
+
   it('lets useRequiredTenant() find the tenant', async () => {
     restore = mockTenant('acme')
     expect((await mountSuspended(TenantRequired)).text()).toBe('acme')
@@ -87,6 +120,8 @@ describe('mockTenant', () => {
   it('leaves the state alone when its arguments are invalid', () => {
     restore = mockTenant('acme')
     expect(() => mockTenant('globex', { state: 'apex' })).toThrow(TypeError)
+    expect(() => mockTenant('globex', { host: 'globex.test', address: { domain: 'acme.test' } })).toThrow(TypeError)
+    expect(() => mockTenant({ id: 'globex', public: { value: new Map() } })).toThrow(TypeError)
     expect(() => mockTenant(null, { state: 'reserved', host: 'admin' })).toThrow(TypeError)
     expect(useTenant().value?.id).toBe('acme')
   })
