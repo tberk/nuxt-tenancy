@@ -30,11 +30,7 @@ function copyFixture(first: boolean, mode: Mode) {
         filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
       })
     }
-    for (const file of [
-      'seo/server/nested.ts',
-      'isolation/server/partition.ts', 'seo/server/isolate.ts', 'seo/server/entry.ts',
-    ])
-      await cp(join(fixture, '..', file), join(rootDir, file.slice(file.indexOf('/') + 1)))
+    await cp(join(fixture, '../isolation/server/partition.ts'), join(rootDir, 'server/partition.ts'))
     for (const dir of ['public', 'server/public', 'layer/server/public'])
       await mkdir(join(rootDir, dir), { recursive: true })
     await writeFile(join(rootDir, 'settings.json'), JSON.stringify({ first, mode, scenario: 'safe' }))

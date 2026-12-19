@@ -180,9 +180,9 @@ describe('development override', async () => {
       expect(json(res).url).toBe(`http://localhost:${port}`)
     })
 
-    it('keeps a tenant\'s own site URL', async () => {
+    it('uses the local origin even with an explicit SEO URL', async () => {
       const res = await fetchWithHost('/api/site', 'localhost', { headers: { cookie: cookie({ host: 'globex.test' }) } })
-      expect(json(res).url).toBe('https://globex.test')
+      expect(json(res).url).toBe('http://localhost')
     })
   })
 

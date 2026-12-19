@@ -34,8 +34,20 @@ describe('nuxt-site-config', async () => {
     expect(await getSite('GLOBEX.localhost:3000')).toMatchObject({ url: 'http://globex.localhost:3000' })
   })
 
-  it('uses https off localhost, as nuxt-site-config does in production', async () => {
-    expect(await getSite('initech.test')).toMatchObject({ url: 'https://initech.test' })
+  it('keeps the transport scheme for a lookup with no primary', async () => {
+    expect(await getSite('initech.test')).toMatchObject({ url: 'http://initech.test' })
+  })
+
+  it('uses the primary and only carries the request scheme and port within a root or host', async () => {
+    expect(await getSite('store.localhost:4000')).toMatchObject({ url: 'http://globex.localhost:4000' })
+    expect(await getSite('other.test:4000')).toMatchObject({ url: 'https://globex.localhost' })
+    expect(await getSite('exact.localhost:4000')).toMatchObject({ url: 'https://exact.test' })
+    expect(await getSite('exact.test:4000')).toMatchObject({ url: 'http://exact.test:4000' })
+  })
+
+  it('ignores unsafe SEO URLs without changing admission', async () => {
+    for (const host of ['invalid.localhost', 'credentials.localhost'])
+      expect(await getSite(host)).toMatchObject({ url: 'http://' + host })
   })
 
   it('does not take the host from an untrusted X-Forwarded-Host', async () => {
@@ -49,7 +61,7 @@ describe('nuxt-site-config', async () => {
   })
 
   it('applies the site config of a tenant from the lookup resolver', async () => {
-    expect(await getSite('initech.test')).toMatchObject({ url: 'https://initech.test', name: 'Initech' })
+    expect(await getSite('initech.test')).toMatchObject({ url: 'http://initech.test', name: 'Initech' })
   })
 
   it('leaves the site config of an unknown host alone', async () => {
@@ -79,9 +91,9 @@ describe('nuxt-site-config', async () => {
     expect(text(acmeAgain.body, 'name')).toBe('Acme')
   })
 
-  it('leaves default ports out of the url', async () => {
+  it('omits only the default port for the scheme', async () => {
     expect(await getSite('globex.localhost:80')).toMatchObject({ url: 'http://globex.localhost' })
-    expect(await getSite('initech.test:443')).toMatchObject({ url: 'https://initech.test' })
+    expect(await getSite('initech.test:443')).toMatchObject({ url: 'http://initech.test:443' })
   })
 
   it('lets a tenant opt out of indexing, but not in', async () => {

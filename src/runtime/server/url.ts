@@ -3,9 +3,10 @@ import { capabilities } from '#nuxt-tenancy/cache'
 import nitro from '#nuxt-tenancy/nitro'
 import { baseURL } from '#nuxt-tenancy/targets'
 import { isPlainObject, normalizeTenant, primaryHost } from '../shared/directory'
-import { hostOrigin, parseAuthority } from '../shared/host'
+import { parseAuthority } from '../shared/host'
 import { matchDirectory, matchHost } from '../shared/resolve'
 import type { ResolvedTenancyOptions, TenantRecordInput } from '../shared/types'
+import { destinationOrigin } from './origin'
 import { getAdmission } from './admission'
 import type { Snapshot } from './admission'
 import { reportServerError } from './diagnostics'
@@ -46,10 +47,7 @@ function linkHost(input: string | TenantRecordInput, root: string | null, direct
 function destination(host: string, path: string, roots: string[], snapshot?: Snapshot) {
   if (baseURL !== useRuntimeConfig().app.baseURL)
     return null
-  const request = snapshot && parseAuthority(snapshot.authority)
-  const root = matchHost(host, roots).rootDomain
-  const local = snapshot && request && (request.host === host || (root && matchHost(request.host, roots).rootDomain === root))
-  const origin = local ? hostOrigin(host, snapshot.scheme, request.port) : hostOrigin(host, 'https', null)
+  const origin = destinationOrigin(host, roots, snapshot)
   return origin && appUrl(origin, baseURL, path)
 }
 

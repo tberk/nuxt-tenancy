@@ -1,10 +1,15 @@
-import type { TenantDefinition, TenantPrivateData } from 'nuxt-tenancy'
+import type { TenantDefinition, TenantPrivateData, TenantSiteConfig } from 'nuxt-tenancy'
 import type { TenantPublicData } from '#tenancy'
 
 const data: TenantPublicData = { name: 'Acme' }
 const billing: TenantPrivateData = { plan: 'pro' }
+const site = { name: data.name, url: 'https://acme.test', indexable: false } satisfies TenantSiteConfig
+// @ts-expect-error a tenant cannot change the deployment environment
+void ({ ...site, env: 'production' } satisfies TenantSiteConfig)
+// @ts-expect-error stack priority belongs to the integration
+void ({ ...site, _priority: 99 } satisfies TenantSiteConfig)
 const tenants = [
-  { id: 'acme', public: data, private: billing, addresses: [{ domain: 'acme.test' }] },
+  { id: 'acme', public: data, private: billing, site, addresses: [{ domain: 'acme.test' }] },
   { id: 'globex', public: { name: 'Globex' }, private: { plan: 'free' } },
 ] as const satisfies readonly TenantDefinition[]
 

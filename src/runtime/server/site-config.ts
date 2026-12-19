@@ -1,119 +1,64 @@
-import { getHostPort } from '../shared/host'
-import type { Tenancy, Tenant } from '../shared/types'
+import type { RequestEvent } from 'nuxt/server'
+import api from '#nuxt-tenancy/site-config'
+import { primaryHost } from '../shared/directory'
+import { hostOrigin, parseAuthority } from '../shared/host'
+import type { Protocol } from '../shared/host'
+import { destinationOrigin } from './origin'
+import type { Resolved } from './resolver'
 
-/** The part of the site config stack of `nuxt-site-config` that is used here. */
-interface SiteConfigStack {
-  push: (input: Record<string, unknown>) => unknown
-  get: (options?: { resolveRefs?: boolean }) => Record<string, unknown>
+export interface SiteConfigApi {
+  updateSiteConfig: (event: RequestEvent, input: Record<string, unknown>) => void
+  getSiteConfig: (event: RequestEvent, options: { resolveRefs: true }) => Record<string, unknown>
 }
 
-/** What `nuxt-site-config` keeps on the event context. */
-interface SiteConfigContext {
-  /** Set in Nitro's `request` hook, before any middleware runs. */
-  siteConfig?: SiteConfigStack
-  /** The request origin as `nuxt-site-config` works it out. */
-  siteConfigNitroOrigin?: string
-}
-
-interface SiteConfigEvent {
-  context: object
-  url?: URL
-  req: { url: string }
-}
-
-/**
- * Replace only the request origin that nuxt-site-config adds in its request
- * hook. At the same priority (SiteConfigPriority.nitro), this later entry
- * wins over that origin but leaves configured URLs and app overrides alone.
- */
-export function applyFallbackSiteConfig(event: SiteConfigEvent, tenancy: Extract<Tenancy, { state: 'apex' | 'reserved' }>, rawHost: string | null): void {
-  const context: SiteConfigContext = event.context
-  if (import.meta.prerender || typeof context.siteConfig?.push !== 'function')
+// SEO metadata never participates in admission or destination verification.
+function seoOrigin(value: unknown) {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value))
     return
-
-  context.siteConfig.push({
-    _context: 'nuxt-tenancy',
-    _priority: -4,
-    url: getOrigin(event, context, tenancy.overridden?.host ?? tenancy.host, rawHost),
-  })
+  const url = URL.parse(value)
+  if (url && !url.username && !url.password)
+    return url.origin
 }
 
-/**
- * Apply the tenant to the request's site config, when `nuxt-site-config` is
- * installed: `url` is the origin the tenant was requested on and the tenant's `site` field goes on top.
- *
- * The entry has the default (runtime) priority and is added last, so it wins
- * over `site` in nuxt.config and over `NUXT_SITE_*` variables, which hold the
- * values of the apex. Site config that the app sets later, in its own server
- * middleware or in the app, wins over it.
- */
-export function applyTenantSiteConfig(event: SiteConfigEvent, tenant: Readonly<Tenant>, tenancy: Extract<Tenancy, { state: 'tenant' }>, rawHost: string | null): void {
-  const context: SiteConfigContext = event.context
-  const stack = context.siteConfig
-  if (!stack || typeof stack.push !== 'function')
+export function applySiteConfig(event: RequestEvent, { rawHost, tenancy, tenant }: Resolved, scheme: Protocol, roots: string[], shell: boolean) {
+  if (!api || !rawHost || tenancy.state === 'unknown')
     return
-
-  const { indexable, url, ...site } = tenant.site ?? {}
-  const entry: Record<string, unknown> = { _context: 'nuxt-tenancy', ...site }
-
-  // A tenant can take itself out of search engines, but not put itself in:
-  // `indexable: true` would also win over the site's own guard, such as
-  // `NUXT_SITE_ENV=staging`, and open a preview deployment to crawlers.
-  if (String(indexable) === 'false')
-    entry.indexable = false
-
-  // An empty `url`, as a row without a custom domain gives, counts as none.
-  // Under the development override, the origin is the one the browser is
-  // on, so the tenant's links lead back to the dev server.
-  if (url)
-    entry.url = url
-  else
-    entry.url = getOrigin(event, context, tenancy.overridden?.host ?? tenancy.host, rawHost)
-
-  stack.push(entry)
-}
-
-/**
- * The resolved site config of a tenant's request, for the browser to apply on
- * pages that were rendered without the tenant. `undefined` without
- * `nuxt-site-config`.
- */
-export function getRequestSiteConfig(event: { context: object }): Record<string, unknown> | undefined {
-  const stack = (event.context as SiteConfigContext).siteConfig
-  if (!stack || typeof stack.get !== 'function')
-    return undefined
-  // Keys with an underscore are the stack's own bookkeeping.
-  return Object.fromEntries(Object.entries(stack.get({ resolveRefs: true })).filter(([key]) => !key.startsWith('_')))
-}
-
-// The ports that a URL leaves out. The protocol is worked out, not read from
-// the request, so both count: a proxy that ends TLS may pass `Host` with `:80`.
-const DEFAULT_PORTS = new Set(['80', '443'])
-
-function getOrigin(event: SiteConfigEvent, context: SiteConfigContext, host: string, rawHost: string | null): string {
-  const port = rawHost ? getHostPort(rawHost) : null
-  return `${getProtocol(event, context, host)}//${host}${port && !DEFAULT_PORTS.has(port) ? `:${port}` : ''}`
-}
-
-/**
- * The protocol of the tenant's origin, with its colon: the one of the origin
- * that `nuxt-site-config` worked out, which is `https:` in production. It
- * takes only `localhost` itself for a local host, so a tenant on `*.localhost`
- * gets the protocol of the request instead.
- */
-function getProtocol(event: SiteConfigEvent, context: SiteConfigContext, host: string): string {
-  const isLocal = host === 'localhost' || host.endsWith('.localhost')
-  const urls: (URL | string | undefined)[] = [event.url, event.req.url]
-  if (!isLocal)
-    urls.unshift(context.siteConfigNitroOrigin)
-  for (const url of urls) {
-    try {
-      if (url)
-        return new URL(url).protocol
-    }
-    catch {
-      // Try the next one.
-    }
+  const request = parseAuthority(rawHost)
+  const origin = request && hostOrigin(request.host, scheme, request.port)
+  if (!origin)
+    return
+  if (shell || !tenant) {
+    // Match Site Config 5.2.0's nitro:init entry. A configured URL still
+    // wins. A generic shell must survive a change of owner before bootstrap.
+    api.updateSiteConfig(event, { _context: 'nuxt-tenancy', _priority: -4, url: origin })
+    return
   }
-  return 'https:'
+
+  const site = tenant.site
+  const primary = tenant.primary && primaryHost(tenant.primary, roots, tenancy.rootDomain ?? null)
+  const url = tenancy.overridden
+    ? origin
+    : seoOrigin(site?.url)
+      ?? (primary && destinationOrigin(primary, roots, { authority: rawHost, scheme })) ?? origin
+
+  // Only public metadata. Never pass stack controls, environment settings
+  // or an indexing opt-in through from a database row.
+  const entry: Record<string, unknown> = { _context: 'nuxt-tenancy', url }
+  for (const key of ['name', 'description', 'defaultLocale', 'color', 'theme'] as const) {
+    if (typeof site?.[key] === 'string')
+      entry[key] = site[key]
+  }
+  if (typeof site?.trailingSlash === 'boolean')
+    entry.trailingSlash = site.trailingSlash
+  if (site?.indexable === false)
+    entry.indexable = false
+  api.updateSiteConfig(event, entry)
+}
+
+/** Mirror the resolved public values sent by Site Config during SSR. */
+export function getRequestSiteConfig(event: RequestEvent): Record<string, unknown> | undefined {
+  if (!api)
+    return
+  const site = api.getSiteConfig(event, { resolveRefs: true })
+  return Object.fromEntries(Object.entries(site).filter(([key]) => !key.startsWith('_')))
 }

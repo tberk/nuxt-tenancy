@@ -9,13 +9,8 @@ const alias = {
   'nuxt-tenancy/test-utils/runtime': fileURLToPath(new URL('./src/runtime/test-utils/runtime', import.meta.url)),
 }
 
-// These builder probes replace the module's middleware. Run them on demand
-// via `pnpm test:prototypes`. The same-host lookup race also runs against the
-// module's own middleware in test/env.test.ts.
-const unmigratedPrototypes = [
-  'test/prototype-site-config.test.ts',
-  'test/prototype-sitemap.test.ts',
-]
+// Only the Sitemap probe still replaces admission. Run it with pnpm test:prototypes.
+const unmigratedPrototypes = ['test/prototype-sitemap.test.ts']
 
 export default defineConfig({
   resolve: { alias },

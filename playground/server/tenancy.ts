@@ -12,6 +12,7 @@ export default defineTenantResolver({
   async resolve({ host }) {
     // Simulate a database round trip. A local cache hit skips this delay.
     await new Promise(resolve => setTimeout(resolve, 200))
-    return database.get(host) ?? null
+    const tenant = database.get(host)
+    return tenant ? { ...tenant, site: { name: tenant.public.name, indexable: false } } : null
   },
 })

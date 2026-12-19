@@ -26,7 +26,10 @@ export default defineNuxtConfig({
     tenants: [
       { id: 'acme', addresses: [{ subdomain: 'acme' }, { domain: 'acme.io' }], site: { url: 'https://acme.io', name: 'Acme', indexable: false, theme: 'red' } },
       { id: 'eager', site: { indexable: true } },
-      'globex',
+      { id: 'globex', addresses: [{ subdomain: 'globex' }, { subdomain: 'store' }, { domain: 'other.test' }] },
+      { id: 'exact', addresses: [{ domain: 'exact.test' }, { subdomain: 'exact' }] },
+      { id: 'invalid', site: { url: 'javascript:alert(1)' } },
+      { id: 'credentials', site: { url: 'https://user:pass@example.com' } },
     ],
     unknownHost: 'continue',
   },

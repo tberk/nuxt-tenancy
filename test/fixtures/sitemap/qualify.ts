@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs'
-import { createResolver, defineNuxtModule, getNitroVersion } from '@nuxt/kit'
+import { defineNuxtModule } from '@nuxt/kit'
 
 const name = '@nuxtjs/sitemap'
 
@@ -25,7 +25,6 @@ function checkRules(rules: Record<string, Record<string, unknown>>) {
 
 export default defineNuxtModule({
   setup(_, nuxt) {
-    const { resolve } = createResolver(import.meta.url)
     nuxt.hook('modules:done', async () => {
       // Dev forces both generated copies to 0 even for an unsafe production
       // option. Re-resolve the explicit registration against merged layers.
@@ -64,8 +63,6 @@ export default defineNuxtModule({
       nuxt.hook('nitro:config', (config) => {
         if (typeof config.virtual?.['#sitemap-virtual/static-config.mjs'] !== 'string')
           throw new Error('Unverified Sitemap build config')
-        if (getNitroVersion(nuxt) === 3)
-          config.plugins = [resolve('./server/isolate'), ...config.plugins ?? []]
         for (const asset of config.publicAssets ?? []) {
           if (existsSync(asset.dir) && readdirSync(asset.dir, { recursive: true }).some(file => /sitemap|feeds/i.test(file)))
             throw new Error('Unsafe sitemap public asset')

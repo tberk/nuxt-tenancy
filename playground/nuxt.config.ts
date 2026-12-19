@@ -5,8 +5,9 @@ import { tenants } from './tenants'
 const plans = { acme: 'pro', globex: 'free' } as const
 
 export default defineNuxtConfig({
-  modules: ['nuxt-tenancy'],
+  modules: ['nuxt-tenancy', 'nuxt-site-config'],
   devtools: { enabled: true },
+  site: { name: 'Tenancy playground' },
   // These rules run before server middleware and route caches. Dashboard
   // and Pricing use definePageMeta so visitors see the Nuxt error page.
   routeRules: {
@@ -33,6 +34,8 @@ export default defineNuxtConfig({
       // Both acme.localhost and shop.localhost serve Acme.
       addresses: id === 'acme' ? [{ subdomain: 'acme' }, { subdomain: 'shop' }] : undefined,
       public: { name, color },
+      // Shop stays on its own host and shares Acme's canonical origin.
+      site: { name },
       private: { plan: plans[id] },
     })),
     // Never a tenant: admin.localhost gets only pages and routes with no scope.

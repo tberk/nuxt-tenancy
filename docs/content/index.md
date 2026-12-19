@@ -225,7 +225,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Nuxt SEO per tenant
 
   #description
-  With `nuxt-site-config` installed, each tenant has its own site URL and site config, so sitemaps and `robots.txt` are per tenant.
+  Use optional Nuxt Site Config for canonical URLs, public metadata and indexing opt-outs per tenant.
   :::
 
   :::u-page-feature

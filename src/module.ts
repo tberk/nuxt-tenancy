@@ -1,6 +1,7 @@
 import type { Nuxt } from '@nuxt/schema'
 import { addImports, addPlugin, addRouteMiddleware, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, findPath, getLayerDirectories, getNitroVersion, hasNuxtModule, useLogger } from '@nuxt/kit'
 import { disableSitemapStaticCache, SITEMAP_STATIC_CONFIG } from './cache'
+import { setupSiteConfig } from './site-config'
 import { setupRules } from './rules'
 import { setupDevtools } from './devtools'
 import { getOptionWarnings, isOverrideEnabled, matchHost, OVERRIDE_ENDPOINT, resolveOptions, SCOPE_MIDDLEWARE, TENANCY_ENDPOINT, TenancyConfigError } from './runtime/shared'
@@ -151,6 +152,8 @@ export const capabilities = ${JSON.stringify(capabilities)}`,
       getContents: () => `export const baseURL = ${JSON.stringify(nuxt.options.app.baseURL)}
 export default new Set(${JSON.stringify(rules.fetchTargets())})`,
     })
+
+    setupSiteConfig(nuxt, nitroVersion, resolver.resolve('./runtime/server/nitro/site-config-v3'))
 
     // @nuxtjs/sitemap keeps its own cache of sitemaps, keyed by the first
     // `X-Forwarded-Host` value or else the `Host` header. Any client can send
@@ -340,6 +343,11 @@ export {}
       getContents: () => `declare module '${RESOLVER_TEMPLATE}' {
   const resolver: import(${JSON.stringify(resolver.resolve('./runtime/server/lookup'))}).TenantResolverDefinition | ((...args: any[]) => unknown) | null
   export default resolver
+}
+
+declare module '#nuxt-tenancy/site-config' {
+  const api: import(${JSON.stringify(resolver.resolve('./runtime/server/site-config'))}).SiteConfigApi | null
+  export default api
 }
 
 declare module '${NITRO_TEMPLATE}' {

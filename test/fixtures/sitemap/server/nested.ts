@@ -1,4 +1,4 @@
-import { defineEventHandler, matchRouteRules } from 'nuxt/server'
+import { matchRouteRules } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { isIgnoredPath } from '../../../../src/runtime/shared/paths'
 import { getRequestHost, normalizeHost, requestProtocol } from '../../../../src/runtime/shared/host'
@@ -6,12 +6,12 @@ import { isInScope, stripBase } from '../../../../src/runtime/shared/scope'
 import { callTenancyHook, resolveRequest } from '../../../../src/runtime/server/resolver'
 import { getOptions } from '../../../../src/runtime/server/options'
 import { partition } from './partition'
+import { applySiteConfig } from '../../../../src/runtime/server/site-config'
 import { admitCaller } from '../../../../src/runtime/server/admission'
 import { consumeBinding } from '../../../../src/runtime/server/fetch'
 import { trace } from './state'
 
-// The remaining SEO probes still substitute admission to try their own
-// injection timing. Use the module's actual resolver and pinned transport.
+// Only the Sitemap probe still substitutes admission.
 export const admitted = new WeakMap<object, {
   tenancy: NonNullable<ReturnType<typeof getTenancy>>
   tenant: ReturnType<typeof getTenant>
@@ -19,7 +19,7 @@ export const admitted = new WeakMap<object, {
   authority: string
 }>()
 
-export function nested(event: RequestEvent, beforeHook?: (event: RequestEvent) => void) {
+export function nested(event: RequestEvent) {
   const pinned = consumeBinding(event)
   if (pinned === false) {
     trace.push('invalid')
@@ -56,9 +56,8 @@ export function nested(event: RequestEvent, beforeHook?: (event: RequestEvent) =
 
     admitCaller(event, snapshot, scheme)
     admitted.set(event.context, { tenant, tenancy, authority: authority!, scheme })
-    beforeHook?.(event)
+    if (options.siteConfig)
+      applySiteConfig(event, snapshot, scheme, options.rootDomains, false)
     await callTenancyHook(event, tenancy, tenant)
   })
 }
-
-export default defineEventHandler(event => nested(event))

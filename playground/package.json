@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "nuxt": "^4.7.1",
+    "nuxt-site-config": "5.2.0",
     "nuxt-tenancy": "workspace:*"
   }
 }

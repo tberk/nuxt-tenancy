@@ -26,10 +26,6 @@ function copyFixture(first: boolean, mode: Mode) {
         filter: path => !['.nuxt', '.output', 'node_modules'].includes(basename(path)),
       })
     }
-    for (const file of [
-      'isolation/server/partition.ts', 'isolation/server/plugins/observe-key.ts',
-    ])
-      await cp(join(fixture, '..', file), join(rootDir, file.slice(file.indexOf('/') + 1)))
     await writeFile(join(rootDir, 'settings.ts'), `export const first = ${first}, mode = '${mode}'`)
     await mkdir(join(rootDir, 'public'))
     await mkdir(join(rootDir, 'server/public'))
@@ -229,6 +225,8 @@ async function probe(mode: Mode, phase: Phase) {
       tenant, ...site, hook: site.name, initial: { name: 'Directory' },
       canonical: site.url + '/app/catalog', based: site.url + '/app/catalog',
     })
+    if (host === shop)
+      expect(data.link).toBe('http://acme.localhost/app/catalog')
     expect(api.headers['x-site']).toBe(site.name)
     expect(data.color).toBe(site.color)
     if ('x-forwarded-host' in headers && headers['x-forwarded-host'] === acme)
