@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { request } from 'node:http'
 import type { IncomingHttpHeaders } from 'node:http'
 import { url } from '@nuxt/test-utils/e2e'
@@ -8,7 +9,9 @@ export interface HostResponse {
   status: number
   /** The response headers, with names in lower case. `set-cookie` is an array. */
   headers: IncomingHttpHeaders
-  /** The response body, decoded as UTF-8. */
+  /** The response body as received, without content decoding. */
+  bytes: Buffer
+  /** The same bytes decoded as UTF-8. */
   body: string
 }
 
@@ -49,12 +52,12 @@ export function fetchWithHost(path: string, host: string, options: FetchWithHost
   headers.host = host
   return new Promise((resolve, reject) => {
     const req = request(new URL(url(path)), { method: options.method ?? 'GET', headers }, (res) => {
-      let body = ''
-      res.setEncoding('utf8')
-      res.on('data', (chunk: string) => {
-        body += chunk
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => {
+        const bytes = Buffer.concat(chunks)
+        resolve({ status: res.statusCode ?? 0, headers: res.headers, bytes, body: bytes.toString('utf8') })
       })
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }))
       res.on('error', reject)
     })
     req.on('error', reject)

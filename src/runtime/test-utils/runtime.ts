@@ -12,12 +12,13 @@ export type { MockTenancyOptions, MockTenantInput } from './state'
  *
  * A tenant defaults to a static subdomain of `localhost`, such as
  * `acme.localhost`. Pass `null` for the apex on `localhost`, or specify
- * `state: 'reserved'` for `admin.localhost`. Only `unknown` accepts a null host.
+ * `state: 'reserved'` for `admin.localhost` or `state: 'unknown'` for a miss
+ * on `missing.localhost`. A null host models a malformed request.
  *
  * An apex `host` is the root unless you supply its `subdomain` or parent
  * `rootDomain`. A reserved host always has one label before the root.
- * For tenants and unknown hosts, a `host` alone supplies neither field.
- * Inconsistent apex or reserved fields throw a `TypeError` before state changes.
+ * Supply a host or subdomain for IDs that cannot form a DNS label.
+ * Inconsistent fields throw a `TypeError` before state changes.
  *
  * Nothing is requested from a server, and the `tenancy:resolved` hook is not
  * called. The state lasts until it is restored or set again, also across

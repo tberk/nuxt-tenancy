@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost, urlWithHost } from '../../src/runtime/test-utils/e2e'
+import { resolveOptions, resolveTenant } from '../../src/runtime/shared'
 import { createMockState } from '../../src/runtime/test-utils/state'
 
 describe('createMockState', () => {
@@ -76,8 +77,68 @@ describe('createMockState', () => {
   it('mocks an unknown host', () => {
     const place = { host: 'missing.localhost', rootDomain: 'localhost', subdomain: 'missing' }
     expect(createMockState(null, { state: 'unknown', ...place }).tenancy).toEqual({ state: 'unknown', tenantId: null, reason: 'no-match', ...place })
-    expect(createMockState(null, { state: 'unknown' })).toEqual({ tenant: null, tenancy: { state: 'unknown', tenantId: null, host: null, reason: 'no-match' } })
+    expect(createMockState(null, { state: 'unknown' })).toEqual(createMockState(null, { state: 'unknown', ...place }))
+    expect(createMockState(null, { state: 'unknown', host: place.host, rootDomain: 'localhost' }).tenancy).toMatchObject(place)
+    const malformed = { state: 'unknown', tenantId: null, host: null, reason: 'malformed-host' }
+    expect(createMockState(null, { state: 'unknown', reason: 'malformed-host' }).tenancy).toEqual(malformed)
+    expect(createMockState(null, { state: 'unknown', host: null }).tenancy).toEqual(malformed)
     expect(createMockState(null, { state: 'unknown', host: 'evil.com' }).tenancy).toEqual({ state: 'unknown', tenantId: null, host: 'evil.com', reason: 'no-match' })
+  })
+
+  it('agrees with the host directory, including exact matches below a root', () => {
+    const directory = resolveOptions({
+      rootDomains: ['example.com', 'localhost'],
+      reservedSubdomains: ['admin'],
+      tenants: [
+        { id: 'Org_1', addresses: [{ subdomain: 'shop' }, { domain: 'alias.example.com' }, { domain: 'shop.test' }] },
+        { id: 'Globex', addresses: [{ domain: 'example.com' }] },
+      ],
+    })
+    for (const [tenant, options, host] of [
+      ['Org_1', { address: { subdomain: 'shop' }, host: 'shop.example.com' }, 'shop.example.com'],
+      ['Org_1', { address: { domain: 'alias.example.com' }, rootDomain: 'example.com', isPrimary: false }, 'alias.example.com'],
+      ['Org_1', { host: 'shop.test', isPrimary: null }, 'shop.test'],
+      ['Globex', { host: 'example.com', rootDomain: 'example.com' }, 'example.com'],
+      [null, { state: 'apex', subdomain: 'www' }, 'www.localhost'],
+      [null, { state: 'reserved' }, 'admin.localhost'],
+      [null, { state: 'unknown' }, 'missing.localhost'],
+      [null, { state: 'unknown', host: 'eu.shop.example.com', rootDomain: 'example.com' }, 'eu.shop.example.com'],
+      [null, { state: 'unknown', host: null }, null],
+    ] as const) {
+      expect(createMockState(tenant, options).tenancy).toEqual(resolveTenant(host, directory))
+    }
+    const wildcard = resolveOptions({ rootDomains: ['example.com'], wildcardSubdomains: true })
+    expect(createMockState('acme', { source: 'wildcard', host: 'acme.example.com' }).tenancy)
+      .toEqual(resolveTenant('acme.example.com', wildcard))
+  })
+
+  it('keeps the case-sensitive ID and exact lookup address under a root', () => {
+    const host = 'eu.shop.example.com'
+    expect(createMockState('Org_1', { source: 'lookup', host, rootDomain: 'example.com' }).tenancy)
+      .toEqual({ state: 'tenant', tenantId: 'Org_1', source: 'lookup', host, address: { domain: host }, rootDomain: 'example.com', isPrimary: true })
+  })
+
+  it.each([
+    [' acme', { host: 'shop.test' }],
+    ['Org_1', {}],
+    ['acme', { host: 'acme.localhost:3000' }],
+    ['acme', { host: 'shop.test', rootDomain: 'localhost' }],
+    ['acme', { host: 'shop.test', address: { domain: 'other.test' } }],
+    ['acme', { host: 'shop.test', address: { subdomain: 'other' } }],
+    ['acme', { address: { subdomain: 'shop' }, subdomain: 'other' }],
+    ['acme', { source: 'lookup', host: 'example.com', rootDomain: 'example.com' }],
+    ['acme', { source: 'wildcard', subdomain: 'other' }],
+    [{ id: 'acme', public: { name: 'Acme' } }, { source: 'wildcard' }],
+    ['acme', { source: 'wildcard', isPrimary: null }],
+    ['acme', { isPrimary: null }],
+    ['acme', { overridden: { host: 'bad host' } }],
+    [null, { state: 'unknown', host: 'localhost', rootDomain: 'localhost' }],
+    [null, { state: 'unknown', host: 'bad host' }],
+    [null, { state: 'unknown', host: 'shop.test', subdomain: 'other' }],
+    [null, { state: 'unknown', reason: 'no-match', host: null }],
+    [null, { state: 'unknown', reason: 'malformed-host', host: 'shop.test' }],
+  ] as const)('rejects inconsistent outcomes for %s with %j', (tenant, options) => {
+    expect(() => createMockState(tenant, options)).toThrow(TypeError)
   })
 
   it.each([{ resolver: 'path' }, { pathPrefix: '/acme' }])('rejects removed path options %j', (options) => {
@@ -115,6 +176,11 @@ describe('e2e helpers', () => {
 
   beforeAll(async () => {
     server = createServer((req, res) => {
+      if (req.url === '/bytes') {
+        res.write(Buffer.from([0, 0xFF, 0xE2]))
+        res.end(Buffer.from([0x82, 0xAC]))
+        return
+      }
       if (req.url === '/moved') {
         res.writeHead(302, { Location: '/' })
         res.end()
@@ -159,6 +225,12 @@ describe('e2e helpers', () => {
     expect(JSON.parse(res.body)).toEqual({ method: 'POST', host: 'acme.localhost', custom: 'yes', body: 'hello' })
   })
 
+  it('keeps invalid UTF-8 bytes and decodes a character split across chunks', async () => {
+    const res = await fetchWithHost('/bytes', 'acme.localhost')
+    expect(res.bytes).toEqual(Buffer.from([0, 0xFF, 0xE2, 0x82, 0xAC]))
+    expect(res.body).toBe('\0�€')
+  })
+
   it('answers 404 without throwing and does not follow redirects', async () => {
     const missing = await fetchWithHost('/missing', 'initech.localhost')
     expect(missing.status).toBe(404)
@@ -166,6 +238,8 @@ describe('e2e helpers', () => {
 
     const moved = await fetchWithHost('/moved', 'acme.localhost')
     expect(moved.status).toBe(302)
+    expect(moved.bytes).toEqual(Buffer.alloc(0))
+    expect(moved.body).toBe('')
     expect(moved.headers.location).toBe('/')
   })
 
