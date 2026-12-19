@@ -124,6 +124,9 @@ async function probe(mode: Mode, phase: Phase) {
 
   for (const path of routes(mode)) {
     for (const [host, id] of [[acme, 'acme'], [globex, 'globex']] as const) {
+      // With host trust off, even a forwarded copy of Host must be stripped.
+      if (mode !== 'multi')
+        await rejected(path, host, { 'x-forwarded-host': host }, 400)
       for (const suffix of ['', '', '?canonical']) {
         await control('trace')
         await xml(path + suffix, host, id)
