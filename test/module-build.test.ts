@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { getNitroVersion, loadNuxt } from '@nuxt/kit'
@@ -47,21 +50,54 @@ describe('module setup', () => {
     }
   })
 
-  it.each(['absent', 'disabled', 'unverified'])('omits the Site Config import when %s', async (mode) => {
+  it('uses the running Nuxt builder when the app root is outside the workspace', async ({ onTestFinished }) => {
+    const rootDir = await mkdtemp(join(tmpdir(), 'nuxt-tenancy-site-'))
+    onTestFinished(() => rm(rootDir, { recursive: true, force: true }))
+    const workspaceDir = fileURLToPath(new URL('../', import.meta.url))
+    const nuxt = await loadNuxt({
+      cwd: hostsFixture,
+      ready: false,
+      overrides: {
+        rootDir,
+        workspaceDir,
+        modulesDir: [join(workspaceDir, 'node_modules')],
+        modules: ['nuxt-site-config'],
+        tenancy: { tenants: ['acme', 'globex'], siteConfig: nitroMajor !== 3 },
+      },
+    })
+    try {
+      nuxt.hook('nitro:init', (nitro) => {
+        // Even with injection off, v3 needs the reset before Site Config initializes.
+        expect(nitro.options.plugins.some(path => path.includes('site-config-v3'))).toBe(nitroMajor === 3)
+      })
+      await nuxt.ready()
+      const module = nuxt.options.nitro.virtual?.['#nuxt-tenancy/site-config']
+      expect(typeof module === 'function' ? await module() : module).toContain('#site-config/server')
+    }
+    finally {
+      await nuxt.close()
+    }
+  })
+
+  it.each(['absent', 'disabled', 'unverified', 'unverified with injection off'])('omits the Site Config import and reset when %s', async (mode) => {
     const nuxt = await loadNuxt({
       cwd: hostsFixture,
       ready: false,
       overrides: {
         modules: mode === 'absent' ? [] : [['nuxt-site-config', { enabled: mode !== 'disabled' }]],
+        tenancy: { siteConfig: mode !== 'unverified with injection off' },
       },
     })
     try {
-      if (mode === 'unverified') {
+      if (mode.startsWith('unverified')) {
         nuxt.hook('modules:done', () => {
           const site = nuxt.options._installedModules.find(m => m.meta.name === 'nuxt-site-config')!
           site.meta.version = '5.3.0'
         })
       }
+      nuxt.hook('nitro:init', (nitro) => {
+        expect(nitro.options.plugins.some(path => path.includes('site-config-v3'))).toBe(false)
+      })
       await nuxt.ready()
       const module = nuxt.options.nitro.virtual?.['#nuxt-tenancy/site-config']
       expect(typeof module === 'function' ? await module() : module).toBe('export default null')
@@ -71,7 +107,7 @@ describe('module setup', () => {
     }
   })
 
-  it.runIf(nitroMajor === 3)('rejects a missing isolation plugin even when injection is off', async () => {
+  it.runIf(nitroMajor === 3).each(['mixed separators', 'missing reset', 'late reset'])('checks v3 isolation with injection off (%s)', async (mode) => {
     const nuxt = await loadNuxt({
       cwd: hostsFixture,
       ready: false,
@@ -79,9 +115,21 @@ describe('module setup', () => {
     })
     try {
       nuxt.hook('nitro:init', (nitro) => {
-        nitro.options.plugins = nitro.options.plugins.filter(path => !path.includes('/site-config-v3'))
+        const plugins = nitro.options.plugins
+        const reset = plugins.find(path => path.includes('site-config-v3'))!
+        expect(reset).toBeDefined()
+        if (mode === 'mixed separators') {
+          nitro.options.plugins = plugins.map(path => path.replaceAll('/', '\\'))
+          return
+        }
+        nitro.options.plugins = plugins.filter(path => path !== reset)
+        if (mode === 'late reset')
+          nitro.options.plugins.push(reset)
       })
-      await expect(nuxt.ready()).rejects.toThrow('Nitro v3 must isolate nested requests')
+      if (mode === 'mixed separators')
+        await nuxt.ready()
+      else
+        await expect(nuxt.ready()).rejects.toThrow('Nitro v3 must isolate nested requests')
     }
     finally {
       await nuxt.close()

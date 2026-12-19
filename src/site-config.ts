@@ -4,18 +4,22 @@ import { addServerTemplate, getNuxtVersion, useLogger } from '@nuxt/kit'
 import type { Nuxt } from '@nuxt/schema'
 import { TenancyConfigError } from './runtime/shared'
 
-// Resolve from Nuxt's selected builder. Both packages may be installed and
+// Nuxt loads its builder relative to its own installation. The app root
+// can be outside the workspace. Both Nitro packages may be installed and
 // nitropack 2.14.0 reports 2.13.6 in its generated metadata.
 function builderVersion(nuxt: Nuxt, major: 2 | 3): string | undefined {
   try {
-    const app = createRequire(join(nuxt.options.rootDir, 'package.json'))
-    const framework = createRequire(app.resolve('nuxt/package.json'))
+    const framework = createRequire(join(nuxt.options.appDir, 'package.json'))
     const builder = createRequire(framework.resolve(major === 2 ? '@nuxt/nitro-server' : '@nuxt/nitro-v3-server'))
     return builder(major === 2 ? 'nitropack/package.json' : 'nitro/package.json').version
   }
   catch {
     return undefined
   }
+}
+
+function pluginPath(path: string) {
+  return path.replaceAll('\\', '/').replace(/\.[cm]?[jt]s$/, '')
 }
 
 export function setupSiteConfig(nuxt: Nuxt, major: 2 | 3, reset: string) {
@@ -37,7 +41,8 @@ export function setupSiteConfig(nuxt: Nuxt, major: 2 | 3, reset: string) {
     enabled = site.meta.version === '5.2.0' && getNuxtVersion(nuxt) === '4.7.1'
       && version === (major === 2 ? '2.14.0' : '3.0.261211-rc')
     if (!enabled) {
-      useLogger('nuxt-tenancy').warn(`Skipping Site Config injection for unverified nuxt-site-config ${site.meta.version}, Nuxt ${getNuxtVersion(nuxt)}, Nitro ${version}.`)
+      const isolation = major === 3 ? ' Nuxt Tenancy also skips Site Config isolation for nested requests, even with tenancy.siteConfig: false.' : ''
+      useLogger('nuxt-tenancy').warn(`Skipping Site Config injection for unverified nuxt-site-config ${site.meta.version}, Nuxt ${getNuxtVersion(nuxt)}, Nitro ${version ?? 'unknown'}.${isolation}`)
       return
     }
     if (major !== 3)
@@ -50,9 +55,9 @@ export function setupSiteConfig(nuxt: Nuxt, major: 2 | 3, reset: string) {
     })
     nuxt.hook('nitro:init', (nitro) => {
       function checkOrder() {
-        const plugins = nitro.options.plugins.map(path => path.replace(/\.[cm]?[jt]s$/, ''))
-        const init = plugins.indexOf(runtime + '/server/plugins/init')
-        const isolate = plugins.indexOf(reset)
+        const plugins = nitro.options.plugins.map(pluginPath)
+        const init = plugins.indexOf(pluginPath(runtime + '/server/plugins/init'))
+        const isolate = plugins.indexOf(pluginPath(reset))
         if (isolate < 0 || isolate >= init)
           throw new TenancyConfigError('Nitro v3 must isolate nested requests before nuxt-site-config initializes. Check the Nitro plugin order.')
       }
