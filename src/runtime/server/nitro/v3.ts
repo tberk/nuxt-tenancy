@@ -10,7 +10,7 @@ import { defineCachedFunction } from 'nitro/cache'
 // @ts-ignore
 import { useKV } from 'nitro/kv'
 import { stripBase } from '../../shared/scope'
-import { markNoStore } from './response-v3'
+import { markNoStore, protectPrimaryRedirect } from './response-v3'
 import type { NitroCacheRule, NitroRuntime } from './types'
 
 const runtime: NitroRuntime = {
@@ -18,6 +18,7 @@ const runtime: NitroRuntime = {
   defineCachedFunction,
   appPath: stripBase,
   markNoStore,
+  protectPrimaryRedirect,
   // h3 drops false rules. Nuxt 4.7.1 defaults ssr to false in
   // withRouteRuleDefaults and supplies true through the catch-all rule.
   isSpaRule: ssr => !ssr,

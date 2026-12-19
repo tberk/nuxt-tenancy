@@ -24,6 +24,6 @@ export async function resolve({ host }: { host: string }) {
 }
 
 export default defineTenantResolver({
-  cache: { maxAge: 300, unknownMaxAge: 300 },
+  cache: { maxAge: 300, unknownMaxAge: 300, maxPending: process.env.PRIMARY_SINGLE_SLOT ? 1 : undefined },
   resolve,
 })

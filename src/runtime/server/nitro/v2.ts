@@ -16,7 +16,7 @@ function nodeEvent(event: unknown) {
     method: string
     path: string
     node: {
-      res: { setHeader: (name: string, value: string) => void }
+      res: { headersSent: boolean, setHeader: (name: string, value: string) => void }
       req: {
         headers: Record<string, string | string[] | undefined>
         __unenv__?: { nuxt?: { '~rendering-error'?: boolean } }
@@ -58,7 +58,9 @@ const runtime: NitroRuntime = {
   appPath: pathname => pathname,
   // Nitro's error handler keeps a header set on the Node response.
   markNoStore(event) {
-    nodeEvent(event).node.res.setHeader('cache-control', 'no-store')
+    const { res } = nodeEvent(event).node
+    if (!res.headersSent)
+      res.setHeader('cache-control', 'no-store')
   },
   isSpaRule: ssr => ssr === false,
   isServerRoute(event) {
