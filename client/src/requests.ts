@@ -122,9 +122,13 @@ export function describeRequest(request: DevtoolsRequest): RequestRow {
   const called = request.steps.find(step => step.lookup)
 
   const notes: string[] = []
-  if (tenancy?.overridden)
-    notes.push(`Development override: the request was made to ${tenancy.overridden.host ?? 'a malformed host'} and resolved as ${tenancy.host ?? 'a malformed host'}.`)
-  notes.push(`Resolved in ${formatDuration(request.duration)}.`)
+  const overriddenAs = request.simulatedHost ?? (tenancy?.overridden ? tenancy.host : null)
+  if (overriddenAs)
+    notes.push(`The request to ${request.host} simulated ${overriddenAs}.`)
+  if (request.pinned)
+    notes.push('tenantFetch reused the caller’s snapshot without another lookup.')
+  else
+    notes.push(`Resolved in ${formatDuration(request.duration)}.`)
 
   const outcome = { kind: request.outcome, ...(OUTCOMES[request.outcome] ?? { tone: 'muted' as const, label: request.outcome }) }
   return {
@@ -134,11 +138,11 @@ export function describeRequest(request: DevtoolsRequest): RequestRow {
     method: request.method,
     host: request.host,
     path: request.path,
-    overriddenAs: tenancy?.overridden ? tenancy.host ?? 'a malformed host' : null,
+    overriddenAs,
     kind: summary.kind,
     state: { tone: summary.tone, label: summary.label },
     tenant,
-    lookup: called?.lookup ? lookupSummary(called.lookup) : null,
+    lookup: request.pinned ? 'tenantFetch' : called?.lookup ? lookupSummary(called.lookup) : null,
     outcome,
     text: summary.text,
     notes,
@@ -148,7 +152,7 @@ export function describeRequest(request: DevtoolsRequest): RequestRow {
     scopeNote: request.outcome === 'unknown-host' || request.outcome === 'error'
       ? null
       : 'No route rule scopes this path, and no page with a scope was rendered for it.',
-    search: [request.method, request.host, request.path, tenancy?.host, tenancy?.tenantId, tenant?.source, summary.label, outcome.label].filter(Boolean).join(' ').toLowerCase(),
+    search: [request.method, request.host, request.path, overriddenAs, request.pinned && 'tenantFetch', tenancy?.host, tenancy?.tenantId, tenant?.source, summary.label, outcome.label].filter(Boolean).join(' ').toLowerCase(),
   }
 }
 

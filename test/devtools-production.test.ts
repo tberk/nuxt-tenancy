@@ -97,6 +97,13 @@ describe('DevTools and development override in a production build', async () => 
       'x-nuxt-tenancy-override',
       '__tenancy/override',
       'Invalid Override',
+      '.overridden',
+      'overridden:',
+      '"overridden"',
+      'devOverride',
+      'recorderId',
+      'trace.lookup',
+      'recording.',
     ]
     for (const file of files) {
       if (!/\.(?:m?js|json|html|css)$/.test(file))

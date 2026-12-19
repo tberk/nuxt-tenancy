@@ -1,10 +1,10 @@
 import { DEVTOOLS_VERSION } from '../../src/runtime/shared/devtools'
-import type { DevtoolsSeenTenant, DevtoolsSnapshot, DevtoolsTenantsResponse } from '../../src/runtime/shared/devtools'
+import type { DevtoolsSnapshot, DevtoolsTenantsResponse } from '../../src/runtime/shared/devtools'
 import { normalizeHost } from '../../src/runtime/shared/host'
 import { resolveOptions } from '../../src/runtime/shared/options'
 import { resolveTenant } from '../../src/runtime/shared/resolve'
 import { OVERRIDE_ENDPOINT } from '../../src/runtime/shared/override'
-import type { ResolvedTenancyOptions, Tenancy } from '../../src/runtime/shared/types'
+import type { ResolvedTenancyOptions } from '../../src/runtime/shared/types'
 
 /** Where the app is open: the tab's own location, which is on the same origin. */
 export interface AppLocation {
@@ -19,7 +19,8 @@ export type WayVia = 'link' | 'override'
 /** One way to open a tenant, or the apex: a host. */
 export interface Way {
   key: string
-  kind: 'apex' | 'subdomain' | 'customDomain' | 'host'
+  kind: 'apex' | 'reserved' | 'subdomain' | 'customDomain' | 'host'
+  role?: 'primary' | 'alias'
   /** What it opens, as `acme.localhost`. */
   label: string
   /** How it opens, or `null` when it cannot: the host is not on this machine and the override is off. */
@@ -33,10 +34,10 @@ export interface Way {
 /** A tenant, or the apex, with the ways to open it. */
 export interface SwitchRow {
   key: string
-  /** The tenant id, or `null` for the apex. */
+  /** The tenant id, or `null` for apex and reserved hosts. */
   id: string | null
   /** Where the tab knows it from. */
-  source: 'apex' | 'tenants' | 'seen'
+  source: 'apex' | 'reserved' | 'tenants' | 'seen'
   /** Whether the page is on it now. */
   current: boolean
   ways: Way[]
@@ -84,32 +85,17 @@ export function joinTargetPath(base: string, path: string): string {
   return base + path.replace(/^\/+/, '')
 }
 
-/**
- * The root domain that subdomain tenants open on: the one the page
- * is on when it is on this machine, else the first on this machine, else the
- * one the page is on, else the first.
- */
-export function pickRootDomain(rootDomains: string[], hostname: string): string | null {
-  const reachable = (host: string) => isLocalHost(host) || host === hostname
-  // Longest first, as the module sorts them, so a nested root domain wins.
-  const current = rootDomains.find(root => hostname === root || hostname.endsWith(`.${root}`))
-  if (current && reachable(current))
-    return current
-  return rootDomains.find(reachable) ?? current ?? rootDomains[0] ?? null
-}
-
-interface Target {
-  kind: Way['kind']
-  label: string
-  host: string
-}
-
-/**
- * The tenant and the ways of the page, which the view marks: the snapshot's
- * resolution, or `null` without one.
- */
-function getCurrent(snapshot: DevtoolsSnapshot | null): Tenancy | null {
-  return snapshot?.state?.tenancy ?? null
+/** Always navigate the document. Clear any simulation on the destination host. */
+function destination(host: string, location: AppLocation, base: string, path: string, enabled: boolean) {
+  const local = isLocalHost(host) || host === location.hostname
+  const to = joinTargetPath(base, path)
+  const origin = getOrigin(location, local ? host : location.hostname)
+  if (!enabled)
+    return local ? { via: 'link' as const, href: origin + to } : null
+  const endpoint = origin + base + OVERRIDE_ENDPOINT.slice(1)
+  return local
+    ? { via: 'link' as const, href: `${endpoint}?clear&to=${encodeURIComponent(to)}` }
+    : { via: 'override' as const, href: `${endpoint}?${new URLSearchParams({ host, to })}` }
 }
 
 /** Reuse the host directory with only the public routing options and ids. */
@@ -131,107 +117,69 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
   const { baseURL: base, options } = data
   const overrideEnabled = data.override.enabled
   const routing = routingOptions(data)
-  const current = getCurrent(snapshot)
+  const current = snapshot?.state?.tenancy
   const keepsPath = Boolean(snapshot?.route)
   const path = snapshot?.route?.path ?? '/'
-  const to = joinTargetPath(base, path)
-  const root = pickRootDomain(options.rootDomains, location.hostname)
-
-  function overrideURL(query: Record<string, string>): string {
-    const params = new URLSearchParams({ ...query, to })
-    return `${getOrigin(location, location.hostname)}${base}${OVERRIDE_ENDPOINT.slice(1)}?${params.toString().replace(/^clear=&/, 'clear&')}`
-  }
-
-  function matchesDestination(target: Target, tenantId: string | null): boolean {
-    const result = resolveTenant(target.host, routing)
-    if (target.kind === 'apex')
-      return result.state === 'apex'
-    return result.state === 'tenant' && result.tenantId === tenantId
-  }
-
-  function toWay(target: Target, tenantId: string | null): Way {
-    const key = JSON.stringify([target.kind, target.host])
-    let via: WayVia | null = null
-    let href: string | null = null
-    if (isLocalHost(target.host) || target.host === location.hostname) {
-      via = 'link'
-      href = overrideEnabled
-        ? `${getOrigin(location, target.host)}${base}${OVERRIDE_ENDPOINT.slice(1)}?clear&to=${encodeURIComponent(to)}`
-        : `${getOrigin(location, target.host)}${to}`
-    }
-    else if (overrideEnabled) {
-      via = 'override'
-      href = overrideURL({ host: target.host })
-    }
-    return { key, kind: target.kind, label: target.label, via, href, current: isCurrentWay(target, tenantId) }
-  }
-
-  function isCurrentWay(target: Target, tenantId: string | null): boolean {
-    if (!current || current.tenantId !== tenantId)
-      return false
-    if (tenantId === null)
-      return current.state === 'apex' && current.host === target.host
-    return current.state === 'tenant' && current.host === target.host
-  }
-
-  function byId({ addresses }: NonNullable<DevtoolsTenantsResponse['tenants']>[number]): Target[] {
-    const targets: Target[] = []
-    for (const address of addresses) {
-      if (address.subdomain && root) {
-        const host = `${address.subdomain}.${root}`
-        targets.push({ kind: 'subdomain', label: host, host })
-      }
-      if (address.domain)
-        targets.push({ kind: 'customDomain', label: address.domain, host: address.domain })
-    }
-    return targets
-  }
-
-  function seenTarget(tenant: DevtoolsSeenTenant): Target {
-    return { kind: 'host', label: tenant.host, host: tenant.host }
-  }
-
-  function toRow(id: string | null, source: SwitchRow['source'], targets: Target[]): SwitchRow {
-    const ways = new Map<string, Way>()
-    for (const target of targets) {
-      // Recorded hosts may only be known to the server lookup.
-      if (source !== 'seen' && !matchesDestination(target, id))
-        continue
-      const way = toWay(target, id)
-      if (!ways.has(way.key))
-        ways.set(way.key, way)
-    }
-    const isCurrent = id === null ? current?.state === 'apex' : current?.state === 'tenant' && current.tenantId === id
-    return { key: `${source}:${id ?? ''}`, id, source, current: isCurrent, ways: [...ways.values()] }
-  }
-
   const rows: SwitchRow[] = []
-  if (options.rootDomains.length) {
-    // The one tenants open on first, then the others.
-    const roots = root ? [root, ...options.rootDomains.filter(item => item !== root)] : options.rootDomains
-    rows.push(toRow(null, 'apex', roots.map(host => ({ kind: 'apex', label: host, host }))))
+
+  function row(id: string | null, source: SwitchRow['source']): SwitchRow {
+    const active = id === null ? current?.state === source : current?.tenantId === id
+    const entry = { key: `${source}:${id ?? ''}`, id, source, current: active, ways: [] }
+    rows.push(entry)
+    return entry
   }
-  const listed = new Set<string>()
-  for (const tenant of data.tenants ?? []) {
-    listed.add(tenant.id)
-    rows.push(toRow(tenant.id, 'tenants', byId(tenant)))
+
+  function add(entry: SwitchRow, host: string, kind: Way['kind'], role?: Way['role']) {
+    const target = destination(host, location, base, path, overrideEnabled)
+    entry.ways.push({
+      key: host, kind, label: host, role,
+      via: target?.via ?? null, href: target?.href ?? null,
+      current: entry.current && current?.host === host,
+    })
   }
-  const seen = new Map<string, Target[]>()
-  for (const tenant of data.seen) {
-    if (listed.has(tenant.tenantId))
+
+  // An exact tenant can own a bare root. Its apex aliases remain independent.
+  const apex = options.rootDomains.flatMap(root => [root, ...options.apexSubdomains.map(label => `${label}.${root}`)])
+    .filter(host => resolveTenant(host, routing).state === 'apex')
+  if (apex.length) {
+    const entry = row(null, 'apex')
+    for (const host of apex)
+      add(entry, host, 'apex')
+  }
+
+  // Use the directory's own expansions in declaration order. An opaque ID
+  // is never a hostname, and a relative address can have several hosts.
+  const configured = new Map<string, SwitchRow>()
+  for (const [host, { tenant, address }] of routing.index.byHost) {
+    const entry = configured.get(tenant.id) ?? row(tenant.id, 'tenants')
+    configured.set(tenant.id, entry)
+    const result = resolveTenant(host, routing)
+    if (result.state === 'tenant')
+      add(entry, host, address.domain ? 'customDomain' : 'subdomain', result.isPrimary ? 'primary' : 'alias')
+  }
+
+  if (options.rootDomains.length && options.reservedSubdomains.length) {
+    const entry = row(null, 'reserved')
+    for (const root of options.rootDomains) {
+      for (const label of options.reservedSubdomains)
+        add(entry, `${label}.${root}`, 'reserved')
+    }
+  }
+
+  const seen = new Map<string, SwitchRow>()
+  for (const { tenantId, host } of data.seen) {
+    if (configured.has(tenantId) || resolveTenant(host, routing).state !== 'unknown')
       continue
-    const targets = seen.get(tenant.tenantId) ?? []
-    targets.push(seenTarget(tenant))
-    seen.set(tenant.tenantId, targets)
+    const entry = seen.get(tenantId) ?? row(tenantId, 'seen')
+    seen.set(tenantId, entry)
+    add(entry, host, 'host')
   }
-  for (const [id, targets] of seen)
-    rows.push(toRow(id, 'seen', targets))
 
   let override: SwitchModel['override'] = null
   if (data.override.current) {
     override = {
       text: `This browser resolves ${location.hostname} as ${data.override.current.host}, through the development override.`,
-      clearHref: overrideURL({ clear: '' }),
+      clearHref: destination(location.hostname, location, base, path, true)!.href,
     }
   }
 
@@ -248,16 +196,8 @@ export function openFreeHost(model: SwitchModel, input: { host: string }, data: 
   const host = /[/?#@\s]/.test(raw) ? null : normalizeHost(raw)
   if (!host)
     return { error: `"${raw}" is not a host name. Type one without a scheme or path, such as acme.io.` }
-  const to = joinTargetPath(data.baseURL, model.path)
-  const endpoint = (origin: string) => `${origin}${data.baseURL}${OVERRIDE_ENDPOINT.slice(1)}`
-  if (isLocalHost(host) || host === location.hostname) {
-    const origin = getOrigin(location, host)
-    return { via: 'link', href: model.overrideEnabled ? `${endpoint(origin)}?clear&to=${encodeURIComponent(to)}` : `${origin}${to}` }
-  }
-  if (!model.overrideEnabled)
-    return { error: `${host} is not a host of this machine, and the development override is off: devOverride is false.` }
-  const params = new URLSearchParams({ host, to })
-  return { via: 'override', href: `${endpoint(getOrigin(location, location.hostname))}?${params}` }
+  return destination(host, location, data.baseURL, model.path, model.overrideEnabled)
+    ?? { error: `${host} needs the development override. It is off because devOverride is false.` }
 }
 
 /** Why the view has no data: the dev server did not answer, or runs another version of the module. */

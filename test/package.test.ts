@@ -3,6 +3,8 @@ import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { setup } from '@nuxt/test-utils/e2e'
+import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 
 const exec = promisify(execFile)
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -83,6 +85,60 @@ describe('the built package', () => {
     // The page loads its assets relative to the URL it is served at.
     const page = await readFile(`${pkg}/dist/client/index.html`, 'utf8')
     expect(page).toMatch(/src="\.\/assets\//)
+  })
+
+  describe('the installed DevTools tab under an app base', async () => {
+    const rootDir = `${tmp}devtools-installed`
+    beforeAll(async () => {
+      await rm(rootDir, { recursive: true, force: true })
+      const installed = `${rootDir}/node_modules/nuxt-tenancy`
+      await cp(`${pkg}/dist`, `${installed}/dist`, { recursive: true })
+      await cp(`${pkg}/package.json`, `${installed}/package.json`)
+      // Importing the module function bypasses Nuxt's automatic inlining
+      // for a module registered by package name.
+      await writeFile(`${rootDir}/nuxt.config.ts`, `
+        import tenancy from 'nuxt-tenancy'
+        export default defineNuxtConfig({
+          app: { baseURL: '/app/' },
+          modules: [tenancy],
+          devtools: { enabled: true, disableAuthorization: true },
+          tenancy: { rootDomains: ['localhost'], tenants: ['acme', 'globex'] },
+          compatibilityDate: 'latest',
+        })
+      `)
+      await writeFile(`${rootDir}/app.vue`, `
+        <script setup>
+        const tenant = useTenant()
+        </script>
+        <template><p>{{ tenant?.id }}</p></template>
+      `)
+    })
+    afterAll(() => rm(rootDir, { recursive: true, force: true }))
+    await setup({ rootDir, dev: true, env: { TEST: '', VITEST: '', NODE_ENV: 'development' } })
+
+    it('bundles server aliases, serves the built client and keeps simulation under the base', async () => {
+      const host = 'globex.localhost'
+      const tab = await fetchWithHost('/app/__tenancy/devtools/', host)
+      expect(tab.status).toBe(200)
+      const script = tab.body.match(/src="\.\/(assets\/[^"]+\.js)"/)?.[1]
+      expect(script).toBeTruthy()
+      expect((await fetchWithHost('/app/__tenancy/devtools/' + script, host)).status).toBe(200)
+      const change = await fetchWithHost('/app/__tenancy/override?host=acme.localhost&to=/app/', host)
+      expect(change.status).toBe(302)
+      expect(change.headers.location).toBe('/app/')
+      expect(change.headers['set-cookie']?.toString()).toContain('Path=/app/')
+      const headers = { cookie: 'nuxt-tenancy-override=host%3Dacme.localhost' }
+      const page = await fetchWithHost('/app/', host, { headers })
+      expect(page.status).toBe(200)
+      expect(page.body).toContain('<p>acme</p>')
+      const tenants = await fetchWithHost('/app/__tenancy/tenants', host, { headers })
+      expect(JSON.parse(tenants.body)).toMatchObject({ baseURL: '/app/', override: { current: { host: 'acme.localhost' } } })
+      const log = await fetchWithHost('/app/__tenancy/requests', host)
+      expect(JSON.parse(log.body).requests).toContainEqual(expect.objectContaining({ host, path: '/', simulatedHost: 'acme.localhost' }))
+      const escape = await fetchWithHost('/app/__tenancy/override?clear&to=/app/../outside', host)
+      expect(escape.status).toBe(400)
+      expect(escape.headers['set-cookie']).toBeUndefined()
+    })
   })
 
   it('does not bundle Vite into the module', async () => {

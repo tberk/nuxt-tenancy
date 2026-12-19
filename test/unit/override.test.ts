@@ -69,6 +69,12 @@ describe('the override cookie', () => {
 })
 
 describe('getReturnPath', () => {
+  it('keeps the redirect inside the fixed app base after URL normalization', () => {
+    expect(getReturnPath('/app/settings?tab=team#top', '/app/')).toBe('/app/settings?tab=team#top')
+    for (const to of ['/other', '/application', '/app/../other', '/app/%2E%2E/other', '/app/..\\other'])
+      expect(getReturnPath(to, '/app/')).toBeNull()
+  })
+
   it.each(['/', '/dashboard', '/acme/settings?tab=billing#plan'])('takes %j', (path) => {
     expect(getReturnPath(path)).toBe(path)
   })

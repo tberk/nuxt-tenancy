@@ -88,7 +88,7 @@ describe('describeOverride', () => {
   })
 
   it('names the host the request was made to', () => {
-    expect(describeOverride(snapshot({ ...acme, overridden: { host: 'localhost' } }))).toContain('the request was made to localhost')
+    expect(describeOverride(snapshot({ ...acme, overridden: { host: 'localhost' } }))).toContain('on localhost')
   })
 })
 
@@ -157,6 +157,11 @@ describe('describeRoute', () => {
     expect(summary.kind).toBe('out')
     expect(summary.text).toContain('the page meta sets {"only":"tenant"}, which is not a scope')
     expect(summary.rows[1]).toMatchObject({ tone: 'bad', result: 'Not a scope, so no host gets the route' })
+  })
+
+  it('distinguishes skipped and failed bootstrap from an open route', () => {
+    expect(describeRoute(snapshot(null, { route: route([]) })).label).toBe('Skipped')
+    expect(describeRoute(snapshot(undefined, { bootstrap: 'failed', route: route([]) })).label).toBe('Not checked')
   })
 
   it('checks nothing while the host is not resolved', () => {

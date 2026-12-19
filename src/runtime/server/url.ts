@@ -75,7 +75,7 @@ export async function getVerifiedPrimaryUrl(event: TenancyEvent, options: { path
   if (!snapshot)
     return null
   const { tenancy, tenant } = snapshot.result
-  if (tenancy.state !== 'tenant' || tenancy.overridden || !tenant?.primary)
+  if (tenancy.state !== 'tenant' || (import.meta.dev && tenancy.overridden) || !tenant?.primary)
     return null
   const directory = getOptions()
   const roots = directory.rootDomains

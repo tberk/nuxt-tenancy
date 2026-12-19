@@ -1,6 +1,7 @@
-import { createError, defineEventHandler, deleteCookie, getCookie, getQuery, sendRedirect, setCookie, useRuntimeConfig } from 'nuxt/server'
+import { createError, defineEventHandler, deleteCookie, getQuery, sendRedirect, setCookie, useRuntimeConfig } from 'nuxt/server'
+import devOverride from '#nuxt-tenancy/override'
 import { normalizeHost } from '../../shared/host'
-import { deserializeOverride, getReturnPath, OVERRIDE_COOKIE, parseOverride, serializeOverride } from '../../shared/override'
+import { getReturnPath, OVERRIDE_COOKIE, parseOverride, serializeOverride } from '../../shared/override'
 import type { TenancyOverride } from '../../shared/override'
 import { getOptions } from '../options'
 import { readRequestHost } from '../resolver'
@@ -16,8 +17,8 @@ export interface OverrideResponse {
 /**
  * The development override's endpoint, registered in `nuxt dev` only:
  *
- * - `?host=acme.io` sets the override and
- *   redirect to `to`, a path of this origin, or to the app's base URL.
+ * - `?host=acme.io` sets the override and redirects to `to`, a path
+ *   under the app base, or to the base URL itself.
  * - `?clear` removes the override and redirects the same way.
  * - Without a query, answers the current override as JSON.
  *
@@ -30,13 +31,13 @@ export default defineEventHandler((event) => {
   const base = useRuntimeConfig().app.baseURL || '/'
 
   if (query.clear === undefined && query.host === undefined && query.header === undefined) {
-    const response: OverrideResponse = { override: deserializeOverride(getCookie(event, OVERRIDE_COOKIE)), host: normalizeHost(readRequestHost(event, getOptions())) }
+    const response: OverrideResponse = { override: devOverride!.read(event), host: normalizeHost(readRequestHost(event, getOptions())) }
     return response
   }
 
-  const to = query.to === undefined ? base : getReturnPath(query.to)
+  const to = query.to === undefined ? base : getReturnPath(query.to, base)
   if (!to)
-    throw invalid(`"to" must be a path of this site, such as "/dashboard". Got "${String(query.to)}".`)
+    throw invalid(`"to" must be a path under the app base "${base}".`)
 
   if (query.clear !== undefined) {
     deleteCookie(event, OVERRIDE_COOKIE, { path: base })

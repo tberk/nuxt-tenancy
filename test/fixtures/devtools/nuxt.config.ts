@@ -12,6 +12,7 @@ export default defineNuxtConfig({
   // The authorization code is printed to the terminal, which a test cannot read.
   devtools: { enabled: true, disableAuthorization: true },
   routeRules: {
+    '/__tenancy/**': { headers: { 'Cache-Control': 'public, max-age=60' } },
     '/**': { tenancy: 'tenant' },
     '/': { tenancy: 'any' },
     '/pricing': { tenancy: 'apex' },

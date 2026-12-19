@@ -31,7 +31,7 @@ const unknown: DevtoolsRequest = {
 
 function response(rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
   return {
-    version: 7,
+    version: 8,
     recorderId: 'first',
     requests: [unknown, acme],
     total: 2,
@@ -163,7 +163,7 @@ describe('the Requests view', () => {
     const overridden: DevtoolsRequest = { ...acme, id: 3, host: 'localhost', path: '/', tenancy: { state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', source: 'lookup', address: { domain: 'umbrella.test' }, isPrimary: true, overridden: { host: 'localhost' } } }
     const { wrapper } = await open(response({ requests: [overridden, acme], total: 2 }))
     expect(wrapper.get(`${line('localhost/')} [data-part="override"]`).text()).toBe('as umbrella.test')
-    expect(wrapper.get(`${line('localhost/')} [data-part="note"]`).text()).toContain('the request was made to localhost and resolved as umbrella.test')
+    expect(wrapper.get(`${line('localhost/')} [data-part="note"]`).text()).toContain('The request to localhost simulated umbrella.test')
     expect(wrapper.find(`${line('acme.localhost/dashboard')} [data-part="override"]`).exists()).toBe(false)
   })
 

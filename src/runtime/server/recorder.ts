@@ -42,6 +42,8 @@ export interface RecordedRequest {
   path: string
   /** The host the request was made to, normalised, or `null` for a malformed one. */
   host: string | null
+  pinned?: boolean
+  simulatedHost?: string
 }
 
 /**
@@ -58,8 +60,7 @@ export interface Recorder {
   /** The requests that are kept, newest first, and how many were recorded in all. */
   list: () => { recorderId: string, requests: DevtoolsRequest[], total: number, limit: number }
   /**
-   * The tenants of the requests that are kept, newest first, each once by
-   * its id, source and host.
+   * The latest independent observation of each host in the log.
    */
   tenants: () => DevtoolsSeenTenant[]
 }
@@ -98,6 +99,10 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   // Oldest first. A request stays the same object once it is kept, so what
   // the app reports while it renders the page still lands on it.
   const requests: DevtoolsRequest[] = []
+  // Log IDs count completions. A slow earlier lookup must not displace
+  // a later observation when the host changes hands.
+  const arrivals = new WeakMap<DevtoolsRequest, number>()
+  let sequence = 0
   let total = 0
 
   function keep(request: DevtoolsRequest): void {
@@ -107,9 +112,14 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       requests.splice(0, requests.length - limit)
   }
 
-  function start({ method, path, host }: RecordedRequest): RequestRecording {
+  function start({ method, path, host, pinned, simulatedHost }: RecordedRequest): RequestRecording {
     const started = elapsed()
     const request: DevtoolsRequest = { id: 0, time: now(), method, path, tenancy: null, host, steps: [], duration: 0, scopes: [], outcome: 'served' }
+    arrivals.set(request, ++sequence)
+    if (pinned)
+      request.pinned = true
+    if (simulatedHost)
+      request.simulatedHost = simulatedHost
 
     return {
       step(resolver, tenantId) {
@@ -191,17 +201,19 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
     start,
     list: () => ({ recorderId, requests: requests.toReversed(), total, limit }),
     tenants() {
-      const seen = new Map<string, DevtoolsSeenTenant>()
-      for (let index = requests.length - 1; index >= 0; index--) {
-        const tenancy = requests[index]!.tenancy
-        if (tenancy?.state !== 'tenant' || !tenancy.host)
+      const seen = new Set<string>()
+      const tenants: DevtoolsSeenTenant[] = []
+      for (const request of requests.toSorted((a, b) => arrivals.get(b)! - arrivals.get(a)!)) {
+        const { tenancy } = request
+        const host = tenancy?.host ?? request.simulatedHost ?? request.host
+        if (!host || request.pinned || seen.has(host))
           continue
-        const tenant: DevtoolsSeenTenant = { tenantId: tenancy.tenantId, source: tenancy.source, host: tenancy.host }
-        const key = JSON.stringify([tenant.tenantId, tenant.source, tenant.host])
-        if (!seen.has(key))
-          seen.set(key, tenant)
+        // A miss or failure also supersedes a previously observed tenant.
+        seen.add(host)
+        if (tenancy?.state === 'tenant')
+          tenants.push({ tenantId: tenancy.tenantId, source: tenancy.source, host })
       }
-      return [...seen.values()]
+      return tenants
     },
   }
 }

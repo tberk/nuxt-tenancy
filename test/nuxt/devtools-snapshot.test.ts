@@ -23,6 +23,14 @@ const acme: TenancyState = {
 }
 
 describe('the DevTools snapshot', () => {
+  it('projects only id and public even if a tenant carries extra server fields', () => {
+    const tenant = { ...acme.tenant!, private: { plan: 'secret-plan' }, site: { name: 'SEO' } }
+    const result = toSnapshot({ ...acme, tenant }, route('tenant'), null)
+    expect(result.state).toEqual(acme)
+    expect(Object.isFrozen(result.state?.tenant?.public)).toBe(true)
+    expect(Object.isFrozen(tenant.public)).toBe(false)
+  })
+
   it('keeps a page scope that is not a scope, as text', () => {
     expect(toSnapshot(null, route({ only: 'tenant' }), null).route?.scopes).toEqual([
       { source: 'page', scope: '{"only":"tenant"}', valid: false, inScope: null },

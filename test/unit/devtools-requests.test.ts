@@ -43,7 +43,7 @@ const cache: DevtoolsCacheStats = {
 }
 
 function response(requests: DevtoolsRequest[] = [unknown, request()], rest: Partial<DevtoolsRequestsResponse> = {}): DevtoolsRequestsResponse {
-  return { version: 7, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
+  return { version: 8, recorderId: 'first', requests, total: requests.length, limit: 100, cache, options: { rootDomains: ['localhost'], unknownHost: '404' }, ...rest }
 }
 
 describe('formatTime and formatDuration', () => {
@@ -122,8 +122,18 @@ describe('describeRequest', () => {
     expect(row.host).toBe('localhost')
     expect(row.overriddenAs).toBe('umbrella.test')
     expect(describeRequest(request()).overriddenAs).toBeNull()
-    expect(row.notes[0]).toBe('Development override: the request was made to localhost and resolved as umbrella.test.')
+    expect(row.notes[0]).toBe('The request to localhost simulated umbrella.test.')
     expect(row.search).toContain('umbrella.test')
+  })
+
+  it('makes a failed simulation and a pinned call searchable without inventing lookup work', () => {
+    const failed = describeRequest(request({ simulatedHost: 'failure.test', tenancy: null, outcome: 'error' }))
+    const pinned = describeRequest(request({ pinned: true, steps: [] }))
+    expect(failed.overriddenAs).toBe('failure.test')
+    expect(pinned.notes).toEqual(['tenantFetch reused the caller’s snapshot without another lookup.'])
+    expect(pinned.steps).toEqual([])
+    expect(filterRequests([failed, pinned], 'failure.test')).toEqual([failed])
+    expect(filterRequests([failed, pinned], 'tenantFetch')).toEqual([pinned])
   })
 
   it('lists the scopes that were set, and says so when none was', () => {

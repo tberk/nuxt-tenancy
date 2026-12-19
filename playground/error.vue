@@ -13,7 +13,9 @@ const retry = () => window.location.reload()
 <template>
   <main>
     <h1>{{ error.status }}</h1>
-    <OverrideBanner />
+    <DevOnly>
+      <OverrideBanner />
+    </DevOnly>
     <p>
       <code>{{ error.statusText }}</code><br>
       Tenant: <code>{{ tenant?.id ?? 'none' }}</code>

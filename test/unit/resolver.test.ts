@@ -4,7 +4,6 @@ import { resolveOptions } from '../../src/runtime/shared'
 
 const resolver = vi.hoisted(() => ({ resolve: vi.fn(), cache: { maxAge: 60 } }))
 vi.mock('#nuxt-tenancy/resolver', () => ({ default: resolver }))
-vi.mock('#nuxt-tenancy/override', () => ({ default: null }))
 vi.mock('../../src/runtime/server/options', () => ({ getOptions: vi.fn() }))
 vi.mock('nuxt/server', () => ({ createError: (input: unknown) => input }))
 

@@ -36,7 +36,7 @@ export function applySiteConfig(event: RequestEvent, { rawHost, tenancy, tenant 
 
   const site = tenant.site
   const primary = tenant.primary && primaryHost(tenant.primary, roots, tenancy.rootDomain ?? null)
-  const url = tenancy.overridden
+  const url = import.meta.dev && tenancy.overridden
     ? origin
     : seoOrigin(site?.url)
       ?? (primary && destinationOrigin(primary, roots, { authority: rawHost, scheme })) ?? origin

@@ -2,13 +2,10 @@ import { createError, useServerHooks } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 // The default export of the app's `server/tenancy.ts`, or `null` without one.
 import tenantResolver from '#nuxt-tenancy/resolver'
-// The development override in `nuxt dev`, or `null` in a production build.
-import devOverride from '#nuxt-tenancy/override'
 import { primaryHost } from '../shared/directory'
 import { normalizeHost, requestProtocol } from '../shared/host'
 import { TenancyConfigError } from '../shared/options'
-import type { TenancyOverride } from '../shared/override'
-import { deepFreeze, directoryOutcome, getHostPlace, getRequestHost, matchDirectory } from '../shared/resolve'
+import { directoryOutcome, getHostPlace, getRequestHost, matchDirectory } from '../shared/resolve'
 import type { ResolvedTenancyOptions, Tenancy, TenancyResolvedContext, TenancyUnknownContext, Tenant } from '../shared/types'
 import { reportServerError } from './diagnostics'
 import { createTenantLookup } from './lookup'
@@ -128,14 +125,16 @@ export async function resolveHost(options: ResolvedTenancyOptions, rawHost: stri
 
   const directory = matchDirectory(host, options)
   const { match } = directory
-  trace?.step('directory', directory.state === 'tenant' ? directory.tenant.id : null)
+  if (import.meta.dev)
+    trace?.step('directory', directory.state === 'tenant' ? directory.tenant.id : null)
   if (directory.state === 'unknown' && tenantResolver) {
     let tenant: Readonly<Tenant> | null
     try {
       const lookup = getLookup(options)
-      tenant = trace
-        ? await trace.lookup(report => lookup.lookup(match, report))
-        : await lookup.lookup(match)
+      if (import.meta.dev && trace)
+        tenant = await trace.lookup(report => lookup.lookup(match, report))
+      else
+        tenant = await lookup.lookup(match)
     }
     catch (error) {
       reportServerError('The tenant resolver failed', error)
@@ -152,16 +151,6 @@ export async function resolveHost(options: ResolvedTenancyOptions, rawHost: stri
   }
 
   return { tenancy: directoryOutcome(directory), tenant: directory.state === 'tenant' ? directory.tenant : null, rawHost }
-}
-
-/** Resolve the simulated host only after validating the real request authority. */
-export async function resolveRequest(event: RequestEvent, options: ResolvedTenancyOptions, override: TenancyOverride | null = devOverride?.read(event) ?? null, trace?: ResolutionTrace | null): Promise<Resolved> {
-  const rawHost = readRequestHost(event, options)
-  const real = normalizeHost(rawHost)
-  const result = await resolveHost(options, real && override ? override.host : rawHost, trace)
-  if (real && override)
-    return deepFreeze({ ...result, tenancy: { ...result.tenancy, overridden: { host: real } }, rawHost })
-  return deepFreeze(result)
 }
 
 type HookCaller = (name: string, context: TenancyResolvedContext | TenancyUnknownContext) => void | Promise<void>

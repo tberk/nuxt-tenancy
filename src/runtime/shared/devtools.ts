@@ -20,7 +20,7 @@ export const DEVTOOLS_GLOBAL = '__NUXT_TENANCY_DEVTOOLS__'
 export const DEVTOOLS_EVENT = 'nuxt-tenancy:devtools'
 
 /** The version of the {@link DevtoolsHost} contract, raised on a breaking change. */
-export const DEVTOOLS_VERSION = 7
+export const DEVTOOLS_VERSION = 8
 
 /**
  * The sources of a route's scope, in the order they are checked.
@@ -144,6 +144,10 @@ export interface DevtoolsRequest {
   tenancy: Tenancy | null
   /** The host the request was made to, normalised, or `null` for a malformed one. Under the development override, `tenancy.host` is the host it resolved as. */
   host: string | null
+  /** A tenantFetch child reuses the caller's snapshot without resolving again. */
+  pinned?: boolean
+  /** Keep the simulated host even when lookup failed and there is no tenancy. */
+  simulatedHost?: string
   /** Directory match and optional lookup. */
   steps: DevtoolsResolverStep[]
   /** How long the resolution took, in milliseconds. */
@@ -173,7 +177,7 @@ export interface DevtoolsRequestsResponse {
   }
 }
 
-/** The numbers of the lookup resolver's cache. As `TenantCacheStats` of the server. */
+/** The numbers of the lookup resolver's cache. As `getTenantLookupCacheStats()` returns them. */
 export interface DevtoolsCacheStats {
   entries: { hosts: number, unknownHosts: number }
   pending: number

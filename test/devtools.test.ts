@@ -49,6 +49,15 @@ describe('the DevTools tab', async () => {
       expect(icon.headers['content-type']).toMatch(/^image\/svg\+xml/)
     })
 
+    it('keeps simulations uncached under a public route header on both hosts', async () => {
+      for (const [host, target] of [['acme.localhost', 'globex.localhost'], ['globex.localhost', 'acme.test']] as const) {
+        const res = await fetchWithHost('/__tenancy/override?host=' + target, host)
+        expect(res.status).toBe(302)
+        expect(res.headers['cache-control']).toBe('no-store')
+        expect(res.headers['set-cookie']?.toString()).toContain('host%3D' + target)
+      }
+    })
+
     it('keeps the pages of those hosts scoped', async () => {
       expect((await fetchWithHost('/dashboard', 'localhost')).status).toBe(404)
       expect((await fetchWithHost('/', 'initech.localhost')).status).toBe(404)
@@ -83,7 +92,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 7, limit: 100 })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 8, limit: 100 })
     })
 
     it('resolves no host and is not recorded itself', async () => {
@@ -233,6 +242,30 @@ describe('the DevTools tab', async () => {
       })
     })
 
+    it('separates simultaneous simulations and records pinned children without an extra lookup', async () => {
+      const hosts = ['acme.test', 'hooli.localhost']
+      const results = await Promise.all(hosts.map(host => fetchWithHost('/api/pinned', 'globex.localhost', {
+        headers: { cookie: `nuxt-tenancy-override=host%3D${host}; secret=private-cookie`, authorization: 'Bearer private-token' },
+      })))
+      const log = await getLog()
+      for (const [i, id] of ['acme', 'hooli'].entries()) {
+        const tenancy = { tenantId: id, host: hosts[i], overridden: { host: 'globex.localhost' } }
+        expect(JSON.parse(results[i]!.body)).toMatchObject(tenancy)
+        const child = log.requests.find(request => request.path === '/api/owner' && request.tenancy?.tenantId === id)
+        expect(child).toMatchObject({ host: 'globex.localhost', pinned: true, steps: [], tenancy, outcome: 'served' })
+      }
+      expect(JSON.stringify(log)).not.toMatch(/private-cookie|private-token|secret-plan/)
+    })
+
+    it('keeps both hostnames on a simulated failure without the resolver exception', async () => {
+      const res = await fetchWithHost('/api/owner', 'acme.localhost', { headers: { cookie: 'nuxt-tenancy-override=host%3Dprimary.localhost' } })
+      expect(res.status).toBe(500)
+      expect(await findRequest('acme.localhost', '/api/owner')).toMatchObject({
+        simulatedHost: 'primary.localhost', tenancy: null, outcome: 'error',
+      })
+      expect(JSON.stringify(await getLog()) + res.body).not.toContain('Primary host lookup failed')
+    })
+
     it('leaves the app a function to report the scopes of its page to', async () => {
       // The production and the DevTools-off suites expect none.
       expect(JSON.parse((await fetchWithHost('/_recorded', 'acme.localhost')).body)).toEqual({ recorded: true })
@@ -262,7 +295,7 @@ describe('the DevTools tab', async () => {
       expect(res.status).toBe(200)
       expect(res.headers['content-type']).toMatch(/^application\/json/)
       expect(res.headers['cache-control']).toBe('no-store')
-      expect(JSON.parse(res.body)).toMatchObject({ version: 7, host })
+      expect(JSON.parse(res.body)).toMatchObject({ version: 8, host })
     })
 
     it('names the tenants and custom domains of the options, and the options that place them', async () => {
@@ -622,13 +655,21 @@ describe('the DevTools tab', async () => {
       })
 
       it('switches to a custom domain through the override on this host, and clears it', async () => {
-        const { page, tab } = await openTenants('/', 'globex.localhost')
+        const { page, tab } = await openTenants('/?token=query-secret#fragment-secret', 'globex.localhost')
+        expect(await way(tab, 'acme', 'acme.test').getAttribute('href')).not.toContain('secret')
         await way(tab, 'acme', 'acme.test').click()
         await page.waitForURL(url => url.hostname === 'globex.localhost' && url.pathname === '/')
         expect(await shownTenant(page)).toBe('acme:Acme')
         expect((await page.context().cookies()).find(cookie => cookie.name === 'nuxt-tenancy-override')).toMatchObject({ domain: 'globex.localhost', value: 'host%3Dacme.test' })
 
         const again = await openTabOn(page)
+        await again.locator('[data-testid="view-tenants"]').click()
+        await again.locator('[data-testid="view-inspector"]').click()
+        const inspector = again.locator('[data-testid="inspector"]')
+        expect(await inspector.locator('[data-row="overridden"] dd').textContent()).toBe('globex.localhost')
+        expect(await inspector.locator('[data-row="isPrimary"] dd').textContent()).toBe('No')
+        expect(await inspector.locator('[data-row="host"] dd').textContent()).toBe('acme.test')
+        expect(await inspector.textContent()).not.toMatch(/secret-plan|Globex|#2563eb/)
         await again.locator('[data-testid="view-tenants"]').click()
         const banner = again.locator('[data-testid="override"]')
         expect((await banner.textContent())?.replace(/\s+/g, ' ')).toContain('resolves globex.localhost as acme.test')
@@ -640,11 +681,29 @@ describe('the DevTools tab', async () => {
         await page.close()
       })
 
+      it('clears a failed simulation from the standalone tab without a page snapshot', async () => {
+        const page = await createPage()
+        try {
+          const host = 'globex.localhost'
+          await page.goto(urlWithHost('/__tenancy/override?host=missing.test', host))
+          expect(await page.textContent('body')).toBe('Not Found')
+          await page.goto(urlWithHost('/__tenancy/devtools/', host))
+          await page.locator('[data-testid="view-tenants"]').click()
+          expect(await page.locator('[data-testid="override"]').textContent()).toContain('missing.test')
+          await page.locator('[data-testid="override-clear"]').click()
+          await page.waitForURL(urlWithHost('/', host))
+          expect(await shownTenant(page)).toBe('globex:Globex')
+        }
+        finally {
+          await page.close()
+        }
+      })
+
       it('keeps the first segment on the apex even when it names another tenant', async () => {
         const { page, tab } = await openTenants('/globex/settings', 'acme.localhost')
         try {
           expect(await tab.locator('[data-testid="tenants-path"]').textContent()).toContain('/globex/settings')
-          const apex = way(tab, '', 'localhost')
+          const apex = tab.locator('[data-source=apex] .way').getByText('localhost', { exact: true })
           const target = urlWithHost('/globex/settings', 'localhost')
           await apex.click({ timeout: 5000 })
           await page.waitForURL(target, { waitUntil: 'commit', timeout: 5000 })

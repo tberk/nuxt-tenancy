@@ -107,7 +107,7 @@ function show(id: View): void {
       <details class="raw">
         <summary>Raw snapshot</summary>
         <p class="hint">
-          What the app has in the browser for this page, as this tab reads it. Worth adding to a bug report.
+          Check the host, path, ID and public fields before sharing this snapshot.
         </p>
         <pre
           class="code"

@@ -9,6 +9,7 @@ import recorder from '#nuxt-tenancy/recorder'
 import sitemap from '#nuxt-tenancy/sitemap'
 import { normalizeHost, requestProtocol } from '../shared/host'
 import { isIgnoredPath, TENANCY_ENDPOINT } from '../shared/paths'
+import { deepFreeze } from '../shared/resolve'
 import { getScopePath, isInScope } from '../shared/scope'
 import { admitCaller } from './admission'
 import { openRouteCache } from './cache'
@@ -16,7 +17,7 @@ import { consumeBinding } from './fetch'
 import { reportServerError } from './diagnostics'
 import { applySiteConfig } from './site-config'
 import { getOptions } from './options'
-import { callTenancyHook, readRequestHost, resolveRequest } from './resolver'
+import { callTenancyHook, readRequestHost, resolveHost } from './resolver'
 import type { Resolved } from './resolver'
 
 // Terminate in middleware. Throwing would render Nuxt's error page.
@@ -89,7 +90,6 @@ export default defineEventHandler(async (event) => {
     if (proto === null)
       nitro.setRequestHeader(event, 'x-forwarded-proto', getURL(event)?.protocol === 'https:' ? 'https' : 'http')
   }
-  const override = pinned ? null : devOverride?.read(event) ?? null
 
   const url = getURL(event)
   // Before any await, and for every path a cache rule can cover.
@@ -108,7 +108,8 @@ export default defineEventHandler(async (event) => {
 
   // The development override's endpoint answers on every host, also on one
   // that has no tenant, so an override that leads nowhere can be cleared.
-  if (devOverride?.isEndpoint(path) || recorder?.isEndpoint(path)) {
+  if (import.meta.dev && (devOverride?.isEndpoint(path) || recorder?.isEndpoint(path))) {
+    nitro.markNoStore(event)
     // These are GET endpoints. A different method can otherwise fall
     // through to Vue with no admission, looking like a failed bootstrap.
     const method = nitro.requestMethod(event)
@@ -123,16 +124,32 @@ export default defineEventHandler(async (event) => {
   // error request. Never take this hint from a direct request.
   if (isErrorPage && isIgnoredPath(url?.searchParams.get('url') ?? '', options.ignorePaths))
     return cache?.exclude()
-  const recording = recorder && !isErrorPage
-    ? recorder.start({ method: nitro.requestMethod(event), path, host: normalizeHost(readRequestHost(event, options)) })
-    : null
+
+  // Validate the real authority first. A pinned child already carries
+  // its caller's simulation, even without forwarded cookies.
+  const rawHost = pinned ? pinned.rawHost : readRequestHost(event, options)
+  const host = import.meta.dev ? normalizeHost(rawHost) : null
+  const simulatedHost = import.meta.dev && host && !pinned ? devOverride?.read(event)?.host : undefined
+  const recording = import.meta.dev && !isErrorPage
+    ? recorder?.start({ method: nitro.requestMethod(event), path, host, pinned: !!pinned, simulatedHost })
+    : undefined
 
   let result: Resolved
   try {
-    result = pinned ?? await resolveRequest(event, options, override, recording)
+    if (import.meta.dev) {
+      result = pinned ?? await resolveHost(options, simulatedHost ?? rawHost, recording)
+      if (host && simulatedHost)
+        result = { ...result, tenancy: { ...result.tenancy, overridden: { host } }, rawHost }
+    }
+    else {
+      result = pinned ?? await resolveHost(options, rawHost)
+    }
+    if (!pinned)
+      deepFreeze(result)
   }
   catch {
-    recording?.failed()
+    if (import.meta.dev)
+      recording?.failed()
     return stop(event, 500)
   }
 
@@ -143,7 +160,8 @@ export default defineEventHandler(async (event) => {
     tenant: { value: tenant },
     tenancy: { value: tenancy },
   })
-  recording?.resolved(tenancy)
+  if (import.meta.dev)
+    recording?.resolved(tenancy)
 
   // Nuxt renders a page error in a separate event. Give it a snapshot
   // without repeating admission or retrying a failed application hook.
@@ -153,13 +171,15 @@ export default defineEventHandler(async (event) => {
   const rule = matchRouteRules(getScopePath(path), nitro.requestMethod(event))
   if (!isErrorPage) {
     if (tenancy.state === 'unknown' && (xml || options.unknownHost === '404' || tenancy.reason === 'malformed-host')) {
-      recording?.outcome('unknown-host')
+      if (import.meta.dev)
+        recording?.outcome('unknown-host')
       return deny(event, result)
     }
     // Public bootstrap enforces host policy even under a broad rule.
     if (!bootstrap) {
       const { tenancy: scope } = rule as { tenancy?: unknown }
-      recording?.rule(scope, tenancy)
+      if (import.meta.dev)
+        recording?.rule(scope, tenancy)
       if (!isInScope(scope, tenancy))
         return deny(event, result)
     }
@@ -167,7 +187,8 @@ export default defineEventHandler(async (event) => {
 
   // Admission is complete. Only now can Nitro find an entry for this owner.
   cache?.partition(tenancy)
-  recording?.attach(context)
+  if (import.meta.dev)
+    recording?.attach(context)
   const scheme = url && requestProtocol(event.req.headers, options, url.protocol === 'https:' ? 'https' : 'http')
   // An SSR rule also covers server endpoints. Keep tenant metadata out
   // of generic shells, including error renders, even on a reassignment.

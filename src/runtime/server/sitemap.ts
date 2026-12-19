@@ -74,7 +74,7 @@ function installSourceCheck(feeds: RegExp[]) {
 }
 
 function checkOrigin(event: RequestEvent, { rawHost, tenancy, tenant }: Resolved, scheme: Protocol | null, injected?: string) {
-  if (tenancy.overridden || !rawHost || !scheme)
+  if ((import.meta.dev && tenancy.overridden) || !rawHost || !scheme)
     return deny(event, 404)
   const request = new URL(scheme + '://' + rawHost)
   const site = getRequestSiteConfig(event)
