@@ -161,8 +161,13 @@ export function setupRules(nuxt: Nuxt, options: Options) {
         })
         nitro.hooks.hook('build:before', () => {
           checkDefaults(nitro.options)
-          if (inputs.sitemap)
-            inputs.files = publicFiles(nuxt, [...nitro.options.publicAssets, { dir: nitro.options.output.publicDir }])
+          if (inputs.sitemap) {
+            inputs.files = publicFiles(nuxt, nitro.options.publicAssets)
+            // Only Sitemap needs to check the built client and prerender
+            // output here. Scope checks already covered the page routes.
+            if (!nuxt.options.dev)
+              inputs.sitemapOutput = publicFiles(nuxt, [{ dir: nitro.options.output.publicDir }])
+          }
           built = true
           apply(nitro.options.routeRules as Rules, true)
         })

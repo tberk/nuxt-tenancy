@@ -134,6 +134,10 @@ async function probe(mode: Mode, phase: Phase) {
       }
     }
     const forward = { 'x-forwarded-host': globex + ':4400', 'x-forwarded-proto': 'https' }
+    if (dev) {
+      await xml(path, 'Acme.localhost', 'acme')
+      await xml(path, 'globex.localhost:80', 'globex')
+    }
     if (mode !== 'multi')
       await rejected(path, acme, { 'x-forwarded-host': globex }, 400)
     else {
@@ -245,6 +249,10 @@ for (const first of [true, false]) {
             expect(await settings()).toEqual([dev ? 0 : false, 90, 90])
             await rejectGeneration(mode)
           }
+          if (dev && mode === 'single') {
+            await startServer({ env: { NUXT_SITE_HOST_OVERRIDE: 'other.test' } })
+            await rejectGeneration(mode)
+          }
           if (!dev) {
             await startServer({ env: { NITRO_SITEMAP_CACHE_MAX_AGE_SECONDS: 'true' } })
             expect(await settings()).toEqual([false, true, true])
@@ -252,6 +260,8 @@ for (const first of [true, false]) {
             if (mode === 'off') {
               await startServer({ env: { TEST_SITEMAP_BUILD_CACHE: '1' } })
               expect(await settings()).toEqual([90, false, false])
+              await rejectGeneration(mode)
+              await startServer({ env: { TEST_SITEMAP_BUILD_I18N: '1' } })
               await rejectGeneration(mode)
               await startServer({ env: { NUXT_SITE_URL: 'https://other.test' } })
               await rejectGeneration(mode)
@@ -281,16 +291,22 @@ describe('unsafe sitemap configuration', () => {
 
       for (const scenario of ['inline', 'layer', 'masked', 'zero'])
         await expect(configure(scenario), scenario).rejects.toThrow('Require sitemap.cacheMaxAgeSeconds: false')
-      for (const scenario of ['missing', 'late'])
-        await expect(configure(scenario), scenario).rejects.toThrow('Unsafe generated Sitemap cache')
+      for (const scenario of ['missing', 'late', 'nitro', 'debug', 'extra'])
+        await expect(configure(scenario), scenario).rejects.toThrow('Unsafe generated Sitemap configuration')
       await expect(configure('version')).rejects.toThrow('Unverified Sitemap registration')
       await expect(configure('site-version')).rejects.toThrow('Sitemap requires a verified')
       await expect(configure('safe', { sitemap: { enabled: false } })).resolves.toBeUndefined()
+      await expect(configure('i18n', {}, 'single')).rejects.toThrow('sitemap.autoI18n: false')
+      await expect(configure('domains')).rejects.toThrow('sitemap.autoI18n: false')
+      await expect(configure('domains', { sitemap: { autoI18n: false } })).resolves.toBeUndefined()
+      await expect(configure('safe', { sitemap: { autoI18n: {
+        defaultLocale: 'catalog', strategy: 'prefix', differentDomains: true,
+        locales: [{ code: 'catalog', domain: 'other.test', _sitemap: 'catalog', _hreflang: 'en' }],
+      } } })).rejects.toThrow('sitemap.autoI18n: false')
       await expect(configure('safe', { sitemap: { sources: ['/api/feeds/acme'] } }, 'single')).rejects.toThrow('Unverified Sitemap sources')
       await expect(configure('safe', { sitemap: { sitemapName: 'custom.xml' } })).rejects.toThrow('Unverified Sitemap generation')
       await expect(configure('safe', { sitemap: { experimentalWarmUp: true } })).rejects.toThrow('Unverified Sitemap generation')
       await expect(configure('update')).rejects.toThrow('Unsafe sitemap cache')
-      await expect(configure('nitro')).rejects.toThrow('Unsafe generated Sitemap cache')
       await expect(configure('unverified')).rejects.toThrow('Unverified Sitemap build config')
       const catalog = { chunks: 1, sources: ['/api/feeds/acme'] }
       await expect(configure('safe', { sitemap: { sitemaps: { catalog } } })).rejects.toThrow('Unverified Sitemap sources')

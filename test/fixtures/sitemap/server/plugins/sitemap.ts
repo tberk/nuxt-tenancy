@@ -3,9 +3,11 @@ import build from '#sitemap-virtual/static-config.mjs'
 import { gate, trace } from '../state'
 
 export default () => {
-  // Damage only the build object used for source caching.
+  // Change the imported build object independently of runtimeConfig.
   if (process.env.TEST_SITEMAP_BUILD_CACHE)
     build.cacheMaxAgeSeconds = 90
+  if (process.env.TEST_SITEMAP_BUILD_I18N)
+    build.autoI18n = { differentDomains: true, locales: [{ code: 'catalog', domain: 'other.test' }] }
 
   const hooks = useServerHooks()
   hooks.hook('sitemap:sitemaps-resolved', ({ event }) => {

@@ -14,6 +14,7 @@ export interface RuleInputs {
   cache: Omit<CacheRuleOptions, 'inheritedVary'>
   sensitive?: boolean
   sitemap?: { redirect?: string }
+  sitemapOutput?: string[]
 }
 
 const PAYLOAD_SUFFIX = '/_payload.json'
@@ -130,7 +131,7 @@ function checkSitemap(rules: Rules, inputs: RuleInputs, redirect?: string) {
     conflict(path.replace(/\/+$/, '') + '/**', 'exclusion')
   for (const path of inputs.prerender)
     conflict(path.split(/[?#]/)[0]!, 'prerender')
-  for (const path of staticPaths(inputs.files))
+  for (const path of staticPaths(inputs.files.concat(inputs.sitemapOutput ?? [])))
     conflict(path, 'public asset')
 }
 
