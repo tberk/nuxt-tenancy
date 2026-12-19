@@ -102,6 +102,7 @@ describe('createMockState', () => {
       [null, { state: 'apex', subdomain: 'www' }, 'www.localhost'],
       [null, { state: 'reserved' }, 'admin.localhost'],
       [null, { state: 'unknown' }, 'missing.localhost'],
+      [null, { state: 'unknown', host: 'missing.example.com', subdomain: 'missing' }, 'missing.example.com'],
       [null, { state: 'unknown', host: 'eu.shop.example.com', rootDomain: 'example.com' }, 'eu.shop.example.com'],
       [null, { state: 'unknown', host: null }, null],
     ] as const) {
@@ -136,6 +137,7 @@ describe('createMockState', () => {
     [null, { state: 'unknown', host: 'bad host' }],
     [null, { state: 'unknown', host: 'shop.test', subdomain: 'other' }],
     [null, { state: 'unknown', reason: 'no-match', host: null }],
+    [null, { state: 'unknown', host: null, overridden: { host: 'localhost' } }],
     [null, { state: 'unknown', reason: 'malformed-host', host: 'shop.test' }],
   ] as const)('rejects inconsistent outcomes for %s with %j', (tenant, options) => {
     expect(() => createMockState(tenant, options)).toThrow(TypeError)
