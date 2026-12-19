@@ -58,6 +58,21 @@ describe('the DevTools tab', async () => {
       }
     })
 
+    it('treats a single trailing slash like the registered development route', async () => {
+      const { total } = await getLog()
+      for (const host of ['acme.localhost', 'globex.localhost', 'initech.localhost']) {
+        for (const path of ['requests/', 'tenants/', 'override/', 'override/?clear']) {
+          const res = await fetchWithHost('/__tenancy/' + path, host)
+          expect(res.status).toBe(path.endsWith('?clear') ? 302 : 200)
+          expect(res.headers['cache-control']).toBe('no-store')
+        }
+      }
+      expect((await getLog()).total).toBe(total)
+      expect((await fetchWithHost('/__tenancy/override/?clear', 'localhost', { method: 'POST' })).status).toBe(404)
+      expect((await fetchWithHost('/__tenancy/requests/more', 'other.localhost')).status).toBe(404)
+      expect(await findRequest('other.localhost', '/__tenancy/requests/more')).toMatchObject({ outcome: 'unknown-host' })
+    })
+
     it('keeps the pages of those hosts scoped', async () => {
       expect((await fetchWithHost('/dashboard', 'localhost')).status).toBe(404)
       expect((await fetchWithHost('/', 'initech.localhost')).status).toBe(404)
@@ -101,7 +116,7 @@ describe('the DevTools tab', async () => {
       const { total } = await getLog('asks-nothing.localhost')
       expect((await getLog('asks-nothing.localhost')).total).toBe(total)
       expect((await getLookups())['asks-nothing.localhost']).toBeUndefined()
-      expect((await getLog()).requests.some(request => request.path.startsWith('/__tenancy/requests'))).toBe(false)
+      expect((await getLog()).requests.some(request => /^\/__tenancy\/requests\/?$/.test(request.path))).toBe(false)
     })
 
     it('answers only GET', async () => {

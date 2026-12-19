@@ -103,20 +103,22 @@ export default defineEventHandler(async (event) => {
     if (failure)
       return failure
   }
+
+  if (import.meta.dev) {
+    // Both routers accept one trailing slash. Protect these handlers even
+    // under ignorePaths so a public route header cannot cache a simulation.
+    const endpoint = path.endsWith('/') ? path.slice(0, -1) : path
+    if (devOverride?.isEndpoint(endpoint) || recorder?.isEndpoint(endpoint)) {
+      // Other methods could fall through to Vue without admission.
+      const method = nitro.requestMethod(event)
+      if (method !== 'GET' && method !== 'HEAD')
+        return stop(event, 404)
+      nitro.markNoStore(event)
+      return
+    }
+  }
   if (isIgnoredPath(path, options.ignorePaths))
     return cache?.exclude()
-
-  // The development override's endpoint answers on every host, also on one
-  // that has no tenant, so an override that leads nowhere can be cleared.
-  if (import.meta.dev && (devOverride?.isEndpoint(path) || recorder?.isEndpoint(path))) {
-    nitro.markNoStore(event)
-    // These are GET endpoints. A different method can otherwise fall
-    // through to Vue with no admission, looking like a failed bootstrap.
-    const method = nitro.requestMethod(event)
-    if (method !== 'GET' && method !== 'HEAD')
-      return stop(event, 404)
-    return
-  }
 
   // The error page is a second request for a visit that is recorded already.
   const isErrorPage = path === NUXT_ERROR_PATH && nitro.isRenderingError(event)

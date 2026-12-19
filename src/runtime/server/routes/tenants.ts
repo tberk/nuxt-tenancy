@@ -4,6 +4,7 @@ import recorder from '#nuxt-tenancy/recorder'
 import { DEVTOOLS_VERSION } from '../../shared/devtools'
 import type { DevtoolsTenantsResponse } from '../../shared/devtools'
 import { normalizeHost } from '../../shared/host'
+import { overrideBase } from '../../shared/override'
 import { getOptions } from '../options'
 import { readRequestHost } from '../resolver'
 
@@ -22,10 +23,9 @@ export default defineEventHandler((event): DevtoolsTenantsResponse => {
   const options = getOptions()
   const tenants = options.tenants?.map(({ id, addresses }) => ({ id, addresses })) ?? null
 
-  const base = useRuntimeConfig().app.baseURL || '/'
   return {
     version: DEVTOOLS_VERSION,
-    baseURL: base.endsWith('/') ? base : `${base}/`,
+    baseURL: overrideBase(useRuntimeConfig().app.baseURL),
     host: normalizeHost(readRequestHost(event, options)),
     options: {
       rootDomains: options.rootDomains,

@@ -82,6 +82,9 @@ describe('getReturnPath', () => {
   it.each([
     ['another origin', 'https://evil.com/'],
     ['a protocol-relative URL', '//evil.com'],
+    ['a double slash after removing a parent segment', '/..//evil.com'],
+    ['a double slash after removing a dot segment', '/.//evil.com'],
+    ['a double slash after removing an encoded dot', '/%2e//evil.com'],
     ['a backslash after the slash', '/\\evil.com'],
     ['a tab that browsers drop', '/\t/evil.com'],
     ['a line break', '/\n/evil.com'],

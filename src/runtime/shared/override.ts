@@ -57,6 +57,11 @@ export function deserializeOverride(value: string | null | undefined): TenancyOv
   return typeof override === 'string' ? null : override
 }
 
+/** The cookie path and default destination for a development switch. */
+export function overrideBase(base = '/'): string {
+  return base.endsWith('/') ? base : base + '/'
+}
+
 /**
  * Where the endpoint sends the browser once the override is set or cleared:
  * a path under the fixed app base, or `null` for anything else, so the endpoint never
@@ -75,6 +80,5 @@ export function getReturnPath(value: unknown, base = '/'): string | null {
   // Check again after URL normalization. Dot segments can otherwise
   // take the browser outside the path covered by the override cookie.
   const path = URL.parse(value, 'http://localhost')?.pathname
-  const prefix = base.endsWith('/') ? base : base + '/'
-  return path?.startsWith(prefix) ? value : null
+  return path?.startsWith(overrideBase(base)) && !path.startsWith('//') ? value : null
 }

@@ -209,6 +209,9 @@ describe('the recorder of the Requests view', () => {
   })
 
   describe('the tenants it saw', () => {
+    const host = 'shop.test'
+    const owner = (tenantId: string): Tenancy => ({ state: 'tenant', tenantId, host, source: 'lookup', address: { domain: host }, isPrimary: true })
+
     it('lists each tenant of the kept requests once, newest first', () => {
       const { recorder } = setup()
       const hooli: Tenancy = { state: 'tenant', tenantId: 'hooli', host: 'hooli.localhost', source: 'lookup', address: { domain: 'hooli.localhost' }, isPrimary: true, rootDomain: 'localhost', subdomain: 'hooli' }
@@ -225,8 +228,6 @@ describe('the recorder of the Requests view', () => {
 
     it('uses the newest independent request per host across reassignment, failure and removal', () => {
       const { recorder } = setup()
-      const host = 'shop.test'
-      const owner = (tenantId: string): Tenancy => ({ state: 'tenant', tenantId, host, source: 'lookup', address: { domain: host }, isPrimary: true })
       const slow = recorder.start(request('/', host))
       recorder.start(request('/', host)).resolved(owner('globex'))
       slow.resolved(owner('acme'))
@@ -238,6 +239,32 @@ describe('the recorder of the Requests view', () => {
       recorder.start(request('/', host)).resolved({ ...unknown(), host })
       expect(recorder.tenants()).toEqual([])
       expect(recorder.list().requests).toHaveLength(6)
+    })
+
+    it.each(['reassignment', 'miss', 'failure'])('never restores an older owner after eviction of a %s', (outcome) => {
+      for (const finishLate of [false, true]) {
+        const { recorder } = setup(2)
+        const slow = recorder.start(request('/slow', host))
+        const newer = recorder.start({ ...request('/', 'localhost'), simulatedHost: host })
+        if (outcome === 'failure')
+          newer.failed()
+        else
+          newer.resolved(outcome === 'miss' ? { ...unknown(), host } : owner('globex'))
+        if (!finishLate)
+          slow.resolved(owner('acme'))
+        expect(recorder.tenants().map(t => t.tenantId)).toEqual(outcome === 'reassignment' ? ['globex'] : [])
+
+        // Evict the newer observation before or after the old lookup completes.
+        recorder.start(request('/', 'localhost')).resolved(apex())
+        if (finishLate) {
+          recorder.start(request('/', 'localhost')).resolved(apex())
+          slow.resolved(owner('acme'))
+        }
+        expect(recorder.list().requests.map(r => r.path)).toContain('/slow')
+        expect(recorder.tenants()).toEqual([])
+        recorder.start(request('/', host)).resolved(owner('globex'))
+        expect(recorder.tenants().map(t => t.tenantId)).toEqual(['globex'])
+      }
     })
 
     it('leaves out the apex, unknown hosts, failed resolutions and dropped requests', () => {
