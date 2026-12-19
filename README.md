@@ -12,11 +12,11 @@ Serve multiple customers from one Nuxt 4 app. Resolve `acme.example.com` and `ac
 [Documentation](https://nuxt-tenancy.tberk.com) · [Playground](./playground/) · [Release notes](https://github.com/tberk/nuxt-tenancy/releases)
 
 > [!NOTE]
-> These examples target the **0.7 preview**. Before 1.0, minor releases can change the API. Until 0.7 is on npm, [run the playground from this checkout](./CONTRIBUTING.md#setup).
+> These examples target **0.7**. Before 1.0, minor releases can change the API.
 
 ## Quick start
 
-In a Nuxt 4 app (4.7.1 or later), install the [local build](https://nuxt-tenancy.tberk.com/getting-started/installation) or run `npm install nuxt-tenancy@0.7` once published. Merge these settings into your app.
+In a Nuxt 4 app (4.7.1 or later), run `npm install nuxt-tenancy`. Merge these settings into your app.
 
 ```ts
 // nuxt.config.ts
