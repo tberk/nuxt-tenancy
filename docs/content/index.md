@@ -20,11 +20,11 @@ orientation: horizontal
   variant: outline
   trailing-icon: i-lucide-arrow-right
   ---
-  For Nuxt 4.7.1+
+  0.7 preview for Nuxt 4
   :::
 
 #title
-One Nuxt app [to serve them all.]{.text-primary}
+One Nuxt app. [Multiple domains.]{.text-primary}
 
 #description
 Resolve a tenant once per request, from a subdomain, a custom domain or your own database, and use it on the server, in the app, in routing, in caching and in API calls.
@@ -66,7 +66,7 @@ How it works
 Set your domains. Read the tenant.
 
 #description
-A server middleware resolves the tenant before any route runs. Server code reads it with `getTenant(event)`, and the app gets the public part through `useTenant()`, hydrated from the server render.
+On dynamic requests, server middleware matches the host before your handlers run. Server code reads it with `getTenant(event)`, and the app gets the public part through `useTenant()`, hydrated from the server render.
 
 #features
   :::u-page-feature
@@ -82,7 +82,7 @@ A server middleware resolves the tenant before any route runs. Server code reads
   icon: i-lucide-shield-check
   ---
   #title
-  Unknown hosts get a 404 before any route runs
+  Unknown hosts get a 404 by default
   :::
 
   :::u-page-feature
@@ -90,7 +90,7 @@ A server middleware resolves the tenant before any route runs. Server code reads
   icon: i-lucide-eye-off
   ---
   #title
-  Server-only fields never reach the page payload
+  Only the ID and public fields reach useTenant()
   :::
 
 #default
@@ -105,20 +105,20 @@ A server middleware resolves the tenant before any route runs. Server code reads
   })
   ```
 
-  ```ts [server/api/projects.ts]
+  ```ts [server/api/tenant.get.ts]
   export default defineEventHandler((event) => {
     const tenant = requireTenant(event) // 404 without a tenant
-    return db.projects.list({ tenantId: tenant.id })
+    return { id: tenant.id }
   })
   ```
 
-  ```vue [app.vue]
+  ```vue [app/app.vue]
   <script setup lang="ts">
   const tenant = useTenant()
   </script>
 
   <template>
-    <h1>{{ tenant?.public.name ?? 'Welcome' }}</h1>
+    <h1>{{ tenant ? `Hello, ${tenant.id}` : 'Welcome' }}</h1>
   </template>
   ```
   :::
@@ -129,7 +129,7 @@ A server middleware resolves the tenant before any route runs. Server code reads
 Built for multi-tenant apps
 
 #description
-Everything between the request and your code, and nothing that belongs to your app.
+Nuxt Tenancy identifies the tenant. Your server checks membership and permissions and scopes every query to the tenant ID.
 
 #features
   :::u-page-feature
@@ -201,7 +201,7 @@ Everything between the request and your code, and nothing that belongs to your a
   Cache safety
 
   #description
-  `cache` and `swr` route rules keep separate entries by owner and host. A host that changes hands misses the previous owner's entries.
+  Cache public responses by owner and host on both builders. Numeric `swr` requires Nitro v2.
   :::
 
   :::u-page-feature
@@ -270,9 +270,9 @@ Everything between the request and your code, and nothing that belongs to your a
   to: /getting-started/introduction#requirements
   ---
   #title
-  Tested on Nitro v3
+  Tested on Node with both builders
 
   #description
-  CI runs the test suite on Nuxt 4 with both Nitro v2 and Nitro v3.
+  CI tests Nuxt 4.7.1 with Nitro 2.14.0 and 3.0.261211-rc.
   :::
 ::

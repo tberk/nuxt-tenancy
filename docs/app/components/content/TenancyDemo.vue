@@ -3,7 +3,7 @@ interface Example {
   host: string
   state: 'tenant' | 'apex' | 'unknown'
   tenantId?: string
-  resolver?: string
+  source?: 'static' | 'lookup'
   name: string
   tagline: string
   color: string
@@ -11,11 +11,11 @@ interface Example {
 }
 
 const examples: Example[] = [
-  { host: 'acme.example.com', state: 'tenant', tenantId: 'acme', resolver: 'subdomain', name: 'Acme Corp', tagline: 'Rockets, anvils and more', color: '#f43f5e', icon: 'i-lucide-rocket' },
-  { host: 'globex.io', state: 'tenant', tenantId: 'globex', resolver: 'customDomain', name: 'Globex', tagline: 'Global exports, local service', color: '#3b82f6', icon: 'i-lucide-globe' },
-  { host: 'hooli.example.com', state: 'tenant', tenantId: 'hooli', resolver: 'lookup', name: 'Hooli', tagline: 'Making the world a better place', color: '#f59e0b', icon: 'i-lucide-sparkles' },
+  { host: 'acme.example.com', state: 'tenant', tenantId: 'acme', source: 'static', name: 'Acme Corp', tagline: 'Rockets, anvils and more', color: '#f43f5e', icon: 'i-lucide-rocket' },
+  { host: 'globex.io', state: 'tenant', tenantId: 'globex', source: 'static', name: 'Globex', tagline: 'Global exports, local service', color: '#3b82f6', icon: 'i-lucide-globe' },
+  { host: 'hooli.example.com', state: 'tenant', tenantId: 'hooli', source: 'lookup', name: 'Hooli', tagline: 'Making the world a better place', color: '#f59e0b', icon: 'i-lucide-sparkles' },
   { host: 'example.com', state: 'apex', name: 'Your product', tagline: 'Sign up and get your own subdomain', color: '#00dc82', icon: 'i-lucide-house' },
-  { host: 'unknown.test', state: 'unknown', name: '404', tagline: 'Not a tenant: answered before any route runs', color: '#71717a', icon: 'i-lucide-ban' },
+  { host: 'unknown.test', state: 'unknown', name: '404', tagline: 'Unknown host, denied before the page renders', color: '#71717a', icon: 'i-lucide-ban' },
 ]
 
 // `index` is the host being typed, `shown` the one whose page is displayed.
@@ -29,7 +29,7 @@ const current = computed(() => examples[shown.value]!)
 const result = computed(() => {
   const e = current.value
   if (e.state === 'tenant')
-    return [['state', `'tenant'`], ['tenantId', `'${e.tenantId}'`], ['resolver', `'${e.resolver}'`]]
+    return [['state', `'tenant'`], ['tenantId', `'${e.tenantId}'`], ['source', `'${e.source}'`]]
   if (e.state === 'apex')
     return [['state', `'apex'`], ['tenantId', 'null'], ['rootDomain', `'${e.host}'`]]
   return [['state', `'unknown'`], ['tenantId', 'null'], ['reason', `'no-match'`]]

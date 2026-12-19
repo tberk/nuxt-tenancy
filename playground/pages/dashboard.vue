@@ -12,9 +12,15 @@ const { data: dashboard } = await useFetch('/api/dashboard')
 </script>
 
 <template>
-  <p>
-    Dashboard of <code>{{ tenant.id }}</code><br>
-    Exports: <code>{{ plan?.exportsEnabled ? 'enabled' : 'disabled' }}</code><br>
-    Exports (through tenantFetch): <code>{{ dashboard?.exportsEnabled ? 'enabled' : 'disabled' }}</code>
-  </p>
+  <section>
+    <p>
+      Dashboard of <code>{{ tenant.id }}</code><br>
+      Exports: <code>{{ plan?.exportsEnabled ? 'enabled' : 'disabled' }}</code><br>
+      Exports (through tenantFetch): <code>{{ dashboard?.exportsEnabled ? 'enabled' : 'disabled' }}</code>
+    </p>
+    <p>
+      These flags are public. For private data, check the visitor’s permissions for this tenant
+      in the API and filter each query by the server’s tenant ID.
+    </p>
+  </section>
 </template>

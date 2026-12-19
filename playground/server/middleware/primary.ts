@@ -1,6 +1,6 @@
 import { defineEventHandler, sendRedirect, useRuntimeConfig } from 'nuxt/server'
 
-// Try a document request to shop.localhost:3000/settings/help. Every other
+// Try /settings/help on shop.localhost or store.localhost. Every other
 // route, including APIs, payloads and missing pages, stays on the alias.
 export default defineEventHandler(async (event) => {
   const { method, url } = event.req

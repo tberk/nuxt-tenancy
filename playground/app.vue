@@ -8,7 +8,7 @@ const route = useRoute()
 const base = useRuntimeConfig().app.baseURL.replace(/\/+$/, '')
 
 // Use a normal link for a fresh document on the new host. Keep the route below the app base.
-const hostLink = (host: string) => `${url.protocol}//${host}${port}${base}${route.path}`
+const hostLink = (host: string, path = route.path) => `${url.protocol}//${host}${port}${base}${path}`
 
 // Theming: the tenant's color as a CSS variable, and its id as an attribute
 // for tenant-specific CSS. Both are on <html>, so the whole page can use them.
@@ -43,7 +43,11 @@ const pages = [
       </NuxtLink>
     </nav>
     <NuxtPage />
-    <h2>Hosts</h2>
+    <h2>Compare hosts</h2>
+    <p>
+      These links reload the current path. Try Dashboard on Acme and Globex to compare exports.
+      On the apex, follow Settings and reload to compare Nuxt’s error page with a server 404.
+    </p>
     <ul>
       <li>
         <a :href="hostLink('localhost')">Apex (localhost)</a>
@@ -66,8 +70,10 @@ const pages = [
     </ul>
     <h2>Primary host</h2>
     <p>
-      Open <a :href="hostLink('shop.localhost')">Acme’s alias</a> and visit Settings help.
-      Reload that page to try the redirect to Acme’s primary host.
+      Open <a :href="hostLink('shop.localhost', '/')">Shop (Acme’s configured alias)</a>
+      or <a :href="hostLink('store.localhost', '/')">Store (Hooli’s lookup alias)</a>.
+      Follow Settings help, then reload to see the primary redirect.
+      The API stays on the alias.
       <a :href="base + '/api/tenant'">View the tenant and its help link as JSON</a>.
     </p>
     <DevOnly>

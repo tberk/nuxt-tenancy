@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-// The module's own version, shown next to the logo.
+// Label the preview until the module version catches up at release.
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 
 export default defineNuxtConfig({
@@ -10,7 +10,7 @@ export default defineNuxtConfig({
     url: 'https://nuxt-tenancy.tberk.com',
   },
   appConfig: {
-    moduleVersion: version,
+    moduleVersion: version === '0.6.0' ? '0.7 preview' : version,
   },
   // The site is static: no server for the AI assistant or the MCP endpoint.
   docus: {
