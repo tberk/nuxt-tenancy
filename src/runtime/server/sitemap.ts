@@ -5,7 +5,7 @@ import { baseURL } from '#nuxt-tenancy/targets'
 import { normalizeHost } from '../shared/host'
 import type { Protocol } from '../shared/host'
 import { isIgnoredPath } from '../shared/paths'
-import { isSitemapPath } from '../shared/sitemap'
+import { isSitemapPath, safeSitemapRuntime } from '../shared/sitemap'
 import type { ResolvedTenancyOptions } from '../shared/types'
 import { getOptions } from './options'
 import { getAdmission } from './admission'
@@ -15,12 +15,6 @@ import type { Resolved } from './resolver'
 function deny(event: RequestEvent, status: number) {
   nitro.markNoStore(event)
   return new Response('Unavailable', { status, headers: { 'cache-control': 'no-store' } })
-}
-
-function safeRuntime(value: unknown) {
-  const config = value as { cacheMaxAgeSeconds?: unknown, debug?: unknown } | undefined
-  return config?.cacheMaxAgeSeconds === (import.meta.dev ? 0 : false) && config.debug === false
-    && Object.keys(config).every(key => key === 'cacheMaxAgeSeconds' || key === 'debug')
 }
 
 // Sitemap takes the first forwarded value. Tenancy takes the last trusted
@@ -39,7 +33,8 @@ function check(event: RequestEvent, options: ResolvedTenancyOptions, transport: 
   const local: (event: RequestEvent) => typeof runtime = useRuntimeConfig
   if (import.meta.prerender || nitro.cacheRule(event) || runtime.app.baseURL !== baseURL
     || build?.version !== '9.4.0' || build.cacheMaxAgeSeconds !== (import.meta.dev ? 0 : false)
-    || !safeRuntime(runtime.sitemap) || !safeRuntime(local(event).sitemap))
+    || build.autoI18n !== undefined
+    || !safeSitemapRuntime(runtime.sitemap, import.meta.dev) || !safeSitemapRuntime(local(event).sitemap, import.meta.dev))
     return deny(event, 503)
 
   // A nested v3 request can inherit the parent's source fetch promises.
@@ -87,14 +82,19 @@ function checkOrigin(event: RequestEvent, { rawHost, tenancy, tenant }: Resolved
   // Without injection Site Config 5.2.0 defaults to HTTPS in production.
   // A global site URL must not silently replace a tenant's canonical host.
   const expected = injected ?? (import.meta.dev ? request.origin : new URL('https://' + rawHost).origin)
-  if (!canonical || (tenant && canonical.href !== expected + '/')
-    || (import.meta.dev && event.context.siteConfigNitroOrigin !== request.href))
+  if (!canonical || (tenant && canonical.href !== expected + '/'))
     return deny(event, 503)
+  if (import.meta.dev) {
+    const origin = event.context.siteConfigNitroOrigin
+    if (typeof origin !== 'string' || URL.parse(origin)?.href !== request.href)
+      return deny(event, 503)
+  }
 }
 
 interface BuildConfig {
   version?: string
   cacheMaxAgeSeconds?: unknown
+  autoI18n?: unknown
 }
 
 // The template imports the same build object Sitemap uses for source

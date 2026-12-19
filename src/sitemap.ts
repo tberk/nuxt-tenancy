@@ -1,6 +1,8 @@
+import { hasNuxtModule } from '@nuxt/kit'
 import type { Nuxt } from '@nuxt/schema'
 import type { ModuleOptions } from '@nuxtjs/sitemap'
 import { TenancyConfigError } from './runtime/shared'
+import { safeSitemapRuntime } from './runtime/shared/sitemap'
 
 const name = '@nuxtjs/sitemap'
 export const SITEMAP_STATIC_CONFIG = '#sitemap-virtual/static-config.mjs'
@@ -16,9 +18,14 @@ function supportedMaps(maps: ModuleOptions['sitemaps']) {
     && Object.keys(child).every(field => field === 'chunks'))
 }
 
-function checkOptions(options: ModuleOptions) {
+function checkOptions(options: ModuleOptions, nuxt: Nuxt) {
   if (options.cacheMaxAgeSeconds !== false)
     throw new TenancyConfigError('Require sitemap.cacheMaxAgeSeconds: false. Set it in nuxt.config and remove conflicting inline or layer options.')
+  // Sitemap infers locale maps during setup, after getOptions. Locale
+  // domains can then replace the tenant's origin during XML generation.
+  if (options.autoI18n !== false && (options.autoI18n !== undefined
+    || hasNuxtModule('@nuxtjs/i18n', nuxt) || hasNuxtModule('nuxt-i18n-micro', nuxt)))
+    throw new TenancyConfigError('Require sitemap.autoI18n: false. Supply localized paths in the app to preserve tenant canonical URLs.')
   if (options.enabled !== true || options.zeroRuntime || options.experimentalWarmUp || options.experimentalStreaming
     || options.experimentalCompression || options.debug || options.sitemapName !== 'sitemap.xml'
     || options.sitemapsPathPrefix !== '/__sitemap__/' || options.xsl)
@@ -48,7 +55,7 @@ export function setupSitemap(nuxt: Nuxt, siteEnabled: () => boolean) {
     const options = await mod.module.getOptions(Array.isArray(entry) ? entry[1] : {}, nuxt) as ModuleOptions
     if (options.enabled === false && !nuxt.options.alias['#sitemap'])
       return
-    checkOptions(options)
+    checkOptions(options, nuxt)
     if (!siteEnabled())
       throw new TenancyConfigError('Sitemap requires a verified Nuxt, Nitro and nuxt-site-config installation, even with tenancy.siteConfig: false.')
     if ('_generate' in nuxt.options && nuxt.options._generate)
@@ -59,9 +66,8 @@ export function setupSitemap(nuxt: Nuxt, siteEnabled: () => boolean) {
       : {}
 
     function checkRuntime(config: Record<string, unknown> | undefined) {
-      const sitemap = config?.sitemap as { cacheMaxAgeSeconds?: unknown } | undefined
-      if (sitemap?.cacheMaxAgeSeconds !== (nuxt.options.dev ? 0 : false))
-        throw new TenancyConfigError('Unsafe generated Sitemap cache. Remove runtimeConfig.sitemap overrides.')
+      if (!safeSitemapRuntime(config?.sitemap, nuxt.options.dev))
+        throw new TenancyConfigError('Unsafe generated Sitemap configuration. Remove runtimeConfig.sitemap overrides.')
     }
     checkRuntime(nuxt.options.runtimeConfig)
     nuxt.hook('nitro:config', (config) => {

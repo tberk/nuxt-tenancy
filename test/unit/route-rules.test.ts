@@ -247,6 +247,14 @@ describe('Sitemap routes', () => {
     expect(() => transformRules(rules, { ...options, sitemap: {} })).toThrow('Unsafe sitemap redirect')
   })
 
+  it('checks generated files for Sitemap while keeping scope checks on public assets', () => {
+    const rules = { '/**': { tenancy: 'tenant' }, '/about': { tenancy: 'any', prerender: true } }
+    const sitemapOutput = ['/_nuxt/client.js', '/about/index.html']
+    expect(() => transformRules(rules, { ...input, sitemapOutput })).not.toThrow()
+    expect(() => transformRules(rules, { ...input, sitemapOutput, files: ['/about/index.html'] })).toThrow('conflicts with static file')
+    expect(() => transformRules(rules, { ...input, sitemapOutput: ['/sitemap.xml.gz'] })).toThrow('Unsafe sitemap public asset')
+  })
+
   it('checks exclusions, static variants, generated rules and late prerender targets', () => {
     expect(() => transformRules({}, { ...input, ignorePaths: ['/__sitemap__'] })).toThrow('Unsafe sitemap exclusion')
     expect(() => transformRules({}, { ...input, files: ['/sitemap.xml.gz'] })).toThrow('Unsafe sitemap public asset')

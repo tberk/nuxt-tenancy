@@ -6,12 +6,16 @@ import admission from './admission'
 const { first, mode, scenario } = JSON.parse(readFileSync(new URL('./settings.json', import.meta.url), 'utf8'))
 const inline = ['inline', 'masked'].includes(scenario) ? 45 : scenario === 'zero' ? 0 : false
 const single = mode === 'single'
+const localized = mode === 'multi' || scenario === 'i18n' || scenario === 'domains'
 const sitemap = single ? '@nuxtjs/sitemap' : ['@nuxtjs/sitemap', scenario === 'layer' ? {} : { cacheMaxAgeSeconds: inline }]
 
 export default defineNuxtConfig({
   extends: ['./layer'],
   modules: [
-    ...first ? [sitemap, NuxtTenancy] : [NuxtTenancy, sitemap],
+    ...first ? [sitemap] : [],
+    NuxtTenancy,
+    ...localized ? ['@nuxtjs/i18n'] : [],
+    ...first ? [] : [sitemap],
     admission,
   ],
   app: { baseURL: '/app/' },
@@ -41,6 +45,10 @@ export default defineNuxtConfig({
         nuxt.hook('nitro:config', (config) => {
           config.runtimeConfig.sitemap = { cacheMaxAgeSeconds: 30 }
         })
+      if (scenario === 'debug' || scenario === 'extra')
+        nuxt.hook('nitro:config', (config) => {
+          config.runtimeConfig.sitemap[scenario] = true
+        })
       if (scenario === 'unverified')
         nuxt.hook('nitro:config', (config) => {
           delete config.virtual?.['#sitemap-virtual/static-config.mjs']
@@ -49,7 +57,17 @@ export default defineNuxtConfig({
         nuxt.options.runtimeConfig.sitemap = { cacheMaxAgeSeconds: 30 }
     },
   },
+  i18n: {
+    locales: scenario === 'domains'
+      ? [{ code: 'catalog', domain: 'other.test' }]
+      : [{ code: 'en' }, { code: 'de' }],
+    differentDomains: scenario === 'domains',
+    defaultLocale: scenario === 'domains' ? 'catalog' : 'en',
+    strategy: 'prefix',
+    detectBrowserLanguage: false,
+  },
   sitemap: {
+    ...mode === 'multi' && { autoI18n: false },
     ...(single || scenario === 'inline') && { cacheMaxAgeSeconds: false },
     excludeAppSources: true,
     ...!single && { sitemaps: { catalog: { chunks: 1 } } },
