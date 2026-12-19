@@ -10,7 +10,7 @@ pnpm dev:prepare
 pnpm dev
 ```
 
-Open [the apex](http://localhost:3000) or a tenant such as [Acme](http://acme.localhost:3000) or [Globex](http://globex.localhost:3000). No hosts file edits are needed.
+Open [the apex](http://localhost:3000) or a tenant such as [Acme](http://acme.localhost:3000) or [Globex](http://globex.localhost:3000). The [playground walkthrough](./playground/README.md) shows how to compare scopes, look up a tenant and change a primary domain.
 
 The playground rebuilds the DevTools tab when you edit `client/`. Reload the tab to see changes. Use `pnpm client:build` to build it separately.
 

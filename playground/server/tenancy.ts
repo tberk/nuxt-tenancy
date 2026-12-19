@@ -1,13 +1,26 @@
-// Tenants that are not in nuxt.config.ts are looked up here, as an app would
-// look them up in a database. Open http://hooli.localhost:3000 to see one.
-// Umbrella is on a custom domain that does not resolve on this machine: in
-// `nuxt dev`, open it through the development override, from the home page.
-const database = new Map([
-  ['hooli.localhost', { id: 'hooli', public: { name: 'Hooli', color: '#16a34a' }, private: { plan: 'pro' as const } }],
-  ['umbrella.test', { id: 'umbrella', public: { name: 'Umbrella', color: '#9333ea' }, private: { plan: 'free' as const } }],
+// Stand-in for a database of active, verified addresses. Both Hooli hosts
+// point to one record, so changing the primary updates both answers.
+const hooli = {
+  id: 'hooli',
+  primary: { domain: 'hooli.localhost' },
+  public: { name: 'Hooli', color: '#16a34a' },
+  private: { plan: 'pro' },
+} as const
+
+const umbrella = {
+  id: 'umbrella',
+  public: { name: 'Umbrella', color: '#9333ea' },
+  private: { plan: 'free' },
+} as const
+
+const database = new Map<string, typeof hooli | typeof umbrella>([
+  ['hooli.localhost', hooli],
+  ['store.localhost', hooli],
+  ['umbrella.test', umbrella],
 ])
 
 export default defineTenantResolver({
+  // Optional. Omit cache when each request needs a fresh lookup.
   cache: { maxAge: 30, unknownMaxAge: 3, maxEntries: 1000 },
   async resolve({ host }) {
     // Simulate a database round trip. A local cache hit skips this delay.

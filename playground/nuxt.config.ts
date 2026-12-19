@@ -14,7 +14,7 @@ export default defineNuxtConfig({
     '/api/plan': { tenancy: 'tenant' },
     '/api/dashboard': { tenancy: 'tenant' },
     '/settings/**': { tenancy: 'tenant' },
-    // Open this page and its JSON payload on every host.
+    // Open this page and its JSON payload on every admitted host.
     '/settings/help': { tenancy: 'any', cache: false },
   },
   compatibilityDate: 'latest',
@@ -34,11 +34,11 @@ export default defineNuxtConfig({
       // Both acme.localhost and shop.localhost serve Acme.
       addresses: id === 'acme' ? [{ subdomain: 'acme' }, { subdomain: 'shop' }] : undefined,
       public: { name, color },
-      // Shop stays on its own host and shares Acme's canonical origin.
+      // Shop shares Acme’s canonical origin. See server/middleware/primary.ts for redirects.
       site: { name },
       private: { plan: plans[id] },
     })),
-    // Never a tenant: admin.localhost gets only pages and routes with no scope.
+    // Never a tenant: admin.localhost gets unscoped routes and explicit any resets.
     reservedSubdomains: ['admin'],
     ignorePaths: ['/healthz'],
   },

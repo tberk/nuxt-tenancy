@@ -1,3 +1,3 @@
 <template>
-  <p>Settings help, opened to every host again by a route rule with <code>'any'</code>.</p>
+  <p>Settings help, opened to every admitted host again by a route rule with <code>'any'</code>.</p>
 </template>

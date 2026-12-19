@@ -7,77 +7,33 @@
 [![License][license-src]][license-href]
 [![Nuxt][nuxt-src]][nuxt-href]
 
-Request-level multi-tenancy for Nuxt 4.7.1+: resolve a tenant once per request and use it on the server, in the app, in routing, in caching and in API calls.
+Serve multiple customers from one Nuxt 4 app. Resolve `acme.example.com` and `acme.io` to the same tenant, keep Globex separate and serve a public site at `example.com`. All hosts share one route tree and one fixed `app.baseURL`.
 
-- [📖 Documentation](https://nuxt-tenancy.tberk.com)
-- [✨ Release notes](https://github.com/tberk/nuxt-tenancy/releases)
+[Documentation](https://nuxt-tenancy.tberk.com) · [Playground](./playground/) · [Release notes](https://github.com/tberk/nuxt-tenancy/releases)
 
 > [!NOTE]
-> Before 1.0, a minor release may change the API. The [upgrading guide](https://nuxt-tenancy.tberk.com/getting-started/upgrading) says what each one asks of your app.
-
-## Features
-
-- 🔌 &nbsp;**Host-based tenant resolution**: ordered exact domains and subdomains, explicit wildcard mode and [your own lookup](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) (a database or API), after host normalisation
-- 🧩 &nbsp;**Unified tenant context**: `getTenant(event)` and `requireTenant(event)` on the server, `useTenant()` and `useRequiredTenant()` in the app, with [server-only tenant data](https://nuxt-tenancy.tberk.com/guide/tenant-data) kept out of the page
-- 🛡 &nbsp;**Host validation**: one immutable snapshot per participating event (tenant, apex, reserved or unknown) with excluded paths such as health checks
-- 🚦 &nbsp;**[Route scoping](https://nuxt-tenancy.tberk.com/guide/route-scoping)**: `definePageMeta({ tenancy })` and a `tenancy` route rule serve a page or a server route only to tenants or only on the apex, and answer the other side with a 404
-- 🪝 &nbsp;**[Tenant lifecycle](https://nuxt-tenancy.tberk.com/guide/tenant-context)**: `tenancy:resolved` hooks to set up services per tenant, and `runWithTenant()` for tasks and queue workers
-- 🔒 &nbsp;**[Cache safety](https://nuxt-tenancy.tberk.com/guide/caching)**: route caches partitioned by owner and host, plus tenant-scoped storage and cached functions
-- 🔁 &nbsp;**[Internal calls](https://nuxt-tenancy.tberk.com/guide/internal-calls)**: `tenantFetch(event, path)` pins an in-process API GET to the caller’s immutable tenant snapshot
-- 🔍 &nbsp;**[Optional Nuxt Site Config](https://nuxt-tenancy.tberk.com/guide/site-config)** for per-tenant canonical URLs, public metadata and indexing opt-outs. With [Nuxt Sitemap](https://nuxt-tenancy.tberk.com/guide/site-config#caching-sitemaps), set `sitemap.cacheMaxAgeSeconds: false` and keep XML routes dynamic and uncached. With i18n, also set `sitemap.autoI18n: false`
-- 💻 &nbsp;**[Local development](https://nuxt-tenancy.tberk.com/guide/local-development)**: in `nuxt dev`, open a custom domain or a looked-up tenant on `localhost`, with no hosts-file edits
-- 🧭 &nbsp;**[Nuxt DevTools](https://nuxt-tenancy.tberk.com/guide/devtools)**: a Tenancy tab in DevTools v4 shows how the page and each recent request resolved, which scope let them through, and switches tenant in one click
-- 🧪 &nbsp;**[Test helpers](https://nuxt-tenancy.tberk.com/guide/testing)**: request the test server under a tenant's host, open a tenant's pages in a browser test, and give components a tenant with `mockTenant()`
-- 🚀 &nbsp;CI tests Nuxt 4 on both Nitro v2 and Nitro v3
-
-Data isolation, authentication, proxies, theming and @nuxtjs/i18n stay in your app, and the [recipes](https://nuxt-tenancy.tberk.com/recipes/data-isolation) show how to build them on the tenant. Billing and tenant onboarding are out of scope.
+> These examples target the **0.7 preview**. Before 1.0, minor releases can change the API. Until 0.7 is on npm, [run the playground from this checkout](./CONTRIBUTING.md#setup).
 
 ## Quick start
 
-```bash
-npx nuxt module add nuxt-tenancy
-```
+In a Nuxt 4 app (4.7.1 or later), install the [local build](https://nuxt-tenancy.tberk.com/getting-started/installation) or run `npm install nuxt-tenancy@0.7` once published. Merge these settings into your app.
 
 ```ts
+// nuxt.config.ts
 export default defineNuxtConfig({
   modules: ['nuxt-tenancy'],
   tenancy: {
-    rootDomains: ['example.com', 'localhost'],
+    rootDomains: ['localhost'],
     tenants: ['acme', 'globex'],
+  },
+  routeRules: {
+    '/api/tenant': { tenancy: 'tenant' },
   },
 })
 ```
 
-`acme.example.com` is now the tenant `acme`, and `example.com` the apex, with no tenant. In development, open `http://acme.localhost:3000`. Roots alone accept no tenants. To open every eligible label, omit `tenants` and set `wildcardSubdomains: true`.
-
-All hosts use one Nuxt route tree and one fixed `app.baseURL`. Keep workspace parameters and locale prefixes in your routes. To move from the 0.6 path resolver, [give each tenant a host](https://nuxt-tenancy.tberk.com/guide/resolving-tenants#routes-and-the-app-base).
-
-Use `definePageMeta({ tenancy: 'tenant' })` for a page or set `tenancy` in `routeRules` in `nuxt.config` for pages, JSON payloads and APIs. On dynamic requests, host policy and route rules run before application server middleware and Nitro route cache reads. A denial returns a plain `404 Not Found` with `Cache-Control: no-store`. Page meta runs later and uses Nuxt’s error page.
-
-SSR hydrates only the public tenant and host outcome. [Nitro-backed SPAs and shared prerenders](https://nuxt-tenancy.tberk.com/guide/app#pages-without-server-rendering) use one uncached bootstrap request. Switch tenants with a full document navigation. Excluded pages stay tenant-independent.
-
-Keep scoped routes dynamic. The build rejects inline tenancy in `defineRouteRules` and scoped prerenders, including crawled pages.
-
-Keep the same case-sensitive ID when adding a domain. For example, replace the list above with this one to make `acme.io` primary and keep serving Acme under both roots.
-
-```ts
-tenants: [{ id: 'acme', addresses: [{ domain: 'acme.io' }, { subdomain: 'acme' }] }, 'globex'],
-```
-
-Aliases serve requests directly. Build links synchronously with `getTenantUrl('acme', { event, path: '/catalog' })`. For [app-owned redirects](https://nuxt-tenancy.tberk.com/guide/links-and-redirects), select eligible documents in server middleware and call `await getVerifiedPrimaryUrl(event, { path: '/catalog' })`.
-
-On a tenant request, `getTenancy(event)` exposes the matched `address`, its `source` and whether the host is primary. See [moving from 0.6](https://nuxt-tenancy.tberk.com/getting-started/configuration#moving-from-06) for removed options and the new `reserved` state.
-
-```ts
-// server/api/projects.ts
-export default defineEventHandler((event) => {
-  const tenant = requireTenant(event) // 404 when there is no tenant
-  return listProjects(tenant.id)
-})
-```
-
 ```vue
-<!-- app.vue -->
+<!-- app/app.vue -->
 <script setup lang="ts">
 const tenant = useTenant()
 </script>
@@ -87,18 +43,66 @@ const tenant = useTenant()
 </template>
 ```
 
-For database tenants, add a resolver in `server/tenancy.ts`. Query by the normalized host and return `null` for a miss. Keep each tenant’s ID and all its addresses in one source.
+```ts
+// server/api/tenant.get.ts
+export default defineEventHandler((event) => {
+  const tenant = requireTenant(event)
+  return { id: tenant.id }
+})
+```
+
+Run `npx nuxt dev` and open these hosts on the port Nuxt prints.
+
+| Host | Home page | `/api/tenant` |
+| --- | --- | --- |
+| `acme.localhost` | Hello, acme | `{"id":"acme"}` |
+| `globex.localhost` | Hello, globex | `{"id":"globex"}` |
+| `localhost` (the apex) | Welcome | 404 |
+| `missing.localhost` | 404 | 404 |
+
+The [route rule](https://nuxt-tenancy.tberk.com/guide/route-scoping) checks the host before application server middleware and Nitro route cache reads. A page can also use `definePageMeta({ tenancy: 'tenant' })`. Protect its API separately.
+
+**A tenant match identifies the customer.** For private data, [authenticate the visitor](https://nuxt-tenancy.tberk.com/recipes/authentication), check their membership and permissions for `tenant.id`, and [filter reads and writes](https://nuxt-tenancy.tberk.com/recipes/data-isolation) by that ID on the server. Keep personalized responses uncached.
+
+## Choose where hosts live
+
+### Fixed tenants
+
+Keep a small directory in [configuration](https://nuxt-tenancy.tberk.com/getting-started/configuration). Replace `localhost` with your deployment root. Roots alone create no tenants. To add a custom domain and keep the original subdomain, replace the `tenants` list with the following.
 
 ```ts
+tenants: [
+  { id: 'acme', addresses: [{ domain: 'acme.io' }, { subdomain: 'acme' }] },
+  'globex',
+],
+```
+
+### Customer-managed domains
+
+Use a [lookup resolver](https://nuxt-tenancy.tberk.com/guide/lookup-resolver) when customers can add domains. Put all addresses for a given ID in one place. For example, keep Globex in config and move Acme and both its hosts to your database. Implement the query below against active, verified domains.
+
+```ts
+// server/tenancy.ts
 export default defineTenantResolver(async ({ host }) => {
   const org = await findActiveOrganizationByVerifiedHost(host)
   return org ? { id: org.id, primary: { domain: org.primaryHostname } } : null
 })
 ```
 
-Each lookup runs independently by default. If a stale answer is acceptable, [opt into local caching](https://nuxt-tenancy.tberk.com/guide/lookup-resolver#caching) with `defineTenantResolver({ resolve, cache: {} })`. Concurrent lookups for the same host then share one call.
+## Links and redirects
 
-Read the [documentation](https://nuxt-tenancy.tberk.com) for custom domains, database lookups, proxies, caching and the full API.
+The first configured address or a lookup’s `primary` supplies the preferred host. Aliases serve pages and APIs directly. Build links synchronously with `getTenantUrl(tenant, { event, path: '/catalog' })` and handle a `null` result. For [redirects](https://nuxt-tenancy.tberk.com/guide/links-and-redirects), choose eligible documents in server middleware and verify the destination with `getVerifiedPrimaryUrl`. Follow the [domain change checklist](https://nuxt-tenancy.tberk.com/guide/caching#changing-domains) before reassigning a host.
+
+## Working with tenants
+
+- Read a frozen snapshot with `getTenant(event)` or `requireTenant(event)`. Only the ID and [public data](https://nuxt-tenancy.tberk.com/guide/tenant-data) reach `useTenant()`. Inspect host, source and primary status with `useTenancy()`.
+- Each request resolves independently by default. [Pin an internal API GET](https://nuxt-tenancy.tberk.com/guide/internal-calls) with `tenantFetch`, set up services in [hooks](https://nuxt-tenancy.tberk.com/guide/tenant-context) and run jobs with `runWithTenant`.
+- Try custom domains on localhost in [Nuxt DevTools](https://nuxt-tenancy.tberk.com/guide/devtools) and [test with two tenants](https://nuxt-tenancy.tberk.com/guide/testing).
+- Check [proxy trust](https://nuxt-tenancy.tberk.com/guide/proxies) and [Site Config and Sitemap requirements](https://nuxt-tenancy.tberk.com/guide/site-config) before deploying.
+
+## Runtime support
+
+On Node, CI tests Nuxt 4.7.1 with Nitro 2.14.0 and 3.0.261211-rc. Both support SSR, Nitro-backed SPAs and blocking [route caching](https://nuxt-tenancy.tberk.com/guide/caching) for public responses. Numeric `swr` requires Nitro v2. Only tenant-independent pages can be prerendered. See the [support matrix](https://nuxt-tenancy.tberk.com/getting-started/introduction#requirements) for deployment limits.
 
 ## Contributing
 
