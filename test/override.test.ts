@@ -88,6 +88,17 @@ describe('development override', async () => {
       expect(res.headers.location).toBeUndefined()
     })
 
+    it('rejects normalized double slashes before setting or clearing the cookie', async () => {
+      for (const [host, target] of [['acme.localhost', 'globex.test'], ['globex.localhost', 'acme.test']] as const) {
+        for (const query of [`host=${target}&to=/..//evil.com`, 'clear&to=/.//evil.com']) {
+          const res = await fetchWithHost('/__tenancy/override?' + query, host)
+          expect(res.status).toBe(400)
+          expect(res.headers['set-cookie']).toBeUndefined()
+          expect(res.headers.location).toBeUndefined()
+        }
+      }
+    })
+
     it('answers only GET', async () => {
       const res = await fetchWithHost('/__tenancy/override?host=acme.test', 'localhost', { method: 'POST' })
       expect(res.status).toBe(404)

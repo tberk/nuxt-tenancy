@@ -1,7 +1,7 @@
 import { createError, defineEventHandler, deleteCookie, getQuery, sendRedirect, setCookie, useRuntimeConfig } from 'nuxt/server'
 import devOverride from '#nuxt-tenancy/override'
 import { normalizeHost } from '../../shared/host'
-import { getReturnPath, OVERRIDE_COOKIE, parseOverride, serializeOverride } from '../../shared/override'
+import { getReturnPath, OVERRIDE_COOKIE, overrideBase, parseOverride, serializeOverride } from '../../shared/override'
 import type { TenancyOverride } from '../../shared/override'
 import { getOptions } from '../options'
 import { readRequestHost } from '../resolver'
@@ -28,18 +28,23 @@ export interface OverrideResponse {
 export default defineEventHandler((event) => {
   event.res.headers.set('cache-control', 'no-store')
   const query = getQuery(event) as Record<string, unknown>
-  const base = useRuntimeConfig().app.baseURL || '/'
 
   if (query.clear === undefined && query.host === undefined && query.header === undefined) {
     const response: OverrideResponse = { override: devOverride!.read(event), host: normalizeHost(readRequestHost(event, getOptions())) }
     return response
   }
 
+  const configured = useRuntimeConfig().app.baseURL || '/'
+  const base = overrideBase(configured)
   const to = query.to === undefined ? base : getReturnPath(query.to, base)
   if (!to)
     throw invalid(`"to" must be a path under the app base "${base}".`)
 
   if (query.clear !== undefined) {
+    // Earlier versions used the configured path verbatim. Clear both so
+    // an old session cookie cannot restore the simulation.
+    if (configured !== base)
+      deleteCookie(event, OVERRIDE_COOKIE, { path: configured })
     deleteCookie(event, OVERRIDE_COOKIE, { path: base })
     return sendRedirect(event, to, 302)
   }

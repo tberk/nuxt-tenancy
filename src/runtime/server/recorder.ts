@@ -99,27 +99,57 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   // Oldest first. A request stays the same object once it is kept, so what
   // the app reports while it renders the page still lands on it.
   const requests: DevtoolsRequest[] = []
-  // Log IDs count completions. A slow earlier lookup must not displace
-  // a later observation when the host changes hands.
-  const arrivals = new WeakMap<DevtoolsRequest, number>()
+  // The log evicts by completion, but Tenants follows arrival order. Keep
+  // the latest arrival number while an older lookup could still finish.
+  const observations = new Map<string, { pending: number, arrival: number, latest?: DevtoolsRequest }>()
   let sequence = 0
   let total = 0
 
-  function keep(request: DevtoolsRequest): void {
-    request.id = ++total
-    requests.push(request)
-    if (requests.length > limit)
-      requests.splice(0, requests.length - limit)
+  function evict(request: DevtoolsRequest) {
+    const target = request.simulatedHost ?? request.host
+    if (!target)
+      return
+    const observation = observations.get(target)
+    if (observation?.latest !== request)
+      return
+    observation.latest = undefined
+    if (!observation.pending)
+      observations.delete(target)
   }
 
   function start({ method, path, host, pinned, simulatedHost }: RecordedRequest): RequestRecording {
     const started = elapsed()
     const request: DevtoolsRequest = { id: 0, time: now(), method, path, tenancy: null, host, steps: [], duration: 0, scopes: [], outcome: 'served' }
-    arrivals.set(request, ++sequence)
+    const arrival = ++sequence
+    const target = pinned ? null : simulatedHost ?? host
+    if (target) {
+      const observation = observations.get(target) ?? { pending: 0, arrival: 0 }
+      observation.pending++
+      observations.set(target, observation)
+    }
     if (pinned)
       request.pinned = true
     if (simulatedHost)
       request.simulatedHost = simulatedHost
+
+    function keep() {
+      request.id = ++total
+      request.duration = round(elapsed() - started)
+      requests.push(request)
+      if (target) {
+        const observation = observations.get(target)!
+        observation.pending--
+        if (arrival > observation.arrival) {
+          // A miss or failure supersedes a previous owner too.
+          observation.arrival = arrival
+          observation.latest = request.tenancy?.state === 'tenant' ? request : undefined
+        }
+        if (!observation.pending && !observation.latest)
+          observations.delete(target)
+      }
+      if (requests.length > limit)
+        evict(requests.shift()!)
+    }
 
     return {
       step(resolver, tenantId) {
@@ -151,13 +181,11 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       },
       resolved(tenancy) {
         request.tenancy = tenancy
-        request.duration = round(elapsed() - started)
-        keep(request)
+        keep()
       },
       failed() {
-        request.duration = round(elapsed() - started)
         request.outcome = 'error'
-        keep(request)
+        keep()
       },
       rule(scope, tenancy) {
         if (scope === undefined || scope === null)
@@ -201,17 +229,11 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
     start,
     list: () => ({ recorderId, requests: requests.toReversed(), total, limit }),
     tenants() {
-      const seen = new Set<string>()
       const tenants: DevtoolsSeenTenant[] = []
-      for (const request of requests.toSorted((a, b) => arrivals.get(b)! - arrivals.get(a)!)) {
-        const { tenancy } = request
-        const host = tenancy?.host ?? request.simulatedHost ?? request.host
-        if (!host || request.pinned || seen.has(host))
-          continue
-        // A miss or failure also supersedes a previously observed tenant.
-        seen.add(host)
+      for (const { latest } of [...observations.values()].sort((a, b) => b.arrival - a.arrival)) {
+        const tenancy = latest?.tenancy
         if (tenancy?.state === 'tenant')
-          tenants.push({ tenantId: tenancy.tenantId, source: tenancy.source, host })
+          tenants.push({ tenantId: tenancy.tenantId, source: tenancy.source, host: tenancy.host })
       }
       return tenants
     },

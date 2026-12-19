@@ -87,8 +87,13 @@ describe('the built package', () => {
     expect(page).toMatch(/src="\.\/assets\//)
   })
 
-  describe('the installed DevTools tab under an app base', async () => {
+  describe.each([
+    { baseURL: '/app', dev: true },
+    { baseURL: '/app/', dev: true },
+    { baseURL: '/app/', dev: false },
+  ])('the installed module function under $baseURL with dev=$dev', async ({ baseURL, dev }) => {
     const rootDir = `${tmp}devtools-installed`
+    const switches = [['globex', 'acme'], ['acme', 'globex']] as const
     beforeAll(async () => {
       await rm(rootDir, { recursive: true, force: true })
       const installed = `${rootDir}/node_modules/nuxt-tenancy`
@@ -99,10 +104,14 @@ describe('the built package', () => {
       await writeFile(`${rootDir}/nuxt.config.ts`, `
         import tenancy from 'nuxt-tenancy'
         export default defineNuxtConfig({
-          app: { baseURL: '/app/' },
+          app: { baseURL: '${baseURL}' },
           modules: [tenancy],
           devtools: { enabled: true, disableAuthorization: true },
-          tenancy: { rootDomains: ['localhost'], tenants: ['acme', 'globex'] },
+          routeRules: { '/__tenancy/**': { headers: { 'Cache-Control': 'public, max-age=60' } } },
+          tenancy: {
+            rootDomains: ['localhost'], tenants: ['acme', 'globex'],
+            ignorePaths: ['/__tenancy/override', '/__tenancy/requests', '/__tenancy/tenants'],
+          },
           compatibilityDate: 'latest',
         })
       `)
@@ -114,7 +123,54 @@ describe('the built package', () => {
       `)
     })
     afterAll(() => rm(rootDir, { recursive: true, force: true }))
-    await setup({ rootDir, dev: true, env: { TEST: '', VITEST: '', NODE_ENV: 'development' } })
+    await setup({ rootDir, dev, env: dev ? { TEST: '', VITEST: '', NODE_ENV: 'development' } : {} })
+
+    if (!dev) {
+      it('bundles server aliases in production and ignores forged simulation cookies', async () => {
+        for (const [real, simulated] of switches) {
+          const host = real + '.localhost'
+          const headers = { cookie: 'nuxt-tenancy-override=host%3D' + simulated + '.localhost' }
+          const page = await fetchWithHost('/app/', host, { headers })
+          expect(page.status).toBe(200)
+          expect(page.body).toContain(`<p>${real}</p>`)
+          const bootstrap = await fetchWithHost('/app/__tenancy', host, { headers })
+          expect(JSON.parse(bootstrap.body).tenancy.tenantId).toBe(real)
+        }
+      })
+      return
+    }
+
+    it('protects the development endpoints even when excluded from resolution', async () => {
+      for (const host of ['globex.localhost', 'acme.localhost']) {
+        for (const endpoint of ['override', 'tenants', 'requests']) {
+          const res = await fetchWithHost('/app/__tenancy/' + endpoint, host)
+          expect(res.status).toBe(200)
+          expect(res.headers['cache-control']).toBe('no-store')
+        }
+      }
+    })
+
+    it('sets and clears the simulation at the same base as the default destination', async () => {
+      for (const [real, simulated] of switches) {
+        const host = real + '.localhost'
+        const change = await fetchWithHost('/app/__tenancy/override?host=' + simulated + '.localhost', host)
+        expect(change.status).toBe(302)
+        expect(change.headers.location).toBe('/app/')
+        expect(change.headers['cache-control']).toBe('no-store')
+        const cookie = change.headers['set-cookie']!.find(value => value.includes('Path=/app/'))!
+        expect(cookie).toContain('host%3D' + simulated + '.localhost')
+        const headers = { cookie: cookie.split(';')[0]! }
+        expect((await fetchWithHost('/app/', host, { headers })).body).toContain(`<p>${simulated}</p>`)
+        const clear = await fetchWithHost('/app/__tenancy/override/?clear', host, { headers })
+        expect(clear.status).toBe(302)
+        expect(clear.headers.location).toBe('/app/')
+        expect(clear.headers['cache-control']).toBe('no-store')
+        expect(clear.headers['set-cookie']).toContain('nuxt-tenancy-override=; Max-Age=0; Path=/app/')
+        if (baseURL === '/app')
+          expect(clear.headers['set-cookie']).toContain('nuxt-tenancy-override=; Max-Age=0; Path=/app')
+        expect((await fetchWithHost('/app/', host)).body).toContain(`<p>${real}</p>`)
+      }
+    })
 
     it('bundles server aliases, serves the built client and keeps simulation under the base', async () => {
       const host = 'globex.localhost'
