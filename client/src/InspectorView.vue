@@ -82,7 +82,7 @@ const data = computed(() => getPublicRows(props.snapshot))
           v-else
           class="empty"
         >
-          Nothing to show until the host is resolved.
+          {{ state.kind === 'pending' ? 'Nothing to show until the host is resolved.' : 'No host resolution is available for this page.' }}
         </p>
       </section>
 
@@ -195,14 +195,14 @@ const data = computed(() => getPublicRows(props.snapshot))
             The tenant has no public data.
           </p>
           <p class="hint">
-            What <code>useTenant().public</code> returns. The tenant's other fields stay on the server and are not shown here.
+            From <code>useTenant().value?.public</code>. Private fields stay on the server.
           </p>
         </template>
         <p
           v-else
           class="empty"
         >
-          This page has no tenant.
+          {{ snapshot.bootstrap === 'resolved' ? 'This page has no tenant.' : 'No public snapshot is available.' }}
         </p>
       </section>
     </div>

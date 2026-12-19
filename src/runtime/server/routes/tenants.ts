@@ -1,10 +1,9 @@
-import { defineEventHandler, getCookie, useRuntimeConfig } from 'nuxt/server'
+import { defineEventHandler, useRuntimeConfig } from 'nuxt/server'
 import devOverride from '#nuxt-tenancy/override'
 import recorder from '#nuxt-tenancy/recorder'
 import { DEVTOOLS_VERSION } from '../../shared/devtools'
 import type { DevtoolsTenantsResponse } from '../../shared/devtools'
 import { normalizeHost } from '../../shared/host'
-import { deserializeOverride, OVERRIDE_COOKIE } from '../../shared/override'
 import { getOptions } from '../options'
 import { readRequestHost } from '../resolver'
 
@@ -23,16 +22,6 @@ export default defineEventHandler((event): DevtoolsTenantsResponse => {
   const options = getOptions()
   const tenants = options.tenants?.map(({ id, addresses }) => ({ id, addresses })) ?? null
 
-  let current: DevtoolsTenantsResponse['override']['current'] = null
-  if (devOverride) {
-    try {
-      current = deserializeOverride(getCookie(event, OVERRIDE_COOKIE))
-    }
-    catch {
-      // A malformed cookie header carries no override.
-    }
-  }
-
   const base = useRuntimeConfig().app.baseURL || '/'
   return {
     version: DEVTOOLS_VERSION,
@@ -45,6 +34,6 @@ export default defineEventHandler((event): DevtoolsTenantsResponse => {
     },
     tenants,
     seen: recorder!.tenants().filter(tenant => !options.index.byId.has(tenant.tenantId)),
-    override: { enabled: devOverride !== null, current },
+    override: { enabled: devOverride !== null, current: devOverride?.read(event) ?? null },
   }
 })

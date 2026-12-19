@@ -15,6 +15,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
+        define: { 'import.meta.dev': true },
         test: {
           name: 'unit',
           include: ['test/unit/**/*.test.ts'],

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { describeSwitcher, getTenantsURL, isLocalHost, joinTargetPath, loadTenants, openFreeHost, pickRootDomain } from '../../client/src/switcher'
+import { describeSwitcher, getTenantsURL, isLocalHost, joinTargetPath, loadTenants, openFreeHost } from '../../client/src/switcher'
 import type { AppLocation, SwitchModel } from '../../client/src/switcher'
 import type { DevtoolsSnapshot, DevtoolsTenantsResponse } from '../../src/runtime/shared/devtools'
 import type { Tenancy } from '../../src/runtime/shared/types'
@@ -8,7 +8,7 @@ const location: AppLocation = { protocol: 'http:', hostname: 'acme.localhost', p
 
 function response(rest: Partial<DevtoolsTenantsResponse> = {}): DevtoolsTenantsResponse {
   return {
-    version: 7,
+    version: 8,
     baseURL: '/',
     host: 'acme.localhost',
     options: { rootDomains: ['localhost'], apexSubdomains: ['www'], reservedSubdomains: ['admin'] },
@@ -56,28 +56,10 @@ describe('joinTargetPath', () => {
   })
 })
 
-describe('pickRootDomain', () => {
-  it('takes the root domain the page is on, when it is on this machine', () => {
-    expect(pickRootDomain(['app.localhost', 'localhost'], 'acme.app.localhost')).toBe('app.localhost')
-    expect(pickRootDomain(['example.com', 'localhost'], 'acme.localhost')).toBe('localhost')
-  })
-
-  it('takes the first on this machine when the page is on another', () => {
-    expect(pickRootDomain(['example.com', 'localhost'], 'acme.io')).toBe('localhost')
-  })
-
-  it('takes the page\'s own when none is on this machine, as a page opened through a hosts file is', () => {
-    expect(pickRootDomain(['example.com'], 'example.com')).toBe('example.com')
-    expect(pickRootDomain(['example.com', 'example.org'], 'acme.example.org')).toBe('example.org')
-    expect(pickRootDomain(['example.com'], 'acme.io')).toBe('example.com')
-    expect(pickRootDomain([], 'acme.io')).toBeNull()
-  })
-})
-
 describe('describeSwitcher', () => {
   it('lists the apex, the tenants, then the tenants the dev server saw', () => {
     const model = describeSwitcher({ data: response(), location, snapshot: snapshot() })
-    expect(model.rows.map(row => [row.id, row.source])).toEqual([[null, 'apex'], ['acme', 'tenants'], ['globex', 'tenants'], ['hooli', 'seen']])
+    expect(model.rows.map(row => [row.id, row.source])).toEqual([[null, 'apex'], ['acme', 'tenants'], ['globex', 'tenants'], [null, 'reserved'], ['hooli', 'seen']])
   })
 
   it('links each host of this machine through its override endpoint, which clears an override left there', () => {
@@ -85,7 +67,10 @@ describe('describeSwitcher', () => {
     expect(ways(model, 'globex')).toEqual([
       ['globex.localhost', 'link', 'http://globex.localhost:3000/__tenancy/override?clear&to=%2Fdashboard'],
     ])
-    expect(ways(model, null)).toEqual([['localhost', 'link', 'http://localhost:3000/__tenancy/override?clear&to=%2Fdashboard']])
+    expect(ways(model, null)).toEqual([
+      ['localhost', 'link', 'http://localhost:3000/__tenancy/override?clear&to=%2Fdashboard'],
+      ['www.localhost', 'link', 'http://www.localhost:3000/__tenancy/override?clear&to=%2Fdashboard'],
+    ])
     expect(ways(model, 'hooli')).toEqual([['hooli.localhost', 'link', 'http://hooli.localhost:3000/__tenancy/override?clear&to=%2Fdashboard']])
   })
 
@@ -101,6 +86,27 @@ describe('describeSwitcher', () => {
       ['acme.io', null, null],
     ])
     expect(model.overrideEnabled).toBe(false)
+  })
+
+  it('expands primary and alias labels under every root and respects exact ownership of the bare root', () => {
+    const data = response({
+      options: { ...response().options, rootDomains: ['localhost', 'example.com'] },
+      tenants: [
+        { id: 'Org_1', addresses: [{ subdomain: 'shop' }, { subdomain: 'old' }, { domain: 'other.test' }] },
+        { id: 'Org_2', addresses: [{ domain: 'example.com' }] },
+      ],
+    })
+    const model = describeSwitcher({ data, location, snapshot: snapshot({
+      ...acme, tenantId: 'Org_1', host: 'shop.example.com', rootDomain: 'example.com', subdomain: 'shop',
+      address: { subdomain: 'shop' }, overridden: { host: location.hostname },
+    }) })
+    expect(model.rows[1]!.ways.map(way => [way.label, way.role, way.current])).toEqual([
+      ['shop.localhost', 'primary', false], ['shop.example.com', 'primary', true],
+      ['old.localhost', 'alias', false], ['old.example.com', 'alias', false], ['other.test', 'alias', false],
+    ])
+    expect(ways(model, null)?.map(way => way[0])).toEqual(['localhost', 'www.localhost', 'www.example.com'])
+    expect(ways(model, 'Org_2')?.[0]?.[0]).toBe('example.com')
+    expect(model.rows.find(item => item.source === 'reserved')?.ways.map(way => way.label)).toEqual(['admin.localhost', 'admin.example.com'])
   })
 
   it('uses the declared labels and omits the implicit ID when replaced', () => {

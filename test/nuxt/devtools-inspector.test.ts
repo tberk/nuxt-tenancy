@@ -91,7 +91,7 @@ describe('the inspector', () => {
       state: { ...acme.state!, tenancy: { state: 'tenant', tenantId: 'umbrella', host: 'umbrella.test', source: 'lookup', address: { domain: 'umbrella.test' }, isPrimary: true, overridden: { host: 'localhost' } } },
     }
     const wrapper = mount(InspectorView, { props: { snapshot } })
-    expect(wrapper.get('[data-testid="override"]').text()).toContain('the request was made to localhost')
+    expect(wrapper.get('[data-testid="override"]').text()).toContain('on localhost')
     expect(wrapper.get(row('overridden')).text()).toBe('localhost')
     expect(mount(InspectorView, { props: { snapshot: acme } }).find('[data-testid="override"]').exists()).toBe(false)
   })

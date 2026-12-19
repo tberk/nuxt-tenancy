@@ -223,6 +223,23 @@ describe('the recorder of the Requests view', () => {
       ])
     })
 
+    it('uses the newest independent request per host across reassignment, failure and removal', () => {
+      const { recorder } = setup()
+      const host = 'shop.test'
+      const owner = (tenantId: string): Tenancy => ({ state: 'tenant', tenantId, host, source: 'lookup', address: { domain: host }, isPrimary: true })
+      const slow = recorder.start(request('/', host))
+      recorder.start(request('/', host)).resolved(owner('globex'))
+      slow.resolved(owner('acme'))
+      recorder.start({ ...request('/', host), pinned: true }).resolved(owner('acme'))
+      expect(recorder.tenants()).toEqual([{ tenantId: 'globex', host, source: 'lookup' }])
+      recorder.start({ ...request('/', 'localhost'), simulatedHost: host }).failed()
+      expect(recorder.tenants()).toEqual([])
+      recorder.start(request('/', host)).resolved(owner('acme'))
+      recorder.start(request('/', host)).resolved({ ...unknown(), host })
+      expect(recorder.tenants()).toEqual([])
+      expect(recorder.list().requests).toHaveLength(6)
+    })
+
     it('leaves out the apex, unknown hosts, failed resolutions and dropped requests', () => {
       const { recorder } = setup(2)
       recorder.start(request('/a')).resolved(acme())

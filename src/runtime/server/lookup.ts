@@ -227,20 +227,23 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
       const entry = read(key)
       if (entry) {
         lookups.memory++
-        report?.('memory')
+        if (import.meta.dev)
+          report?.('memory')
         return Promise.resolve(entry.value)
       }
 
       const shared = pending.get(key)
       if (shared) {
         lookups.shared++
-        report?.('shared')
+        if (import.meta.dev)
+          report?.('shared')
         return shared
       }
     }
     if (enabled && active >= cache.maxPending) {
       lookups.rejected++
-      report?.('rejected')
+      if (import.meta.dev)
+        report?.('rejected')
       return Promise.reject(new Error('[nuxt-tenancy] Tenant lookup concurrency limit reached. Check cache.maxPending.'))
     }
 
@@ -268,7 +271,8 @@ export function createTenantLookup(input: unknown, options: TenantLookupOptions 
     })
     if (reuse)
       pending.set(key, current)
-    report?.('resolver')
+    if (import.meta.dev)
+      report?.('resolver')
     return current
   }
 

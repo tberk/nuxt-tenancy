@@ -116,7 +116,7 @@ export function describeOverride(snapshot: DevtoolsSnapshot): string | null {
   const tenancy = snapshot.state?.tenancy
   if (!tenancy?.overridden)
     return null
-  return `Development override: the request was made to ${tenancy.overridden.host ?? 'a malformed host'} and resolved as shown here.`
+  return `The development override simulates ${tenancy.host} on ${tenancy.overridden.host}.`
 }
 
 /** The resolution, field by field. Empty while the host is not resolved. */
@@ -204,8 +204,14 @@ export function describeRoute(snapshot: DevtoolsSnapshot): RouteSummary {
 
   let verdict: Pick<RouteSummary, 'kind' | 'tone' | 'label' | 'text'>
   const excluding = route.scopes.filter(scope => scope.inScope === false)
-  if (!route.scopes.length) {
-    verdict = { kind: 'open', tone: 'ok', label: 'No scope', text: 'No source sets a scope, so every host gets this route.' }
+  if (snapshot.bootstrap === 'failed') {
+    verdict = { kind: 'unchecked', tone: 'bad', label: 'Not checked', text: 'Bootstrap failed before the app could check this route.' }
+  }
+  else if (snapshot.bootstrap === 'skipped') {
+    verdict = { kind: 'unchecked', tone: 'muted', label: 'Skipped', text: 'Excluded routes have no tenant context. Only public pages can render here.' }
+  }
+  else if (!route.scopes.length) {
+    verdict = { kind: 'open', tone: 'ok', label: 'No scope', text: 'Neither a route rule nor page meta restricts this route.' }
   }
   else if (!tenancy) {
     verdict = { kind: 'unchecked', tone: 'muted', label: 'Not checked', text: 'The scopes are checked once the host is resolved.' }

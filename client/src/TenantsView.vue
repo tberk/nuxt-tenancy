@@ -29,7 +29,8 @@ const PROBLEMS: Record<TenantsProblem, string> = {
 }
 
 const SOURCES: Record<SwitchRow['source'], string> = {
-  apex: 'rootDomains',
+  apex: 'roots and apex aliases',
+  reserved: 'reservedSubdomains',
   tenants: 'tenants',
   seen: 'seen by the dev server',
 }
@@ -152,10 +153,10 @@ function describeWay(way: Way): string {
           data-testid="tenants-path"
         >
           <template v-if="model.keepsPath">
-            Links keep <code>{{ model.path }}</code>.
+            Links keep <code>{{ model.path }}</code> without its query or fragment.
           </template>
           <template v-else>
-            Each link opens the home page: the tab has no page to keep the path of.
+            Without a page snapshot, links open the home page.
           </template>
           <template v-if="!model.overrideEnabled">
             The development override is off, so only hosts of this machine open from here.
@@ -176,7 +177,7 @@ function describeWay(way: Way): string {
               <span
                 v-else
                 class="tenant-apex"
-              >Apex</span>
+              >{{ row.source === 'reserved' ? 'Reserved' : 'Apex' }}</span>
               <span
                 v-if="row.current"
                 class="badge"
@@ -204,6 +205,10 @@ function describeWay(way: Way): string {
                 >
                   <span class="way-label">{{ way.label }}</span>
                   <span
+                    v-if="way.role"
+                    class="tenant-source"
+                  >{{ way.role }}</span>
+                  <span
                     v-if="way.via === 'override'"
                     class="way-via"
                   >override</span>
@@ -216,6 +221,10 @@ function describeWay(way: Way): string {
                   data-via="none"
                 >
                   <span class="way-label">{{ way.label }}</span>
+                  <span
+                    v-if="way.role"
+                    class="tenant-source"
+                  >{{ way.role }}</span>
                   <span class="way-via">unavailable</span>
                 </span>
               </template>
@@ -276,7 +285,10 @@ function describeWay(way: Way): string {
             {{ error }}
           </p>
           <p class="hint">
-            Open any host, including one known only to your lookup. A host of this machine opens by its link; any other opens here, on {{ location.hostname }}, through the development override.
+            Enter a hostname without a scheme or path. The server checks its owner when you open it.
+            <template v-if="model.overrideEnabled">
+              Hosts outside this machine open on {{ location.hostname }} through the development override.
+            </template>
           </p>
         </section>
 
@@ -291,13 +303,19 @@ function describeWay(way: Way): string {
             <div class="row">
               <dt>Link</dt>
               <dd class="none prose">
-                The host itself, on this machine: <code>*.localhost</code> resolves to the loopback address with no hosts-file edits. Its override, if any, is cleared on the way.
+                Open the host directly. <code>*.localhost</code> resolves to this machine.
+                <template v-if="model.overrideEnabled">
+                  Any override on the destination host is cleared.
+                </template>
               </dd>
             </div>
-            <div class="row">
+            <div
+              v-if="model.overrideEnabled"
+              class="row"
+            >
               <dt>Override</dt>
               <dd class="none prose">
-                This host, {{ location.hostname }}, resolved as another host, so custom domains open without DNS. It holds until it is cleared or the browser session ends.
+                Simulate another host on {{ location.hostname }} without changing DNS. Other tabs on this host share the cookie. Reload them after switching.
               </dd>
             </div>
           </dl>

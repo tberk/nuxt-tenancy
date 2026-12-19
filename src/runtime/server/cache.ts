@@ -69,7 +69,7 @@ export function openRouteCache(event: RequestEvent, url: URL | null, options: Re
       scheme: requestProtocol(headers, options, transport),
       authority: getRequestHost(headers, options),
       host: tenancy?.host ?? null,
-      simulated: !!tenancy?.overridden,
+      simulated: import.meta.dev && !!tenancy?.overridden,
       method,
       pathname: url!.pathname,
       search: url!.search,
@@ -91,7 +91,7 @@ export function openRouteCache(event: RequestEvent, url: URL | null, options: Re
         nitro.setRequestHeader(event, name, null)
       select(tenancy.state, tenancy)
       // A simulated host comes from the override cookie.
-      publicVary.set(event.context, devOverride ? [...varies, 'cookie'] : varies)
+      publicVary.set(event.context, import.meta.dev && devOverride ? [...varies, 'cookie'] : varies)
     },
   }
 }

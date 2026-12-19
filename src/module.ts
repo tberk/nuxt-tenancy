@@ -84,6 +84,9 @@ export { default } from ${JSON.stringify(resolver.resolve(`./runtime/server/nitr
           hosts.push(host)
       }
       allowDevHosts(nuxt, hosts)
+      // Nuxt cannot infer the runtime directory from an imported module
+      // function. Bundle both the app and server plugins with their aliases.
+      nuxt.options.build.transpile.push(resolver.resolve('./runtime'))
     }
 
     // Bundle layer resolvers so they can use server aliases and imports.

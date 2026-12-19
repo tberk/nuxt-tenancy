@@ -5,7 +5,7 @@ const tenancy = useTenancy()
 const route = useRoute()
 const base = useRuntimeConfig().app.baseURL.replace(/\/+$/, '')
 
-const clear = computed(() => `${base}/__tenancy/override?clear&to=${encodeURIComponent(base + route.fullPath)}`)
+const clear = computed(() => `${base}/__tenancy/override?clear&to=${encodeURIComponent(base + route.path)}`)
 </script>
 
 <template>

@@ -10,14 +10,6 @@ const base = useRuntimeConfig().app.baseURL.replace(/\/+$/, '')
 // Use a normal link for a fresh document on the new host. Keep the route below the app base.
 const hostLink = (host: string) => `${url.protocol}//${host}${port}${base}${route.path}`
 
-// Hosts that do not resolve on this machine open through the development
-// override, in `nuxt dev` only: the server resolves the simulated host.
-const overrides = [
-  { host: 'umbrella.test', label: 'Umbrella, a custom domain from server/tenancy.ts' },
-  { host: 'nowhere.test', label: 'Unknown host' },
-]
-const overrideLink = (host: string) => `${base}/__tenancy/override?host=${host}&to=${encodeURIComponent(base + route.fullPath)}`
-
 // Theming: the tenant's color as a CSS variable, and its id as an attribute
 // for tenant-specific CSS. Both are on <html>, so the whole page can use them.
 useHead(() => tenant.value
@@ -38,7 +30,9 @@ const pages = [
 <template>
   <main>
     <h1>{{ tenant?.public.name ?? 'nuxt-tenancy playground' }}</h1>
-    <OverrideBanner />
+    <DevOnly>
+      <OverrideBanner />
+    </DevOnly>
     <nav>
       <NuxtLink
         v-for="page in pages"
@@ -76,19 +70,9 @@ const pages = [
       Reload that page to try the redirect to Acme’s primary host.
       <a :href="base + '/api/tenant'">View the tenant and its help link as JSON</a>.
     </p>
-    <h2>Through the development override</h2>
-    <p>
-      An unknown host gets a plain 404. Open <code>{{ base }}/__tenancy/override?clear</code>
-      on the same host to clear the override.
-    </p>
-    <ul>
-      <li
-        v-for="item in overrides"
-        :key="item.host"
-      >
-        <a :href="overrideLink(item.host)">{{ item.label }} ({{ item.host }})</a>
-      </li>
-    </ul>
+    <DevOnly>
+      <OverrideLinks />
+    </DevOnly>
   </main>
 </template>
 

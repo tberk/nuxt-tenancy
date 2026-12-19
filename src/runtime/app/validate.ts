@@ -20,12 +20,17 @@ export function validResponse(value: unknown, hostname: string | null, developme
   if (site !== undefined && (tenancy.state !== 'tenant' || !isPlainObject(site) || Object.keys(site).some(key => key.startsWith('_'))))
     return false
 
-  const { host, rootDomain, subdomain, overridden, state, tenantId } = tenancy
+  const { host, rootDomain, subdomain, state, tenantId } = tenancy
   if (typeof host !== 'string' || normalizeHost(host) !== host)
     return false
-  if (overridden !== undefined && (!development || !isPlainObject(overridden) || !only(overridden, ['host']) || overridden.host !== hostname))
-    return false
-  if (!overridden && host !== hostname)
+  const common = ['state', 'tenantId', 'host', 'rootDomain', 'subdomain']
+  if (import.meta.dev && development && tenancy.overridden !== undefined) {
+    const { overridden } = tenancy
+    if (!isPlainObject(overridden) || !only(overridden, ['host']) || overridden.host !== hostname)
+      return false
+    common.push('overridden')
+  }
+  else if (host !== hostname)
     return false
   if (rootDomain !== undefined && (typeof rootDomain !== 'string' || normalizeHost(rootDomain) !== rootDomain))
     return false
@@ -33,7 +38,6 @@ export function validResponse(value: unknown, hostname: string | null, developme
   if ((match.rootDomain ?? undefined) !== rootDomain || (match.subdomain ?? undefined) !== subdomain)
     return false
 
-  const common = ['state', 'tenantId', 'host', 'rootDomain', 'subdomain', 'overridden']
   if (state !== 'tenant') {
     if (tenant !== null || tenantId !== null)
       return false

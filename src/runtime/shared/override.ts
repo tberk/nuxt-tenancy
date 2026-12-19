@@ -59,10 +59,10 @@ export function deserializeOverride(value: string | null | undefined): TenancyOv
 
 /**
  * Where the endpoint sends the browser once the override is set or cleared:
- * a path of this origin, or `null` for anything else, so the endpoint never
+ * a path under the fixed app base, or `null` for anything else, so the endpoint never
  * redirects to another site.
  */
-export function getReturnPath(value: unknown): string | null {
+export function getReturnPath(value: unknown, base = '/'): string | null {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\'))
     return null
   // Browsers drop tabs and line breaks from a URL, so `/\t/evil.com` would
@@ -72,5 +72,9 @@ export function getReturnPath(value: unknown): string | null {
     if (code < 0x20 || code === 0x7F)
       return null
   }
-  return value
+  // Check again after URL normalization. Dot segments can otherwise
+  // take the browser outside the path covered by the override cookie.
+  const path = URL.parse(value, 'http://localhost')?.pathname
+  const prefix = base.endsWith('/') ? base : base + '/'
+  return path?.startsWith(prefix) ? value : null
 }

@@ -72,10 +72,11 @@ type SnapshotRoute = Pick<RouteLocationNormalized, 'path' | 'meta' | 'matched'>
  */
 export function toSnapshot(state: TenancyState | null, route: SnapshotRoute | undefined, error: unknown, router?: Pick<Router, 'resolve'>, bootstrap: DevtoolsSnapshot['bootstrap'] = state ? 'resolved' : 'pending'): DevtoolsSnapshot {
   const tenancy = state?.tenancy ?? null
+  const tenant = state?.tenant ? { id: state.tenant.id, public: state.tenant.public } : null
   const shown = error ? findErrorRoute(error, router) : route
   return deepFreeze({
     bootstrap,
-    state: state ? JSON.parse(JSON.stringify({ tenant: state.tenant, tenancy: state.tenancy })) as TenancyState : null,
+    state: state ? JSON.parse(JSON.stringify({ tenant, tenancy })) as TenancyState : null,
     route: shown ? toRoute(shown, tenancy) : null,
     error: error ? { status: readStatus(error) } : null,
   })
