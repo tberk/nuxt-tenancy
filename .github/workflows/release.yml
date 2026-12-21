@@ -82,7 +82,7 @@ jobs:
             const notes = readFileSync("CHANGELOG.md", "utf8")
             const section = /\n### ❤️ Contributors\n\n((?:- .*(?:\n|$))+)/
             const entries = notes.match(section)?.[1].trim().split("\n") ?? []
-            if (entries.length && entries.every(entry => /\(\[?@tberk\b/.test(entry)))
+            if (entries.length && entries.every(entry => entry.endsWith(" ([@tberk](https://github.com/tberk))")))
               writeFileSync("CHANGELOG.md", notes.replace(section, "\n"))
           '
 
