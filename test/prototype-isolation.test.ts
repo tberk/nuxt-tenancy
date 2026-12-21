@@ -11,6 +11,7 @@ import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
 import NuxtTenancy from '../src/module'
 import { assertBuild } from './assert-build'
+import { nitroMajor } from './cache-rule'
 import { control, fixture } from './prototype'
 
 // Overlay the probes on a private copy of the admission fixture, which
@@ -425,6 +426,69 @@ for (const trusted of [true, false]) {
     }, 120_000)
   })
 }
+
+describe.runIf(nitroMajor === 2).each([
+  { sensitive: false, uncached: '%2561ccount', cached: '%2570ublic' },
+  { sensitive: true, uncached: 'ACCOUNT', cached: 'PUBLIC' },
+])('Nitro v2 cache opt-outs with sensitive: $sensitive', async ({ sensitive, uncached, cached }) => {
+  await setup({ rootDir: copyFixture(), dev: false, nuxtConfig: { router: { options: { sensitive } } } })
+
+  it('preserves validators and Vary only on the path excluded from the wildcard cache', async () => {
+    await control('reset')
+    const headers = { 'if-none-match': '"prior"', 'if-modified-since': 'Mon, 01 Jan 2024 00:00:00 GMT' }
+    const admitted = ['lookup', 'resolved', 'middleware']
+    const read = (section: string) => fetchWithHost(`/app/zone/${section}/conditional`, shop, { headers })
+    for (const owner of ['acme', 'globex']) {
+      if (owner === 'globex')
+        await control('move')
+
+      // Nuxt matches /zone/** on both paths. Nitro also checks alternate
+      // readings against /zone/account/** before it wraps the handler.
+      const bypass = await read(uncached)
+      expect(bypass.status).toBe(200)
+      expect(await control('trace')).toEqual(admitted)
+      expect(JSON.parse(bypass.body)).toEqual({
+        owner, matched: true, etag: headers['if-none-match'], date: headers['if-modified-since'],
+      })
+      expect(bypass.headers.vary).toBe('Accept')
+
+      // The spelling alone must not disable the parent cache.
+      const fill = await read(cached)
+      expect(fill.status).toBe(200)
+      expect(await control('trace')).toEqual([...admitted, 'key', 'read', 'write'])
+      expect(JSON.parse(fill.body)).toEqual({ owner, matched: true, etag: null, date: null })
+      expect(fill.headers.vary?.toLowerCase().split(/, */)).toContain('host')
+      expect((await read(cached)).body).toBe(fill.body)
+      expect(await control('trace')).toEqual([...admitted, 'key', 'read'])
+    }
+  })
+
+  it('allows conditional HEAD responses only on the excluded path', async () => {
+    await control('reset')
+    for (const section of [uncached, cached]) {
+      const head = (headers: Record<string, string> = {}) =>
+        fetchWithHost(`/app/zone/${section}/conditional`, shop, { method: 'HEAD', headers })
+      const first = await head()
+      expect(first.status).toBe(200)
+      expect(first.headers.etag).toBe('"acme"')
+      expect(first.headers['last-modified']).toBeTruthy()
+
+      // Replay each validator alone so one cannot mask the loss of the other.
+      for (const [name, value] of Object.entries({
+        'if-none-match': first.headers.etag!,
+        'if-modified-since': first.headers['last-modified']!,
+      })) {
+        const response = await head({ [name]: value })
+        expect(response.status, name).toBe(section === uncached ? 304 : 200)
+        expect(response.body).toBe('')
+        if (section === uncached)
+          expect(response.headers.vary).toBe('Accept')
+        else
+          expect(response.headers.vary?.toLowerCase().split(/, */)).toContain('host')
+      }
+    }
+  })
+})
 
 describe('response cache configuration', () => {
   const rootDir = copyFixture()

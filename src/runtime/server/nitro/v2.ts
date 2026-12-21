@@ -2,7 +2,10 @@
 // built, and is not a dependency of this package.
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
-import { defineCachedFunction, getRouteRules, useNitroApp, useStorage } from 'nitropack/runtime'
+import { defineCachedFunction, useNitroApp, useStorage } from 'nitropack/runtime'
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore
+import { getRouteCacheRule } from 'nitropack/runtime/internal/route-rules'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import { handlers } from '#nitro-internal-virtual/server-handlers'
@@ -70,8 +73,9 @@ const runtime: NitroRuntime = {
   },
   requestMethod: event => nodeEvent(event).method,
   headUsesGet: false,
-  // Nitro reads the rules it stored on the event. They can be frozen.
-  cacheRule: event => (getRouteRules as (event: unknown) => { cache?: NitroCacheRule | false })(nodeEvent(event)).cache || undefined,
+  // Use the same decision as Nitro's handler wrapper. A nested cache: false
+  // can still opt out a decoded or case-folded path after the initial match.
+  cacheRule: event => (getRouteCacheRule as (event: unknown) => NitroCacheRule | undefined)(nodeEvent(event)),
   setCacheKey(event, cache, getKey) {
     // Nitro keeps one cached handler per serialized rule and creates it
     // from the first request. Replace only this request's rule.
