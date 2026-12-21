@@ -27,7 +27,7 @@ export function setupSiteConfig(nuxt: Nuxt, major: 2 | 3, reset: string) {
   addServerTemplate({
     filename: '#nuxt-tenancy/site-config',
     getContents: () => enabled
-      ? 'import { updateSiteConfig, getSiteConfig } from "#site-config/server"\nexport default { updateSiteConfig, getSiteConfig }'
+      ? 'import { updateSiteConfig, getSiteConfig, getNitroOrigin } from "#site-config/server"\nexport default { updateSiteConfig, getSiteConfig, getNitroOrigin }'
       : 'export default null',
   })
 

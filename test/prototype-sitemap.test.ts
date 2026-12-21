@@ -364,3 +364,33 @@ describe('public page discovery', async () => {
     expect(unknown.headers['cache-control']).toBe('no-store')
   })
 })
+
+describe('development sitemap previews', async () => {
+  await setup({ rootDir: publicFixture, dev: true })
+
+  it('uses the requested localhost port for previews and the configured apex for canonical links', async () => {
+    for (const host of ['localhost', 'localhost:4100', 'www.localhost:4100', acme, globex]) {
+      const canonical = [acme, globex].includes(host) ? 'http://' + host : 'https://directory.test'
+      for (const suffix of ['', '?canonical']) {
+        const res = await fetchWithHost('/sitemap.xml' + suffix, host)
+        expect(res.status, host + suffix).toBe(200)
+        expect(res.headers['cache-control']).toContain('no-store')
+        expect(res.body).toContain(`<loc>${suffix ? canonical : 'http://' + host}/public-info</loc>`)
+      }
+    }
+    const spoofed = await fetchWithHost('/sitemap.xml', 'localhost', { headers: { 'x-forwarded-host': acme } })
+    expect(spoofed.status).toBe(400)
+    expect(spoofed.headers['cache-control']).toBe('no-store')
+  })
+
+  it.each([
+    ['NUXT_SITE_HOST_OVERRIDE', 'other.test'],
+    ['NUXT_SITE_PORT_OVERRIDE', '4400'],
+  ])('rejects a conflicting %s on localhost', async (key, value) => {
+    await startServer({ env: { [key]: value } })
+    const res = await fetchWithHost('/sitemap.xml', 'localhost:4100')
+    expect(res.status).toBe(503)
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.body).not.toContain('<loc>')
+  })
+})

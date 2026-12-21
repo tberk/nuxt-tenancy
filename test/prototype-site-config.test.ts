@@ -204,6 +204,9 @@ async function probe(mode: Mode, phase: Phase) {
   await control('reset')
   const trust = mode === 'forwarded'
   const dev = phase !== 'build'
+  // Keep the requested port distinct from the dev listener.
+  const localHost = new URL(url('/')).port === '4100' ? 'localhost:4101' : 'localhost:4100'
+  const localOrigin = 'http://' + localHost
   const forward = { 'x-forwarded-host': 'acme.localhost, globex.localhost:4000', 'x-forwarded-proto': 'https' }
   const cases = [
     [acme, 'acme', seo, {}],
@@ -215,7 +218,8 @@ async function probe(mode: Mode, phase: Phase) {
     [acme, trust ? 'globex' : 'acme', trust ? 'https://globex.localhost:4000' : seo, forward],
     [globex, trust ? 'acme' : 'globex', trust ? seo : 'http://globex.localhost', { 'x-forwarded-host': acme, 'x-forwarded-proto': 'https' }],
     [globex, trust ? null : 'globex', trust ? 'https://www.localhost:4400' : 'http://globex.localhost', { 'x-forwarded-host': 'www.localhost:4400', 'x-forwarded-proto': 'https' }],
-    ['localhost:4100', dev ? 'acme' : null, dev || trust ? 'http://localhost:4100' : directory, { cookie }],
+    [localHost, null, trust ? localOrigin : directory, {}],
+    [localHost, dev ? 'acme' : null, dev || trust ? localOrigin : directory, { cookie }],
   ] as const
   for (const [host, tenant, origin, headers] of cases) {
     const site = expected(mode, tenant, origin)
@@ -227,6 +231,11 @@ async function probe(mode: Mode, phase: Phase) {
     })
     if (host === shop)
       expect(data.link).toBe('http://acme.localhost/app/catalog')
+    if (dev && host === localHost) {
+      expect(new URL(data.initial.origin).origin).not.toBe(localOrigin)
+      const preview = mode === 'off' ? data.initial.origin : localOrigin + '/'
+      expect(data.preview).toBe(preview + 'app/catalog')
+    }
     expect(api.headers['x-site']).toBe(site.name)
     expect(data.color).toBe(site.color)
     if ('x-forwarded-host' in headers && headers['x-forwarded-host'] === acme)
@@ -236,6 +245,18 @@ async function probe(mode: Mode, phase: Phase) {
     const state = JSON.parse(bootstrap.body)
     expect(state.tenant?.id ?? null).toBe(tenant)
     expect(state.site).toEqual(tenant && mode !== 'off' ? site : undefined)
+  }
+  if (dev) {
+    const custom = await request('localhost', '/api/target?custom-preview')
+    expect(JSON.parse(custom.body).preview).toBe('https://preview.test/app/catalog')
+    if (trust) {
+      const proxy = await request(acme, '/api/target', { 'x-forwarded-host': 'localhost:4400', 'x-forwarded-proto': 'https' })
+      expect(JSON.parse(proxy.body)).toMatchObject({ tenant: null, preview: 'https://localhost:4400/app/catalog' })
+    }
+    else if (mode === 'configured') {
+      const spoofed = await request(localHost, '/api/target', { 'x-forwarded-proto': 'https' })
+      expect(JSON.parse(spoofed.body).preview).toBe(localOrigin + '/app/catalog')
+    }
   }
   await request('unknown.localhost', '/__tenancy', {}, 404)
   const nested = await request(acme, '/nested')

@@ -7,6 +7,7 @@ import { destinationOrigin } from './origin'
 import type { Resolved } from './resolver'
 
 export interface SiteConfigApi {
+  getNitroOrigin: () => string
   updateSiteConfig: (event: RequestEvent, input: Record<string, unknown>) => void
   getSiteConfig: (event: RequestEvent, options: { resolveRefs: true }) => Record<string, unknown>
 }
@@ -27,6 +28,14 @@ export function applySiteConfig(event: RequestEvent, { rawHost, tenancy, tenant 
   const origin = request && hostOrigin(request.host, scheme, request.port)
   if (!origin)
     return
+  // Site Config 5.2.0 can use the dev listener for preview links, even
+  // when the admitted request is localhost on a different port. Only
+  // replace its default, preserving explicit overrides and hook changes.
+  if (import.meta.dev && !process.env.NUXT_SITE_HOST_OVERRIDE && !process.env.NUXT_SITE_PORT_OVERRIDE) {
+    const current = event.context.siteConfigNitroOrigin
+    if (current !== origin + '/' && current === api.getNitroOrigin())
+      event.context.siteConfigNitroOrigin = origin + '/'
+  }
   if (shell || !tenant) {
     // Match Site Config 5.2.0's nitro:init entry. A configured URL still
     // wins. A generic shell must survive a change of owner before bootstrap.
