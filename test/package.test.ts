@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setup, url, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import { assertBuild } from './assert-build'
+import { setupDevtools } from './setup-devtools'
 
 const exec = promisify(execFile)
 const nuxtEnv = { ...process.env, NUXT_TELEMETRY_DISABLED: '1' }
@@ -153,7 +154,10 @@ describe('the built package', () => {
       `)
     })
     afterAll(() => rm(rootDir, { recursive: true, force: true }))
-    await setup({ rootDir, dev, env: dev ? { TEST: '', VITEST: '', NODE_ENV: 'development' } : {} })
+    if (dev)
+      await setupDevtools(rootDir)
+    else
+      await setup({ rootDir, dev })
 
     if (!dev) {
       it('reads distinct binary responses with the installed Node entry', async () => {

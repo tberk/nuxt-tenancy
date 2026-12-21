@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { getNitroVersion } from '@nuxt/kit'
-import { createPage, setup, useTestContext } from '@nuxt/test-utils/e2e'
+import { createPage, useTestContext } from '@nuxt/test-utils/e2e'
 import { fetchWithHost, urlWithHost } from 'nuxt-tenancy/test-utils/e2e'
+import { setupDevtools } from './setup-devtools'
 import type { DevtoolsRequest, DevtoolsRequestsResponse, DevtoolsSnapshot, DevtoolsTenantsResponse } from '../src/runtime/shared/devtools'
 
 /** The client context of the DevTools v4 dock, as the page holds it. */
@@ -25,13 +26,7 @@ const TAB = 'iframe[src*="/__tenancy/devtools/"]'
  * Chromium: `pnpm exec playwright-core install chromium`.
  */
 describe('the DevTools tab', async () => {
-  await setup({
-    rootDir: fileURLToPath(new URL('./fixtures/devtools', import.meta.url)),
-    dev: true,
-    browser: true,
-    // DevTools turns itself off under a test runner, which sets these.
-    env: { TEST: '', VITEST: '', NODE_ENV: 'development' },
-  })
+  await setupDevtools(fileURLToPath(new URL('./fixtures/devtools', import.meta.url)), true)
 
   describe('its URLs', () => {
     // The tab loads on the host of the page DevTools is open on, so it must
@@ -657,6 +652,51 @@ describe('the DevTools tab', async () => {
         expect(await tab.locator('li.tenant[data-tenant="acme"] .way').count()).toBe(2)
         expect(await tab.locator('body').textContent()).not.toContain('secret-plan')
         await page.close()
+      })
+
+      it('explains a change of owner without resolving the host or changing the open page', async () => {
+        const host = 'shop.localhost'
+        // Use another host so the change itself records no observation of the shop.
+        async function assignShop(owner: 'first' | 'second') {
+          const res = await fetchWithHost('/api/reassign?owner=' + owner, 'acme.localhost', { method: 'POST' })
+          expect(res.status).toBe(200)
+        }
+
+        await assignShop('first')
+        const { page, tab } = await openTenants('/', host)
+        async function refresh() {
+          const [response] = await Promise.all([
+            page.waitForResponse(urlWithHost('/__tenancy/tenants', host)),
+            tab.locator('[data-testid="tenants-refresh"]').click(),
+          ])
+          expect(response.status()).toBe(200)
+          await tab.locator('[data-testid="tenants-refresh"]:enabled').waitFor()
+          expect(await tab.locator('[data-testid="tenants-problem"]').count()).toBe(0)
+        }
+
+        try {
+          const notice = tab.locator('[data-testid="tenant-mismatch"]')
+          expect(await way(tab, 'first', host).getAttribute('aria-current')).toBe('page')
+          expect(await notice.count()).toBe(0)
+
+          await assignShop('second')
+          const lookups = (await getLookups())[host]
+          await refresh()
+          expect((await getLookups())[host]).toBe(lookups)
+          expect(await notice.count()).toBe(0)
+
+          const owner = await fetchWithHost('/api/owner', host)
+          expect(JSON.parse(owner.body).tenantId).toBe('second')
+          await refresh()
+          await way(tab, 'second', host).waitFor()
+          expect(await notice.allTextContents()).toEqual([expect.stringMatching(/first.*shop\.localhost.*second/s)])
+          expect(await way(tab, 'first', host).count()).toBe(0)
+          expect(await way(tab, 'second', host).getAttribute('aria-current')).toBeNull()
+          expect(await shownTenant(page)).toBe('first:')
+        }
+        finally {
+          await Promise.all([page.close(), assignShop('first')])
+        }
       })
 
       it('switches to a subdomain tenant and keeps the path of the page', async () => {

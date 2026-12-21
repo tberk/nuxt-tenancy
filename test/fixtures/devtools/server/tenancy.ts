@@ -4,6 +4,8 @@ export default defineTenantResolver({
   cache: {},
   resolve({ host }) {
     lookups.set(host, (lookups.get(host) ?? 0) + 1)
+    if (host === shop.host)
+      return shop.owner
     if (host === 'alias.localhost')
       return { id: 'alias', site: { url: 'https://primary.localhost' } }
     if (host === 'primary.localhost')

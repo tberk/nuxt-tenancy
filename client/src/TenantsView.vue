@@ -130,6 +130,18 @@ function describeWay(way: Way): string {
         </p>
       </div>
 
+      <p
+        v-if="model.mismatch && !problem"
+        class="summary"
+        data-tone="warn"
+        role="status"
+        data-testid="tenant-mismatch"
+      >
+        This page uses <code>{{ model.mismatch.pageId }}</code> for <code>{{ model.mismatch.host }}</code>.
+        The dev server last resolved that host to <code>{{ model.mismatch.seenId }}</code>.
+        Reload the page to resolve it again.
+      </p>
+
       <section
         class="log"
         aria-labelledby="tenants-title"

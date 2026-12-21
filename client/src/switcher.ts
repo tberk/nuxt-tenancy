@@ -46,6 +46,8 @@ export interface SwitchRow {
 /** The Tenants view, worked out from the dev server's answer, the app's location and its snapshot. */
 export interface SwitchModel {
   rows: SwitchRow[]
+  /** A different tenant was last observed on the page's effective host. */
+  mismatch: { host: string, pageId: string, seenId: string } | null
   /** The development override of this host, in a sentence with a link that clears it, or `null` without one. */
   override: { text: string, clearHref: string } | null
   /** The page path below the base URL. */
@@ -166,10 +168,13 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
     }
   }
 
+  let mismatch: SwitchModel['mismatch'] = null
   const seen = new Map<string, SwitchRow>()
   for (const { tenantId, host } of data.seen) {
     if (configured.has(tenantId) || resolveTenant(host, routing).state !== 'unknown')
       continue
+    if (current?.state === 'tenant' && current.host === host && current.tenantId !== tenantId)
+      mismatch = { host, pageId: current.tenantId, seenId: tenantId }
     const entry = seen.get(tenantId) ?? row(tenantId, 'seen')
     seen.set(tenantId, entry)
     add(entry, host, 'host')
@@ -183,7 +188,7 @@ export function describeSwitcher({ data, location, snapshot }: SwitchInput): Swi
     }
   }
 
-  return { rows, override, path, keepsPath, overrideEnabled }
+  return { rows, mismatch, override, path, keepsPath, overrideEnabled }
 }
 
 /** What the free field opens: a URL, or why it cannot. */

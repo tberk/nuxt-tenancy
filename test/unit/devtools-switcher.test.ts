@@ -144,6 +144,58 @@ describe('describeSwitcher', () => {
     expect(model.rows.filter(row => row.id === 'acme')).toHaveLength(1)
   })
 
+  it('compares the page with the observed owner of the simulated host only', () => {
+    const host = 'shop.test'
+    const page = snapshot({
+      state: 'tenant', tenantId: 'first', host, source: 'lookup', address: { domain: host },
+      isPrimary: true, overridden: { host: 'acme.localhost' },
+    })
+    const seen = { tenantId: 'second', source: 'lookup' as const, host }
+    const data = response({ seen: [seen] })
+    expect(describeSwitcher({ data, location, snapshot: page }).mismatch).toEqual({ host, pageId: 'first', seenId: 'second' })
+    expect(describeSwitcher({ data, location, snapshot: null }).mismatch).toBeNull()
+    expect(describeSwitcher({ data, location, snapshot: snapshot(null) }).mismatch).toBeNull()
+    for (const observations of [[], [{ ...seen, host: 'other.test' }], [{ ...seen, tenantId: 'first' }]]) {
+      const data = response({ seen: observations })
+      expect(describeSwitcher({ data, location, snapshot: page }).mismatch).toBeNull()
+    }
+  })
+
+  it('compares a lookup alias with observations of that alias', () => {
+    const host = 'alias.localhost'
+    const page = snapshot({ state: 'tenant', tenantId: 'first', host, source: 'lookup', address: { domain: host }, isPrimary: false })
+    const data = response({ seen: [
+      { tenantId: 'first', host: 'primary.localhost', source: 'lookup' },
+      { tenantId: 'second', host, source: 'lookup' },
+    ] })
+    const model = describeSwitcher({ data, location, snapshot: page })
+    expect(model.mismatch).toEqual({ host, pageId: 'first', seenId: 'second' })
+    expect(model.rows.flatMap(row => row.ways).some(way => way.current)).toBe(false)
+  })
+
+  it('ignores observations with a configured host or tenant ID', () => {
+    const host = 'shop.localhost'
+    const page = snapshot({ state: 'tenant', tenantId: 'first', host, source: 'lookup', address: { domain: host }, isPrimary: true })
+    const data = response({ seen: [
+      { tenantId: 'second', host: acme.host, source: 'lookup' },
+      { tenantId: 'globex', host, source: 'lookup' },
+    ] })
+    for (const current of [snapshot(acme), page]) {
+      const model = describeSwitcher({ data, location, snapshot: current })
+      expect(model.mismatch).toBeNull()
+      expect(model.rows.some(row => row.source === 'seen')).toBe(false)
+    }
+  })
+
+  it.each([
+    { state: 'apex', tenantId: null, host: 'localhost', rootDomain: 'localhost' },
+    { state: 'reserved', tenantId: null, host: 'admin.localhost', rootDomain: 'localhost', subdomain: 'admin' },
+    { state: 'unknown', tenantId: null, host: 'shop.localhost', reason: 'no-match' },
+  ] as const)('shows no mismatch for a page with state $state', (tenancy) => {
+    const data = response({ seen: [{ tenantId: 'second', host: tenancy.host, source: 'lookup' }] })
+    expect(describeSwitcher({ data, location, snapshot: snapshot(tenancy) }).mismatch).toBeNull()
+  })
+
   it('marks the tenant and the way of the page', () => {
     const model = describeSwitcher({ data: response(), location, snapshot: snapshot() })
     expect(model.rows.filter(row => row.current).map(row => row.id)).toEqual(['acme'])
