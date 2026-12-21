@@ -73,6 +73,19 @@ jobs:
           pnpm exec changelogen --from "$previous" --to HEAD^ -r "${GITHUB_REF_NAME#v}" --hideAuthorEmail --output CHANGELOG.md
           grep -Fxq "## $GITHUB_REF_NAME" CHANGELOG.md
 
+      # Credit contributors only when someone other than the maintainer
+      # took part.
+      - name: Drop a contributors list that names only the maintainer
+        run: |
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs"
+            const notes = readFileSync("CHANGELOG.md", "utf8")
+            const section = /\n### ❤️ Contributors\n\n((?:- .*(?:\n|$))+)/
+            const entries = notes.match(section)?.[1].trim().split("\n") ?? []
+            if (entries.length && entries.every(entry => /\(\[?@tberk\b/.test(entry)))
+              writeFileSync("CHANGELOG.md", notes.replace(section, "\n"))
+          '
+
       # Staged, not published: the version goes live only once a maintainer
       # approves it on npmjs.com with two-factor authentication.
       - name: Stage on npm
