@@ -100,6 +100,15 @@ describe('route rule transformation', () => {
       .toThrow('Unsupported Vary "cookie" at "/account/public"')
   })
 
+  it('keeps a maxAge-only child blocking under a numeric SWR parent on Nitro v2', () => {
+    const { rules } = transformRules({
+      '/**': { swr: 60, cache: { varies: ['X-Locale'] } },
+      '/shop/**': { cache: { maxAge: 30 } },
+    }, options)
+    expect(rules['/**']?.swr).toBe(60)
+    expect(rules['/shop/**']?.cache).toEqual({ maxAge: 30, swr: false, varies: ['host', 'x-forwarded-host', 'x-locale'] })
+  })
+
   it('distinguishes a numeric SWR child from a header-only child and an SWR reset', () => {
     const { rules } = transformRules({
       '/**': { swr: 10 },

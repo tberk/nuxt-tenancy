@@ -21,6 +21,21 @@ describe('prepareCacheRules', () => {
     expect(cached).toEqual(['/api/**'])
   })
 
+  it.each([2, 3] as const)('makes a lifetime-only rule blocking on Nitro v%i', (major) => {
+    const cache = { maxAge: 60 }
+    const { rules, cached } = prepare({ '/api/**': { cache } }, major)
+    expect(cached).toEqual(['/api/**'])
+    expect(rules['/api/**']?.cache).toEqual({ ...blocking, varies: ['host'] })
+    expect(cache).toEqual({ maxAge: 60 })
+    const once = structuredClone(rules)
+    expect(prepare(rules, major).rules).toEqual(once)
+  })
+
+  it.each([2, 3] as const)('rejects falsy cache.swr values other than false on Nitro v%i', (major) => {
+    for (const swr of [null, 0, ''])
+      expect(() => prepare({ '/api/**': { cache: { maxAge: 60, swr } } }, major)).toThrow('Unsupported "cache.swr" at "/api/**"')
+  })
+
   it('accepts numeric swr on Nitro v2, before and after Nitro normalizes it', () => {
     const { rules, cached } = prepare({
       '/raw': { swr: 60 },
@@ -53,11 +68,14 @@ describe('prepareCacheRules', () => {
     [{ swr: 60, cache: { maxAge: 60, swr: false } }, 'Conflicting cache settings'],
     [{ cache: true }, 'Unsupported "cache"'],
     [{ cache: [] }, 'Unsupported "cache"'],
-    [{ cache: {} }, 'Set a "maxAge" above zero and "swr: false"'],
-    [{ cache: { maxAge: 60 } }, 'Set a "maxAge" above zero and "swr: false"'],
-    [{ cache: { maxAge: 60, swr: true } }, 'Set a "maxAge" above zero and "swr: false"'],
-    [{ cache: { swr: false } }, 'Set a "maxAge" above zero and "swr: false"'],
-    [{ cache: { maxAge: 0, swr: false } }, 'Set a "maxAge" above zero and "swr: false"'],
+    [{ cache: {} }, 'Set a "maxAge"'],
+    [{ cache: { maxAge: 1.5 } }, 'Set a "maxAge"'],
+    [{ cache: { maxAge: '60' } }, 'Set a "maxAge"'],
+    [{ cache: { maxAge: 60, varies: ['Cookie'] } }, 'Unsupported cache variant "Cookie"'],
+    [{ swr: 60, cache: { maxAge: 60 } }, 'Conflicting cache settings'],
+    [{ cache: { maxAge: 60, swr: true } }, 'Unsupported "cache.swr"'],
+    [{ cache: { swr: false } }, 'Set a "maxAge"'],
+    [{ cache: { maxAge: 0, swr: false } }, 'Set a "maxAge"'],
     [{ cache: { ...blocking, getKey: () => 'shared' } }, 'Unsupported "cache.getKey"'],
     [{ cache: { ...blocking, headersOnly: true } }, 'Unsupported "cache.headersOnly"'],
     [{ cache: { ...blocking, allowQuery: false } }, 'Unsupported "cache.allowQuery"'],
@@ -125,7 +143,7 @@ describe('prepareCacheRules', () => {
 
   it('requires a timed parent for the island rule Nuxt adds on Nitro v3', () => {
     const island = { cache: { allowQuery: true } }
-    const root = { cache: blocking }
+    const root = { cache: { maxAge: 60 } }
     expect(prepare({ '/__nuxt_island/**': structuredClone(island), '/**': root }, 3).rules['/__nuxt_island/**'])
       .toEqual({ cache: { allowQuery: true, varies: ['host'] } })
     for (const cache of [{}, { allowQuery: true }]) {

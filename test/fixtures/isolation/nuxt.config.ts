@@ -3,7 +3,7 @@ import NuxtTenancy from '../../../src/module'
 import admission from './admission'
 
 const varies = ['Accept-Language', 'accept']
-const cache = { maxAge: 2, swr: false, varies }
+const cache = { maxAge: 2, varies }
 
 // Numeric SWR is supported on Nitro v2 only.
 const stale = defineNuxtModule({
@@ -23,7 +23,7 @@ export default defineNuxtConfig({
     '/api/cached': { cache, headers: { Vary: 'Origin' } },
     // One rule for a page, its payload and a server route. Only part of the
     // subtree declares the theme variant.
-    '/zone/**': { cache },
+    '/zone/**': { cache: { ...cache, swr: false } },
     '/zone/api': { headers: { Vary: 'X-Theme' } },
     '/zone/pricing-api': { cache: { maxAge: 2, swr: false, varies: ['X-Currency'] }, headers: { Vary: 'X-Region' } },
     '/zone/account/**': { cache: false, headers: { Vary: 'Cookie' } },

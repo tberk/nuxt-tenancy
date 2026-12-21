@@ -3,12 +3,13 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { getNitroVersion, loadNuxt, useNitro } from '@nuxt/kit'
+import { extendRouteRules, getNitroVersion, loadNuxt, useNitro } from '@nuxt/kit'
 import type { NuxtConfig } from '@nuxt/schema'
 import { setup, useTestContext } from '@nuxt/test-utils/e2e'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fetchWithHost } from 'nuxt-tenancy/test-utils/e2e'
 import type { HostResponse } from 'nuxt-tenancy/test-utils/e2e'
+import NuxtTenancy from '../src/module'
 import { assertBuild } from './assert-build'
 import { control, fixture } from './prototype'
 
@@ -91,7 +92,7 @@ function target(route: string, phase: string, variant: Variant = {}) {
     if (variant.cookie === 'remove')
       expect(res.headers['cache-control']).toBeUndefined()
     else
-      expect(res.headers['cache-control']).toContain(route.includes('stale') ? 's-maxage=2, stale-while-revalidate' : 'max-age=2')
+      expect(res.headers['cache-control']).toBe(route.includes('stale') ? 's-maxage=2, stale-while-revalidate' : 'max-age=2')
     expect(res.headers.vary?.toLowerCase().split(/, */).sort()).toEqual([
       'accept', 'accept-language', ...(dev ? ['cookie'] : []), 'host',
       ...(route === 'api/cached' ? ['origin'] : []), ...(route === 'zone/pricing-api' ? ['x-currency'] : []),
@@ -425,8 +426,38 @@ for (const trusted of [true, false]) {
   })
 }
 
-describe('unsupported response caches', () => {
+describe('response cache configuration', () => {
   const rootDir = copyFixture()
+
+  it.each(['before', 'after'])('handles the Nuxt Fonts development rule added %s Nuxt Tenancy', async (order) => {
+    function fonts() {
+      for (const path of ['/_fonts/**', '/assets/fonts/**'])
+        extendRouteRules(path, { cache: { maxAge: 31536000 } })
+    }
+    // Modules in the fixture's config would run before both overrides.
+    const cwd = join(rootDir, `fonts-${order}`)
+    await mkdir(cwd)
+    const nuxt = await loadNuxt({
+      cwd,
+      dev: true,
+      overrides: {
+        modules: order === 'before' ? [fonts, NuxtTenancy] : [NuxtTenancy, fonts],
+        tenancy: { tenants: ['acme', 'globex'], rootDomains: ['localhost'] },
+        routeRules: { '/assets/fonts/**': { cache: false } },
+        compatibilityDate: 'latest',
+      },
+    })
+    try {
+      const nitro = nuxt.runWithContext(useNitro)
+      await nitro.hooks.callHook('build:before', nitro)
+      const { routeRules } = nitro.options
+      expect(routeRules['/_fonts/**']?.cache).toMatchObject({ maxAge: 31536000, swr: false, varies: expect.arrayContaining(['host']) })
+      expect(routeRules['/assets/fonts/**']?.cache).toBe(false)
+    }
+    finally {
+      await nuxt.close()
+    }
+  })
 
   it('rejects unsafe rules during configuration', async () => {
     async function configure(rule: Record<string, unknown>, path = '/unsafe', overrides: NuxtConfig = {}, dev = false) {
@@ -449,16 +480,16 @@ describe('unsupported response caches', () => {
     }
     else {
       await expect(configure({ swr: 30, cache: { maxAge: 10, swr: false } })).rejects.toThrow('Conflicting cache settings')
-      await expect(configure({ cache: { maxAge: 30, swr: true } })).rejects.toThrow('Set a "maxAge"')
+      await expect(configure({ cache: { maxAge: 30, swr: true } })).rejects.toThrow('Unsupported "cache.swr"')
       await expect(configure({ swr: 30 })).resolves.toBe(2)
       await expect(configure({ swr: 30 }, '/**')).resolves.toBe(2)
     }
     // A wildcard also covers server components and the bootstrap endpoint.
+    await expect(configure({ cache: { maxAge: 30 } }, '/**')).resolves.toBe(major)
     await expect(configure({ cache: { maxAge: 30, swr: false } }, '/**')).resolves.toBe(major)
     await expect(configure({ swr: true })).rejects.toThrow('Unsupported "swr"')
     await expect(configure({ swr: true }, '/unsafe', {}, true)).rejects.toThrow('Unsupported "swr"')
-    await expect(configure({ cache: {} })).rejects.toThrow('Set a "maxAge" above zero and "swr: false"')
-    await expect(configure({ cache: { maxAge: 30 } })).rejects.toThrow('Set a "maxAge" above zero and "swr: false"')
+    await expect(configure({ cache: {} })).rejects.toThrow('Set a "maxAge"')
     await expect(configure({ cache: { maxAge: 30, swr: false }, headers: { Vary: 'Cookie' } })).rejects.toThrow('Unsupported Vary "cookie"')
     await expect(configure({ headers: { Vary: '*' } }, '/zone/api')).rejects.toThrow('Unsupported Vary "*" at "/zone/**"')
     await expect(configure({ cache: { maxAge: 30, swr: false, getKey: () => 'shared' } })).rejects.toThrow('Unsupported "cache.getKey"')
