@@ -51,7 +51,8 @@ export function fetchWithHost(path: string, host: string, options: FetchWithHost
   }
   headers.host = host
   return new Promise((resolve, reject) => {
-    const req = request(new URL(url(path)), { method: options.method ?? 'GET', headers }, (res) => {
+    // Node would otherwise fill an empty Host with the listener address.
+    const req = request(new URL(url(path)), { method: options.method ?? 'GET', headers, setHost: false }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (chunk: Buffer) => chunks.push(chunk))
       res.on('end', () => {
@@ -90,5 +91,8 @@ export function urlWithHost(path: string, host: string): string {
     throw new TypeError(`[nuxt-tenancy] urlWithHost() takes a host name without a port, such as "acme.localhost", not "${host}".`)
   const target = new URL(url(path))
   target.hostname = host
+  // The setter silently ignores some names (acme.123) and rewrites others (127.1).
+  if (target.hostname !== host.toLowerCase())
+    throw new TypeError(`[nuxt-tenancy] urlWithHost() cannot represent "${host}" as a browser host name.`)
   return target.href
 }

@@ -227,6 +227,16 @@ describe('e2e helpers', () => {
     expect(JSON.parse(res.body)).toEqual({ method: 'POST', host: 'acme.localhost', custom: 'yes', body: 'hello' })
   })
 
+  it('sends an empty Host without substituting the test server address', async () => {
+    const res = await fetchWithHost('/echo', '')
+    expect(JSON.parse(res.body).host).toBe('')
+  })
+
+  it('keeps an empty host even when the options supply a Host header', async () => {
+    const res = await fetchWithHost('/echo', '', { headers: { Host: 'globex.localhost' } })
+    expect(JSON.parse(res.body).host).toBe('')
+  })
+
   it('keeps invalid UTF-8 bytes and decodes a character split across chunks', async () => {
     const res = await fetchWithHost('/bytes', 'acme.localhost')
     expect(res.bytes).toEqual(Buffer.from([0, 0xFF, 0xE2, 0x82, 0xAC]))
@@ -245,11 +255,16 @@ describe('e2e helpers', () => {
     expect(moved.headers.location).toBe('/')
   })
 
-  it('keeps the server port, path and query in urlWithHost', () => {
-    const target = new URL(urlWithHost('/dashboard?tab=1', 'acme.localhost'))
-    expect(target.hostname).toBe('acme.localhost')
+  it.each(['acme.localhost', 'Globex.Example.com', '127.0.0.1', '127.0.0.2'])('keeps the server port, path and query on %s', (host) => {
+    const target = new URL(urlWithHost('/dashboard?tab=1#billing', host))
+    expect(target.hostname).toBe(host.toLowerCase())
+    expect(target.hash).toBe('#billing')
     expect(target.port).toBe(String(port))
     expect(target.pathname + target.search).toBe('/dashboard?tab=1')
+  })
+
+  it.each(['acme.123', '127.1', '127.2', '0x7f000001'])('refuses %s when a URL would ignore or rewrite it', (host) => {
+    expect(() => urlWithHost('/', host)).toThrow(TypeError)
   })
 
   it('refuses a host with a port, a path or credentials', () => {

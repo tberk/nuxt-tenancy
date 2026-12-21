@@ -84,7 +84,7 @@ async function probe(phase: 'build' | 'dev' | 'rescan', continued: boolean) {
   }
 
   if (phase === 'build') {
-    for (const host of ['acme.localhost:99999', 'acme.localhost, globex.localhost']) {
+    for (const host of ['', 'acme.localhost:99999', 'acme.localhost, globex.localhost']) {
       denied(await fetchWithHost('/app/api/cached', host, { headers: html }))
       expect(await control('trace'), host).toEqual(['unknown'])
     }
