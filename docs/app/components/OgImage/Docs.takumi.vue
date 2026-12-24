@@ -1,43 +1,72 @@
-<!-- Overrides the Docus social image for docs pages, with the nuxt-tenancy mark. -->
+<!-- Overrides the Docus social image for docs pages: the title over the peaks. -->
 <script lang="ts" setup>
-const { title, description, headline } = defineProps<{ title?: string, description?: string, headline?: string }>()
+const { title = '', description, headline } = defineProps<{ title?: string, description?: string, headline?: string }>()
 
-const appConfig = useAppConfig()
-const primaryColor = appConfig.ui?.colors?.primary ?? 'emerald'
+const hills = [
+  { d: hillPath(1.2, 250, 60), viewBox: '0 0 1440 560', height: 190, color: '#c3e6d4' },
+  { d: hillPath(3.4, 270, 50), viewBox: '500 0 1440 560', height: 158, color: '#e4f4ec' },
+  { d: hillPath(2.2, 230, 26), viewBox: '200 0 1440 560', height: 150, color: '#ffffff' },
+]
+const titleSize = title.length > 40 ? 60 : title.length > 30 ? 70 : 82
 </script>
 
 <template>
-  <div class="w-full h-full flex flex-col justify-between bg-neutral-950 px-[80px] py-[60px]">
-    <!-- Radial glow top-right: wide soft layer -->
-    <div class="absolute top-0 right-0 w-[700px] h-[700px] bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0.04)_40%,transparent_70%)]" />
-    <!-- Radial glow top-right: tight bright core -->
-    <div class="absolute top-0 right-0 w-[350px] h-[350px] bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.22)_0%,rgba(255,255,255,0.08)_35%,transparent_65%)]" />
+  <div
+    class="relative flex w-full h-full overflow-hidden bg-[#dcf1e6] text-[#0e241b]"
+    style="font-family: Figtree"
+  >
+    <AppPeaks
+      class="absolute left-[730px] top-[330px]"
+      :width="500"
+      :height="250"
+      :peaks="[
+        { color: 'red', x: 300, height: 190, halfWidth: 125 },
+        { color: 'blue', x: 95, height: 140, halfWidth: 95 },
+        { color: 'amber', x: 390, height: 125, halfWidth: 95 },
+        { color: 'green', x: 200, height: 240, halfWidth: 150 },
+      ]"
+    />
+    <svg
+      v-for="hill in hills"
+      :key="hill.color"
+      class="absolute left-0 bottom-0"
+      :viewBox="hill.viewBox"
+      preserveAspectRatio="none"
+      width="1200"
+      :height="hill.height"
+    >
+      <path
+        :d="hill.d"
+        :fill="hill.color"
+      />
+    </svg>
 
-    <div class="flex-1 flex flex-col justify-center">
+    <div class="absolute left-[72px] top-[64px] flex flex-col w-[770px]">
       <p
         v-if="headline"
-        :class="`uppercase text-[22px] font-bold m-0 mb-5 tracking-[0.05em] text-${primaryColor}-500`"
+        class="m-0 mb-[18px] text-[28px] font-semibold leading-[1.2] text-[#00704a]"
       >
         {{ headline }}
       </p>
       <h1
         v-if="title"
-        class="m-0 mb-6 text-[50px] font-bold text-white leading-[1.1] w-full max-w-[900px] wrap-break-word"
+        class="m-0 mb-[24px] font-bold leading-[1.02] tracking-[-0.035em]"
+        :style="{ fontSize: `${titleSize}px` }"
       >
-        {{ title?.slice(0, 60) }}
+        {{ title.slice(0, 60) }}
       </h1>
       <p
         v-if="description"
-        class="m-0 text-[28px] text-neutral-400 leading-[1.4] w-full max-w-[900px] wrap-break-word"
+        class="m-0 w-[640px] text-[28px] font-medium leading-[1.38] text-[#344a3f]"
       >
-        {{ description?.slice(0, 200) }}
+        {{ description }}
       </p>
     </div>
 
-    <div class="flex items-center">
-      <AppLogoMark class="w-[40px] h-[40px] mr-4" />
-      <div class="text-[28px] font-semibold font-mono text-white">
-        <span class="text-neutral-400">nuxt-</span>tenancy
+    <div class="absolute left-[72px] bottom-[30px] flex items-center">
+      <AppLogoMark class="w-[46px] h-[46px] mr-[14px]" />
+      <div class="flex text-[34px] font-bold leading-none tracking-[-0.025em]">
+        <span class="text-[#465c51] mr-[8px]">Nuxt</span>Tenancy
       </div>
     </div>
   </div>

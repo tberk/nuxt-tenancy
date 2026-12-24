@@ -12,68 +12,53 @@
 <head>
 <meta charset="utf-8">
 <title>Nuxt Tenancy banner</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700&family=JetBrains+Mono:wght@500&display=swap">
 <style>
   html, body { margin: 0; }
   body {
     position: relative; width: 1280px; height: 640px; overflow: hidden;
-    background:
-      radial-gradient(ellipse 340px 300px at 37% 30%, rgba(0, 220, 130, .22), transparent),
-      radial-gradient(ellipse 320px 280px at 68% 26%, rgba(244, 63, 94, .17), transparent),
-      radial-gradient(ellipse 320px 260px at 30% 74%, rgba(59, 130, 246, .17), transparent),
-      radial-gradient(ellipse 320px 260px at 66% 72%, rgba(245, 158, 11, .13), transparent),
-      #09090b;
-    font-family: Inter, sans-serif; color: #fafafa; text-align: center;
+    background: #dcf1e6; font-family: Figtree, sans-serif; color: #0e241b;
   }
-  .grid {
-    position: absolute; inset: 0;
-    background-image:
-      linear-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px);
-    background-size: 48px 48px; background-position: 16px 0;
-    mask-image: radial-gradient(ellipse 560px 320px at 50% 48%, #000 30%, transparent);
-  }
-  .tile {
-    position: absolute; top: 124px; left: 575px; width: 130px; height: 130px; box-sizing: border-box;
-    border-radius: 30px; background: #1b1b1f; border: 1px solid rgba(255, 255, 255, .08);
-    display: flex; align-items: center; justify-content: center;
-  }
-  .tile svg { width: 86px; height: 86px; }
+  .scene { position: absolute; inset: 0; }
+  .mark { position: absolute; top: 88px; left: 72px; width: 104px; height: 104px; }
   h1 {
-    position: absolute; top: 293px; left: 0; right: 0; margin: 0;
-    font-size: 79px; line-height: 1; font-weight: 800; letter-spacing: -.045em;
+    position: absolute; top: 216px; left: 76px; margin: 0;
+    font-size: 96px; line-height: .95; font-weight: 700; letter-spacing: -.04em;
   }
-  h1 span { color: #a1a1aa; }
+  h1 span { display: block; color: #465c51; }
   p {
-    position: absolute; top: 398px; left: 0; right: 0; margin: 0;
-    font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -.03em; color: #e4e4e7;
+    position: absolute; top: 424px; left: 78px; margin: 0;
+    font-size: 30px; line-height: 1.2; font-weight: 500; letter-spacing: -.01em; color: #344a3f;
   }
-  p span { color: #00dc82; }
-  ul {
-    position: absolute; top: 477px; left: 0; right: 0; margin: 0; padding: 0; list-style: none;
-    display: flex; justify-content: center; gap: 14px;
-    font: 500 18px/1 'JetBrains Mono', monospace;
-  }
+  ul { margin: 0; padding: 0; list-style: none; font: 500 19px/1 'JetBrains Mono', monospace; }
   li {
-    height: 40px; box-sizing: border-box; padding: 0 17px; border-radius: 20px;
-    background: rgba(24, 24, 27, .85); border: 1px solid rgba(255, 255, 255, .1);
-    display: flex; align-items: center; gap: 10px;
+    position: absolute; height: 48px; box-sizing: border-box; padding: 0 20px; border-radius: 24px;
+    background: #fff; display: flex; align-items: center; gap: 11px;
   }
-  li i { width: 9px; height: 9px; border-radius: 50%; margin-right: 1px; }
-  li span { color: #71717a; }
+  li i { width: 11px; height: 11px; border-radius: 50%; }
 </style>
 </head>
 <body>
-<div class="grid"></div>
-<div class="tile">
-  <svg viewBox="0 1.5 64 64" aria-hidden="true"><defs><mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="66"><rect width="64" height="66" fill="#fff"/><path d="M10 52 28 15l18 37z" stroke="#000" stroke-width="10" stroke-linejoin="round"/></mask><mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="66"><rect width="64" height="66" fill="#fff"/><path d="M42 52l9-16 9 16z" stroke="#000" stroke-width="10" stroke-linejoin="round"/></mask></defs><g stroke-width="5" stroke-linejoin="round"><g mask="url(#a)"><path d="M5 52l9-15 9 15z" fill="#3b82f6" stroke="#3b82f6"/><path d="M28 52l14-27 14 27z" fill="#f43f5e" stroke="#f43f5e" mask="url(#b)"/><path d="M42 52l9-16 9 16z" fill="#f59e0b" stroke="#f59e0b"/></g><path d="M10 52 28 15l18 37z" fill="#00dc82" stroke="#00dc82"/></g></svg>
-</div>
+<svg class="scene" viewBox="0 0 1280 640" aria-hidden="true">
+  <path fill="#f43f5e" d="M845 600L1071 237Q1085 214 1099 237L1325 600Z"/>
+  <path fill="#cf2b49" d="M1085 226L1109 314L1078 376L1133 469L1114 600L1325 600L1099 237Q1090 226 1085 226Z"/>
+  <path fill="#3b82f6" d="M555 600L734 331Q745 314 756 331L935 600Z"/>
+  <path fill="#2563d6" d="M745 323L764 388L739 434L783 503L768 600L935 600L756 331Q749 323 745 323Z"/>
+  <path fill="#f59e0b" d="M1040 600L1204 374Q1215 360 1226 374L1390 600Z"/>
+  <path fill="#d18304" d="M1215 367L1232 422L1210 461L1250 518L1236 600L1390 600L1226 374Q1218 367 1215 367Z"/>
+  <path fill="#00dc82" d="M630 600L898 143Q915 114 932 143L1200 600Z"/>
+  <path fill="#00b86b" d="M915 129L944 240L906 318L972 435L949 600L1200 600L932 143Q921 129 915 129Z"/>
+  <path fill="#c3e6d4" d="M0 640V489C53 491 107 499 160 506C213 512 267 515 320 517C373 518 427 520 480 519C533 518 587 514 640 506C693 499 747 489 800 487C853 486 907 496 960 508C1013 520 1067 532 1120 532C1173 531 1227 519 1280 507V640Z"/>
+  <path fill="#e4f4ec" d="M0 640V528C53 528 107 539 160 548C213 557 267 564 320 563C373 562 427 555 480 551C533 546 587 544 640 542C693 540 747 538 800 538C853 538 907 542 960 549C1013 556 1067 565 1120 566C1173 567 1227 559 1280 548V640Z"/>
+  <path fill="#ffffff" d="M0 640V598C53 601 107 604 160 604C213 604 267 599 320 592C373 585 427 579 480 579C533 580 587 589 640 597C693 604 747 609 800 607C853 606 907 598 960 592C1013 587 1067 585 1120 586C1173 586 1227 589 1280 591V640Z"/>
+</svg>
+<svg class="mark" viewBox="0 1.5 64 64" aria-hidden="true"><defs><mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="66"><rect width="64" height="66" fill="#fff"/><path d="M10 52 28 15l18 37z" stroke="#000" stroke-width="10" stroke-linejoin="round"/></mask><mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="66"><rect width="64" height="66" fill="#fff"/><path d="M42 52l9-16 9 16z" stroke="#000" stroke-width="10" stroke-linejoin="round"/></mask></defs><g stroke-width="5" stroke-linejoin="round"><g mask="url(#a)"><path d="M5 52l9-15 9 15z" fill="#3b82f6" stroke="#3b82f6"/><path d="M28 52l14-27 14 27z" fill="#f43f5e" stroke="#f43f5e" mask="url(#b)"/><path d="M42 52l9-16 9 16z" fill="#f59e0b" stroke="#f59e0b"/></g><path d="M10 52 28 15l18 37z" fill="#00dc82" stroke="#00dc82"/></g></svg>
 <h1><span>Nuxt</span> Tenancy</h1>
-<p>One Nuxt app <span>to serve them all.</span></p>
+<p>One Nuxt app. Multiple domains.</p>
 <ul>
-  <li><i style="background: #f43f5e"></i>acme.example.com <span>→</span> <span>acme</span></li>
-  <li><i style="background: #3b82f6"></i>globex.io <span>→</span> <span>globex</span></li>
-  <li><i style="background: #f59e0b"></i>hooli.example.com <span>→</span> <span>hooli</span></li>
+  <li style="left: 1003px; top: 146px"><i style="background: #f43f5e"></i>acme.example.com</li>
+  <li style="left: 640px; top: 250px"><i style="background: #3b82f6"></i>globex.io</li>
+  <li style="left: 985px; top: 470px"><i style="background: #f59e0b"></i>hooli.example.com</li>
 </ul>
 </body>
 </html>
