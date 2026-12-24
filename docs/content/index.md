@@ -184,7 +184,7 @@ leaking.fyi is a trading game built with Nuxt Tenancy. Each port is a tenant wit
   :::
 
 #default
-![A sailing ship nears a harbour town. The caption reads: One app. Many ports. A Nuxt Tenancy example. Each port is a tenant.](/example-app.webp){:zoom="false" width="1200" height="600"}
+![Four ports on one sea, each under its own leaking.fyi host: Coral, Kelp, Reef and Gull. The caption reads: One app. Many ports. An example app for Nuxt Tenancy.](/example-app.webp){:zoom="false" width="1200" height="600"}
 ::
 
 ::u-page-section
