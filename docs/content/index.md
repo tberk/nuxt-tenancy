@@ -125,6 +125,73 @@ On dynamic requests, server middleware matches the host before your handlers run
 ::
 
 ::u-page-section
+---
+orientation: horizontal
+reverse: true
+---
+#headline
+Example app
+
+#title
+See two tenants live
+
+#description
+leaking.fyi is a trading game built with Nuxt Tenancy. Each port is a tenant with its own market, ledger and cache. Open [Coral](https://coral.leaking.fyi) and [Gull](https://gull.leaking.fyi) to compare two of them.
+
+#features
+  :::u-page-feature
+  ---
+  icon: i-lucide-map
+  to: https://leaking.fyi/how-it-works
+  target: _blank
+  ---
+  #title
+  Follow the code tour
+
+  #description
+  Try each feature on the live site, then open its source file.
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-shield-check
+  to: https://leaking.fyi/leaks
+  target: _blank
+  ---
+  #title
+  Read the leak report
+
+  #description
+  Compare plain Nuxt and Nuxt Tenancy caching the same page, and see live isolation checks.
+  :::
+
+#links
+  :::u-button
+  ---
+  color: neutral
+  to: https://leaking.fyi
+  target: _blank
+  trailing-icon: i-lucide-arrow-up-right
+  ---
+  Open leaking.fyi
+  :::
+
+  :::u-button
+  ---
+  color: neutral
+  icon: i-simple-icons-github
+  to: https://github.com/tberk/leaking.fyi
+  target: _blank
+  variant: outline
+  ---
+  View the source
+  :::
+
+#default
+![A sailing ship nears a harbour town. The caption reads: One app. Many ports. A Nuxt Tenancy example. Each port is a tenant.](/example-app.webp)
+::
+
+::u-page-section
 #title
 Built for multi-tenant apps
 
