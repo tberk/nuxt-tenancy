@@ -9,7 +9,7 @@
 
 Serve multiple customers from one Nuxt 4 app. Resolve `acme.example.com` and `acme.io` to the same tenant, keep Globex separate and serve a public site at `example.com`. All hosts share one route tree and one fixed `app.baseURL`.
 
-[Documentation](https://nuxt-tenancy.tberk.com) · [Playground](./playground/) · [Release notes](https://github.com/tberk/nuxt-tenancy/releases)
+[Documentation](https://nuxt-tenancy.tberk.com) · [Example app](https://leaking.fyi) · [Playground](./playground/) · [Release notes](https://github.com/tberk/nuxt-tenancy/releases)
 
 > [!NOTE]
 > These examples target **0.7**. Before 1.0, minor releases can change the API.
@@ -63,6 +63,13 @@ Run `npx nuxt dev` and open these hosts on the port Nuxt prints.
 The [route rule](https://nuxt-tenancy.tberk.com/guide/route-scoping) checks the host before application server middleware and Nitro route cache reads. A page can also use `definePageMeta({ tenancy: 'tenant' })`. Protect its API separately.
 
 **A tenant match identifies the customer.** For private data, [authenticate the visitor](https://nuxt-tenancy.tberk.com/recipes/authentication), check their membership and permissions for `tenant.id`, and [filter reads and writes](https://nuxt-tenancy.tberk.com/recipes/data-isolation) by that ID on the server. Keep personalized responses uncached.
+
+## Example app
+
+[leaking.fyi](https://leaking.fyi) is a trading game built with Nuxt Tenancy. Each port is a tenant with its own market, ledger and cache. Open [Coral](https://coral.leaking.fyi) and [Gull](https://gull.leaking.fyi) to compare two tenants, or [Isle](https://farisle.tberk.com) for one on a custom domain.
+
+- The [code tour](https://leaking.fyi/how-it-works) links each app code sample to its file in the [source](https://github.com/tberk/leaking.fyi).
+- The [leak report](https://leaking.fyi/leaks) compares plain Nuxt and Nuxt Tenancy caching the same page and shows live isolation checks.
 
 ## Choose where hosts live
 
