@@ -143,7 +143,6 @@ leaking.fyi is a trading game built with Nuxt Tenancy. Each port is a tenant wit
   ---
   icon: i-lucide-map
   to: https://leaking.fyi/how-it-works
-  target: _blank
   ---
   #title
   Follow the code tour
@@ -156,7 +155,6 @@ leaking.fyi is a trading game built with Nuxt Tenancy. Each port is a tenant wit
   ---
   icon: i-lucide-shield-check
   to: https://leaking.fyi/leaks
-  target: _blank
   ---
   #title
   Read the leak report
@@ -170,7 +168,6 @@ leaking.fyi is a trading game built with Nuxt Tenancy. Each port is a tenant wit
   ---
   color: neutral
   to: https://leaking.fyi
-  target: _blank
   trailing-icon: i-lucide-arrow-up-right
   ---
   Open leaking.fyi
@@ -181,14 +178,13 @@ leaking.fyi is a trading game built with Nuxt Tenancy. Each port is a tenant wit
   color: neutral
   icon: i-simple-icons-github
   to: https://github.com/tberk/leaking.fyi
-  target: _blank
   variant: outline
   ---
   View the source
   :::
 
 #default
-![A sailing ship nears a harbour town. The caption reads: One app. Many ports. A Nuxt Tenancy example. Each port is a tenant.](/example-app.webp)
+![A sailing ship nears a harbour town. The caption reads: One app. Many ports. A Nuxt Tenancy example. Each port is a tenant.](/example-app.webp){:zoom="false" width="1200" height="600"}
 ::
 
 ::u-page-section
