@@ -1,39 +1,81 @@
-<!-- Overrides the Docus social image for the landing page, with the nuxt-tenancy mark. -->
+<!-- Overrides the Docus social image for the landing page: the peaks, each tenant's with its host. -->
 <script lang="ts" setup>
 const { title, description } = defineProps<{ title?: string, description?: string }>()
+
+const hills = [
+  { d: hillPath(1.2, 250, 60), viewBox: '0 0 1440 560', height: 205, color: '#c3e6d4' },
+  { d: hillPath(3.4, 270, 50), viewBox: '500 0 1440 560', height: 160, color: '#e4f4ec' },
+  { d: hillPath(2.2, 280, 40), viewBox: '200 0 1440 560', height: 104, color: '#ffffff' },
+]
+const hosts = [
+  { name: 'acme.example.com', color: '#f43f5e', left: 930, top: 196 },
+  { name: 'globex.io', color: '#3b82f6', left: 632, top: 282 },
+  { name: 'hooli.example.com', color: '#f59e0b', left: 912, top: 480 },
+]
 </script>
 
 <template>
-  <div class="w-full h-full flex flex-col justify-between bg-neutral-950 px-[80px] py-[60px]">
-    <!-- Radial glow top-right: wide soft layer -->
-    <div class="absolute top-0 right-0 w-[700px] h-[700px] bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0.04)_40%,transparent_70%)]" />
-    <!-- Radial glow top-right: tight bright core -->
-    <div class="absolute top-0 right-0 w-[350px] h-[350px] bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.22)_0%,rgba(255,255,255,0.08)_35%,transparent_65%)]" />
-
-    <div class="flex-1 flex flex-col justify-center w-full">
+  <div
+    class="relative flex w-full h-full overflow-hidden bg-[#dcf1e6] text-[#0e241b]"
+    style="font-family: Figtree"
+  >
+    <AppPeaks
+      class="absolute left-[560px] top-[140px]"
+      :width="760"
+      :height="440"
+      :peaks="[
+        { color: 'red', x: 470, height: 330, halfWidth: 215 },
+        { color: 'blue', x: 150, height: 250, halfWidth: 175 },
+        { color: 'amber', x: 600, height: 215, halfWidth: 165 },
+        { color: 'green', x: 310, height: 410, halfWidth: 255 },
+      ]"
+    />
+    <svg
+      v-for="hill in hills"
+      :key="hill.color"
+      class="absolute left-0 bottom-0"
+      :viewBox="hill.viewBox"
+      preserveAspectRatio="none"
+      width="1200"
+      :height="hill.height"
+    >
+      <path
+        :d="hill.d"
+        :fill="hill.color"
+      />
+    </svg>
+    <div
+      v-for="host in hosts"
+      :key="host.name"
+      class="absolute flex items-center h-[50px] px-[20px] rounded-[25px] bg-white text-[20px] font-medium"
+      :style="{ left: `${host.left}px`, top: `${host.top}px`, fontFamily: 'JetBrains Mono' }"
+    >
       <div
-        v-if="title"
-        class="flex justify-center mb-6"
-      >
-        <h1 class="m-0 text-[50px] font-bold text-white leading-[1.1] text-center wrap-break-word">
-          {{ title?.slice(0, 60) }}
-        </h1>
-      </div>
-      <div
-        v-if="description"
-        class="flex justify-center"
-      >
-        <p class="m-0 text-[28px] text-neutral-400 leading-[1.4] text-center wrap-break-word">
-          {{ description?.slice(0, 200) }}
-        </p>
-      </div>
+        class="w-[12px] h-[12px] mr-[12px] rounded-full"
+        :style="{ backgroundColor: host.color }"
+      />
+      {{ host.name }}
     </div>
 
-    <div class="flex items-center justify-center">
-      <AppLogoMark class="w-[40px] h-[40px] mr-4" />
-      <div class="text-[28px] font-semibold font-mono text-white">
-        <span class="text-neutral-400">nuxt-</span>tenancy
+    <div class="absolute left-[72px] top-[60px] flex flex-col w-[560px]">
+      <div class="flex items-center mb-[28px]">
+        <AppLogoMark class="w-[48px] h-[48px] mr-[14px]" />
+        <div class="flex text-[34px] font-bold leading-none tracking-[-0.025em]">
+          <span class="text-[#465c51] mr-[8px]">Nuxt</span>Tenancy
+        </div>
       </div>
+      <h1
+        v-if="title"
+        class="m-0 mb-[28px] text-[82px] font-bold leading-none tracking-[-0.035em]"
+      >
+        {{ title.slice(0, 60) }}
+      </h1>
+      <p
+        v-if="description"
+        class="m-0 w-[500px] text-[26px] font-medium leading-[1.38] text-[#344a3f]"
+      >
+        {{ description }}
+      </p>
     </div>
   </div>
 </template>
