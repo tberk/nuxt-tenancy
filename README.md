@@ -11,7 +11,9 @@ Serve multiple customers from one Nuxt 4 app. Resolve `acme.example.com` and `ac
 
 [Documentation](https://nuxt-tenancy.tberk.com) · [Example app](https://leaking.fyi) · [Playground](./playground/) · [Release notes](https://github.com/tberk/nuxt-tenancy/releases)
 
-> [!NOTE]
+> [!WARNING]
+> **Nuxt Tenancy is at an early stage.** It has seen little production use and is developed with heavy AI assistance. Approach it with caution: review the code and [test with two tenants](https://nuxt-tenancy.tberk.com/guide/testing) before you trust it with customer data.
+>
 > These examples target **0.7**. Before 1.0, minor releases can change the API.
 
 ## Quick start
